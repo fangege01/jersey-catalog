@@ -56,10 +56,8 @@ try {
     return data;
   };
   const create = form();
-  const png = new File([Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X8pAAAAABJRU5ErkJggg==', 'base64',
-  )], 'IMG_001.PNG', { type: 'image/png' });
-  create.set('image', png);
+  const photo = new File([readFileSync(path('public/teal/football-kits-540.webp'))], 'IMG_001.webp', { type: 'image/webp' });
+  create.set('image', photo);
   create.set('image_filename', 'Argentina Jersey FRONT.webp');
   create.set('alt', 'Argentina home jersey front view');
   create.set('image_title', 'Argentina jersey front');
@@ -79,6 +77,17 @@ try {
   assert.match(chineseHome.match(/href="\/zh\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /\$9\.00 起/);
   const gallery = async () => (await db.prepare('SELECT * FROM product_images WHERE product_id=? ORDER BY position')
     .bind(row.id).all()).results;
+  const [initial] = await gallery();
+  assert.match(initial.image_key, /\/argentina-home-2026-01-[a-f0-9]{20}\.webp$/);
+  assert.equal(initial.seo_alias, null);
+  assert.equal(initial.title, null);
+  assert.equal(initial.caption, null);
+  const historicalAlias = `seo/${initial.public_id}/aaaaaaaaaaaaaaaaaaaa/argentina-jersey-front.webp`;
+  await db.batch([
+    db.prepare('UPDATE product_images SET seo_alias=?, title=?, caption=? WHERE id=?').bind(
+      historicalAlias, 'Argentina jersey front', 'Sky-blue and white jersey viewed from the front.', initial.id),
+    db.prepare('INSERT INTO product_image_url_aliases(alias_key,image_key) VALUES (?,?)').bind(historicalAlias, initial.image_key),
+  ]);
   const [primary] = await gallery();
   assert.match(primary.seo_alias, /\/argentina-jersey-front\.(?:png|webp)$/);
   assert.equal(primary.alt, 'Argentina home jersey front view');
@@ -121,38 +130,46 @@ try {
   assert.equal((await read('/images/' + row.image_key)).status, 200);
   const oldImage = '/images/' + primary.seo_alias;
   assert.deepEqual(await (await read(oldImage)).arrayBuffer(), await (await read('/images/' + row.image_key)).arrayBuffer());
+  const servedImage = await read('/images/' + row.image_key);
+  assert.equal(servedImage.headers.get('content-type'), 'image/webp');
+  assert.equal(Buffer.from(await servedImage.arrayBuffer()).subarray(8, 12).toString(), 'WEBP');
 
   const upload = new FormData();
   upload.set('_action', 'add');
-  upload.append('images', png);
+  upload.append('images', photo);
   const imageApi = api + '/images';
   assert.match((await post(imageApi, upload, cookie)).headers.get('location'), /\/edit#gallery$/);
   const [, second] = await gallery();
-  assert.match(second.image_key, /\/argentina-home-jersey-photo\.(?:png|webp)$/);
-  assert.equal(second.alt, fields.name);
-  const editImage = (image, values) => post(imageApi, new URLSearchParams({ _action: 'seo', image_id: image.public_id, ...values }), cookie);
-  const badImage = await editImage(second, { image_filename: '***' });
-  assert.match(badImage.headers.get('location'), /\/edit\?error=/);
-  assert.match((await editImage(second, { image_filename: 'Back View', alt: 'Argentina home jersey back view',
-    image_title: 'Back of the jersey', image_caption: 'Back panel of the Argentina jersey.' })).headers.get('location'), /\/edit#gallery$/);
-  assert.match((await editImage(primary, { image_filename: 'Home Shirt Front', alt: '' })).headers.get('location'), /\/edit#gallery$/);
+  assert.match(second.image_key, /\/argentina-home-2026-02-[a-f0-9]{20}\.webp$/);
+  assert.equal(second.alt, '');
+  const editImage = (image, values, endpoint = imageApi) => fetch(origin + endpoint, {
+    method: 'POST',
+    body: new URLSearchParams({ _action: 'seo', image_id: image.public_id,
+      image_filename: (image.seo_alias ?? image.image_key).split('/').at(-1), ...values }),
+    headers: { origin, cookie, accept: 'application/json' },
+  });
+  const badImage = await editImage(second, { image_filename: '***', alt: 'Cannot rename' });
+  assert.equal(badImage.status, 409);
+  const edited = await editImage(second, { alt: '  Argentina home jersey back view  ', image_title: 'Ignored', image_caption: 'Ignored' });
+  assert.equal(edited.status, 200);
+  assert.deepEqual(await edited.json(), { imageId: second.public_id, filename: second.image_key.split('/').at(-1),
+    alt: '  Argentina home jersey back view  ' });
+  assert.equal((await editImage(primary, { alt: '' })).status, 200);
   const [renamedImage, editedSecond] = await gallery();
-  assert.equal(renamedImage.alt, null);
-  assert.notEqual(renamedImage.seo_alias, primary.seo_alias);
+  assert.equal(renamedImage.alt, '');
+  assert.equal(renamedImage.seo_alias, primary.seo_alias);
   assert.equal(renamedImage.image_key, primary.image_key);
-  assert.match(renamedImage.seo_alias, /\/home-shirt-front\.(?:png|webp)$/);
   assert.equal(renamedImage.title, primary.title);
   assert.equal(renamedImage.caption, primary.caption);
-  assert.equal(editedSecond.alt, 'Argentina home jersey back view');
-  assert.equal(editedSecond.title, 'Back of the jersey');
-  assert.equal(editedSecond.caption, 'Back panel of the Argentina jersey.');
+  assert.equal(editedSecond.alt, '  Argentina home jersey back view  ');
+  assert.equal(editedSecond.title, null);
+  assert.equal(editedSecond.caption, null);
   assert.equal((await read(oldImage)).status, 200);
   assert.equal((await read('/images/' + renamedImage.seo_alias)).status, 200);
-  assert.equal((await read('/images/' + editedSecond.seo_alias)).status, 200);
+  assert.equal((await read('/images/' + editedSecond.image_key)).status, 200);
   const galleryHtml = await (await read(detail)).text();
-  assert.match(galleryHtml, /<img[^>]*alt="Argentina Home Jersey"[^>]*loading="eager"/);
-  assert.match(galleryHtml, /<img[^>]*alt="Argentina home jersey back view"[^>]*title="Back of the jersey"[^>]*loading="lazy"/);
-  assert.match(galleryHtml, /<figcaption[^>]*>Back panel of the Argentina jersey\.<\/figcaption>/);
+  assert.match(galleryHtml, /<img[^>]*\balt(?:=""|(?=\s))[^>]*loading="eager"/);
+  assert.match(galleryHtml, /<img[^>]*alt="  Argentina home jersey back view  "[^>]*loading="lazy"/);
   const legacy = await (await read('/products/legacy-jersey')).text();
   assert.ok(legacy.includes('<title>Legacy Jersey</title>'));
   assert.ok(legacy.includes('name="description" content="A navy soccer jersey."'));
@@ -164,7 +181,7 @@ try {
   const sitemap = async () => (await read('/sitemap.xml')).text();
   assert.ok((await sitemap()).includes(site + detail));
   assert.ok((await sitemap()).includes(site + '/images/' + renamedImage.seo_alias));
-  assert.ok((await sitemap()).includes(site + '/images/' + editedSecond.seo_alias));
+  assert.ok((await sitemap()).includes(site + '/images/' + editedSecond.image_key));
   const duplicate = await post('/api/admin/products', form(), cookie);
   assert.match(duplicate.headers.get('location'), /\/new\?error=/);
   assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM products WHERE name=?").bind(fields.name).first()).count, 1);
@@ -264,6 +281,18 @@ try {
   assert.equal((await read(detail)).status, 404);
   assert.ok(!(await sitemap()).includes(site + renamed));
   const legacyRow = await db.prepare("SELECT id FROM products WHERE slug='legacy-jersey'").first();
+  const legacyKey = 'products/legacy-original.png';
+  const legacyBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X8pAAAAABJRU5ErkJggg==', 'base64');
+  await (await mf.getR2Bucket('BUCKET')).put(legacyKey, legacyBytes, { httpMetadata: { contentType: 'image/png' } });
+  await db.batch([
+    db.prepare('UPDATE products SET image_key=? WHERE id=?').bind(legacyKey, legacyRow.id),
+    db.prepare('INSERT INTO product_images (product_id, image_key, position, public_id, alt) VALUES (?, ?, 0, ?, ?)')
+      .bind(legacyRow.id, legacyKey, 'pimg_bbbbbbbbbb', 'Historic navy jersey'),
+  ]);
+  const legacyPhoto = await read('/images/' + legacyKey);
+  assert.equal(legacyPhoto.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await legacyPhoto.arrayBuffer()), legacyBytes);
+  assert.match(await (await read('/products/legacy-jersey')).text(), /legacy-original\.png"[^>]*alt="Historic navy jersey"/);
   await db.prepare('UPDATE products SET import_seo_json=? WHERE id=?').bind(JSON.stringify({
     title: 'Imported search title', metaDescription: 'Imported description.', h1: 'Imported visible title',
   }), legacyRow.id).run();
@@ -282,7 +311,7 @@ try {
     .bind(categoryIds[2]).first();
   const mediaResponse = await post('/api/admin/media', (() => {
     const data = new FormData();
-    data.set('files', png);
+    data.set('files', photo);
     return data;
   })(), cookie);
   assert.ok(mediaResponse.ok || mediaResponse.status === 303);
@@ -303,7 +332,7 @@ try {
   complete.append('gallery_order', 'library');
   complete.append('gallery_order', 'upload');
   complete.set('gallery_media_library', media.public_id);
-  complete.set('gallery_file_upload', png);
+  complete.set('gallery_file_upload', photo);
   complete.set('gallery_filename_library', 'showcase-front');
   complete.set('gallery_alt_library', 'Showcase jersey front');
   complete.set('gallery_alt_upload', 'Showcase jersey back');
@@ -333,9 +362,10 @@ try {
   assert.deepEqual((await db.prepare('SELECT category_id FROM product_categories WHERE product_id=? ORDER BY category_id').bind(current.id).all())
     .results.map(row => row.category_id), [child.id, other.id]);
   const stored = (await db.prepare('SELECT * FROM product_images WHERE product_id=? ORDER BY position').bind(current.id).all()).results;
-  assert.equal(current.image_key, media.image_key);
+  assert.equal(current.image_key, stored[0].image_key);
+  assert.notEqual(current.image_key, media.image_key);
   assert.deepEqual(stored.map(row => row.alt), ['Showcase jersey front', 'Showcase jersey back']);
-  assert.match(stored[0].seo_alias, /showcase-front\.(png|webp)$/);
+  assert.match(stored[0].image_key, /\/editor-showcase-01-[a-f0-9]{20}\.webp$/);
   const variant = await db.prepare('SELECT * FROM product_variants WHERE product_id=?').bind(current.id).first();
   const extra = await db.prepare('SELECT * FROM product_extras WHERE product_id=?').bind(current.id).first();
   assert.deepEqual([variant.label, variant.price_cents, variant.image_id], ['Adult M', 1450, stored[1].id]);
@@ -389,13 +419,53 @@ try {
   await db.prepare(`CREATE TRIGGER reject_fixture_variant BEFORE INSERT ON product_variants
     WHEN NEW.label='Rollback fixture' BEGIN SELECT RAISE(ABORT,'fixture storage failure'); END`).run();
   const rejected = form({ name: 'Rollback fixture', slug: 'rollback-fixture', v_label: 'Rollback fixture',
-    v_price: '14', gallery_order: 'fixture', gallery_file_fixture: png, gallery_filename_fixture: 'rollback-photo' });
+    v_price: '14', gallery_order: 'fixture', gallery_file_fixture: photo });
   assert.equal((await editorPost('/api/admin/products', rejected)).status, 422);
   assert.equal(await db.prepare("SELECT id FROM products WHERE slug='rollback-fixture'").first(), null);
   assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM media').first()).count, mediaBefore);
   assert.equal((await bucket.list()).objects.length, objectsBefore);
   assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM product_image_url_aliases').first()).count, aliasesBefore);
   assert.equal((await read('/products/rollback-fixture')).status, 404);
+  const batchApi = '/api/admin/products/' + current.public_id + '/images';
+  const batchGallery = async () => (await db.prepare('SELECT * FROM product_images WHERE product_id=? ORDER BY position')
+    .bind(current.id).all()).results;
+  const foreign = await editImage(primary, { alt: 'Wrong product' }, batchApi);
+  assert.equal(foreign.status, 404);
+  for (const count of [9, 20]) {
+    const batch = new FormData();
+    batch.set('_action', 'add');
+    for (let i = 0; i < count; i++) batch.append('images', photo);
+    const response = await post(batchApi, batch, cookie);
+    assert.match(response.headers.get('location'), /\/edit#gallery$/);
+  }
+  const all = await batchGallery();
+  assert.equal(all.length, 31);
+  assert.equal(new Set(all.map((image) => image.image_key.split('/').at(-1))).size, 31);
+  assert.ok(all.slice(2).every((image) => image.alt === '' && image.image_key.endsWith('.webp')));
+  const fake = new FormData();
+  fake.set('_action', 'add');
+  fake.append('images', new File(['not an image'], 'fake.webp', { type: 'image/webp' }));
+  assert.match((await post(batchApi, fake, cookie)).headers.get('location'), /\?error=/);
+  assert.equal((await batchGallery()).length, 31);
+  await db.prepare(`CREATE TRIGGER reject_fixture_alt BEFORE UPDATE OF alt ON product_images
+    WHEN NEW.alt='Forced database failure' BEGIN SELECT RAISE(ABORT,'test only'); END`).run();
+  const failure = await editImage(all[2], { alt: 'Forced database failure' }, batchApi);
+  assert.equal(failure.status, 500);
+  assert.match((await failure.json()).error, /数据库/);
+  assert.equal((await batchGallery())[2].alt, '');
+  assert.equal((await editImage(all[2], { alt: 'Sleeve detail\nThread and trim.' }, batchApi)).status, 200);
+  const ordered = new URLSearchParams({ _action: 'reorder' });
+  for (const image of [all[2], ...all.slice(0, 2), ...all.slice(3)]) ordered.append('order', image.public_id);
+  assert.equal((await post(batchApi, ordered, cookie)).status, 204);
+  const [moved] = await batchGallery();
+  assert.equal(moved.public_id, all[2].public_id);
+  assert.equal(moved.image_key, all[2].image_key);
+  assert.equal(moved.alt, 'Sleeve detail\nThread and trim.');
+  const editAgain = await (await read('/admin/products/' + current.public_id + '/edit', { cookie })).text();
+  assert.match(editAgain, /Sleeve detail\nThread and trim\./);
+  assert.match((await post(batchApi, new URLSearchParams({ _action: 'delete', image_id: moved.public_id }), cookie)).headers.get('location'), /\/edit#gallery$/);
+  assert.equal((await batchGallery()).length, 30);
+  assert.equal((await read(oldImage)).status, 200);
   console.log('Product SEO integration passed: legacy migration, admin forms, D1 writes, metadata, image, schema, slug conflicts, 301 and sitemap.');
 } finally {
   await mf.dispose();

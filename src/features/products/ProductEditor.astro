@@ -111,7 +111,7 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
 
     {creating ? <>
       <div class="mb-6 flex flex-wrap items-center gap-3">
-        <input type="file" form="product-form" name="images" data-draft-files accept="image/jpeg,image/png,image/webp,image/gif" multiple class="block w-full text-sm text-gray-600 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-brand file:px-4 file:py-2 file:text-xs file:font-medium file:uppercase file:tracking-wider file:text-white hover:file:bg-brand-hover sm:w-auto" />
+        <input type="file" form="product-form" name="images" data-draft-files accept="image/jpeg,image/png,image/webp" multiple class="block w-full text-sm text-gray-600 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-brand file:px-4 file:py-2 file:text-xs file:font-medium file:uppercase file:tracking-wider file:text-white hover:file:bg-brand-hover sm:w-auto" />
         <button type="button" data-draft-add hidden class="rounded-md border border-line px-4 py-2 text-xs font-medium uppercase tracking-wider text-gray-700 hover:border-brand hover:text-brand">添加图片</button>
       </div>
       <div class="mb-6">
@@ -150,7 +150,7 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
       <input
         type="file"
         name="images"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         multiple
         class="block w-full text-sm text-gray-600 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-brand file:px-4 file:py-2 file:text-xs file:font-medium file:uppercase file:tracking-wider file:text-white hover:file:bg-brand-hover sm:w-auto"
       />
@@ -170,6 +170,7 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
       <form
         method="POST"
         action={galleryAction}
+        enctype="multipart/form-data"
         data-attach-form
         class="hidden"
       >
@@ -258,11 +259,12 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
               </div>
               <details class="w-full rounded-md border border-line bg-surface px-3 py-2">
                 <summary class="cursor-pointer text-sm font-medium">图片 SEO 设置</summary>
-                <form method="POST" action={galleryAction} class="mt-3 min-w-0 space-y-3">
+                <form method="POST" action={galleryAction} data-image-seo-form class="mt-3 min-w-0 space-y-3">
                   <input type="hidden" name="_action" value="seo" />
                   <input type="hidden" name="image_id" value={img.public_id} />
-                  <ImageSeoFields image={img} productName={product?.name} />
+                  <ImageSeoFields image={img} />
                   <button type="submit" class="rounded-md bg-brand px-3 py-2 text-xs font-medium text-on-brand">保存图片 SEO</button>
+                  <p data-image-seo-status role="status" aria-live="polite" class="text-sm min-h-5 empty:hidden"></p>
                 </form>
               </details>
             </li>
@@ -541,6 +543,8 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
     // @ts-nocheck -- plain-JS client script (annotations would ship to the browser)
     import { enableHandleReorder } from '../admin/handleReorder';
     import { adminRequestError, confirmAdminDeletion, notifyAdmin, startAdminSubmission } from '../admin/notifications.browser';
+    import { convertFormImages } from './productImageBrowser';
+    import { saveImageSeoFromEditor } from './productImageSeoClient';
     const list = document.querySelector('[data-gallery][data-action]');
     if (list instanceof HTMLElement) {
       const action = list.dataset.action || '';
@@ -577,6 +581,10 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
         const form = e.target;
         if (!(form instanceof HTMLFormElement)) return;
         e.preventDefault();
+        if (form.matches('[data-image-seo-form]')) {
+          void saveImageSeoFromEditor(form);
+          return;
+        }
         const type = form.dataset.jsAction;
         if (busy.has(form)) return;
         busy.add(form);
@@ -585,14 +593,15 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
           if (type === 'delete' && !await confirmAdminDeletion('确定要删除这张商品图片吗？')) return;
           const data = new FormData(form);
           finish = startAdminSubmission(form);
+          if (data.get('_action') === 'add') {
+            const status = document.querySelector('[data-gallery-message]');
+            if (status) status.textContent = '正在转换和上传商品图片…';
+            await convertFormImages(data);
+          }
           const response = await fetch(form.action, { method: 'POST', body: data });
           const destination = new URL(response.url);
           if (!response.ok || !destination.pathname.endsWith('/edit') || destination.searchParams.has('error')) {
             throw new Error(destination.searchParams.get('error') || '图片修改失败，请重试。');
-          }
-          if (data.get('_action') === 'seo') {
-            notifyAdmin('success', '图片 SEO 已保存。');
-            return;
           }
           const page = new DOMParser().parseFromString(await response.text(), 'text/html');
           const rendered = Array.from(page.querySelectorAll('[data-gallery][data-action] > li'));
@@ -615,6 +624,8 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
         } catch (failure) {
           notifyAdmin('error', adminRequestError(failure, '图片修改失败，请重试。'));
         } finally {
+          const status = document.querySelector('[data-gallery-message]');
+          if (status) status.textContent = '';
           finish?.();
           busy.delete(form);
         }
@@ -752,13 +763,27 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
   // Picker selection → submit the hidden attach form. Kept out of MediaPicker
   // itself so the same dialog can serve the logo and the Markdown editor, which
   // do something different with the same event.
-  document.addEventListener('media:selected', (event) => {
+  import { libraryProductWebp } from './productImageBrowser';
+  import { adminRequestError, notifyAdmin } from '../admin/notifications.browser';
+  document.addEventListener('media:selected', async (event) => {
     if (!(event.target instanceof Element) || !event.target.closest('[data-media-picker="product-gallery"]')) return;
-    const detail = (event as CustomEvent).detail as { id: string };
+    const detail = (event as CustomEvent).detail as { id: string; imageKey: string; originalName: string };
     const form = document.querySelector<HTMLFormElement>('[data-attach-form]');
     const field = form?.querySelector<HTMLInputElement>('[data-attach-media-id]');
-    if (!form || !field) return;
-    field.value = detail.id ?? '';
-    form.requestSubmit();
+    if (!form || !field || form.dataset.preparing || form.getAttribute('aria-busy') === 'true') return;
+    const status = document.querySelector('[data-gallery-message]');
+    form.dataset.preparing = 'true';
+    try {
+      if (status) status.textContent = '正在准备素材 WebP 图片…';
+      const file = await libraryProductWebp(detail.imageKey, detail.originalName);
+      field.value = detail.id;
+      form.addEventListener('formdata', (event) => event.formData.set('media_source', file), { once: true });
+      form.requestSubmit();
+    } catch (error) {
+      if (status) status.textContent = '';
+      notifyAdmin('error', adminRequestError(error, '素材转换失败，请重试。'));
+    } finally {
+      delete form.dataset.preparing;
+    }
   });
 </script>

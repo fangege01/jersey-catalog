@@ -1,5 +1,7 @@
 import { enableHandleReorder } from '../admin/handleReorder';
 import { adminFailureMessage, adminRequestError, notifyAdmin, showAdminResult, startAdminSubmission } from '../admin/notifications.browser';
+import { convertFormImages, libraryProductWebp } from './productImageBrowser';
+import { PRODUCT_IMAGE_BATCH, PRODUCT_IMAGE_BYTES } from './webp';
 
 const form = document.querySelector<HTMLFormElement>('#product-form');
 const error = document.querySelector<HTMLElement>('[data-product-save-error]');
@@ -8,7 +10,7 @@ const template = document.querySelector<HTMLTemplateElement>('[data-draft-card]'
 const fileInput = document.querySelector<HTMLInputElement>('[data-draft-files]');
 const addButton = document.querySelector<HTMLButtonElement>('[data-draft-add]');
 const imageMessage = document.querySelector<HTMLElement>('[data-draft-error]');
-type Photo = { id: string; url: string; name: string; file?: File; mediaId?: string };
+type Photo = { id: string; url: string; name: string; file?: File; mediaId?: string; imageKey?: string };
 const photos = new Map<string, Photo>();
 const cards = () => Array.from(gallery?.querySelectorAll<HTMLLIElement>('li[data-draft-id]') ?? []);
 
@@ -20,7 +22,7 @@ if (gallery && fileInput && addButton && template && imageMessage) {
     });
   };
   const add = (photo: Photo) => {
-    if (photos.size >= 30) {
+    if (photos.size >= PRODUCT_IMAGE_BATCH) {
       imageMessage.textContent = '新增商品时最多可选 30 张图片。';
       if (photo.file) URL.revokeObjectURL(photo.url);
       return;
@@ -38,8 +40,8 @@ if (gallery && fileInput && addButton && template && imageMessage) {
   const stageFiles = () => {
     imageMessage.textContent = '';
     for (const file of fileInput.files ?? []) {
-      if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-        imageMessage.textContent = '部分图片未添加。请选择 5 MB 以内的 JPEG、PNG、WebP 或 GIF。';
+      if ((file.type && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) || file.size > PRODUCT_IMAGE_BYTES) {
+        imageMessage.textContent = '部分图片未添加。请选择 5 MB 以内的 JPEG、PNG 或 WebP。';
         continue;
       }
       add({ id: crypto.randomUUID(), url: URL.createObjectURL(file), name: file.name, file });
@@ -53,13 +55,13 @@ if (gallery && fileInput && addButton && template && imageMessage) {
   });
   document.addEventListener('media:selected', (event) => {
     if (!(event.target instanceof Element) || !event.target.closest('[data-media-picker="product-gallery"]')) return;
-    const media = (event as CustomEvent<{ id: string; url: string; originalName: string }>).detail;
+    const media = (event as CustomEvent<{ id: string; url: string; originalName: string; imageKey: string }>).detail;
     if ([...photos.values()].some((photo) => photo.mediaId === media.id)) {
       imageMessage.textContent = '该图片已在商品相册中。';
       return;
     }
     imageMessage.textContent = '';
-    add({ id: crypto.randomUUID(), url: media.url, name: media.originalName, mediaId: media.id });
+    add({ id: crypto.randomUUID(), url: media.url, name: media.originalName, mediaId: media.id, imageKey: media.imageKey });
   });
   gallery.addEventListener('click', (event) => {
     const button = event.target instanceof Element ? event.target.closest('button') : null;
@@ -92,7 +94,6 @@ if (gallery && fileInput && addButton && template && imageMessage) {
       event.formData.append('gallery_order', id);
       if (photo.file) event.formData.append('gallery_file_' + id, photo.file);
       if (photo.mediaId) event.formData.append('gallery_media_' + id, photo.mediaId);
-      event.formData.append('gallery_filename_' + id, card.querySelector<HTMLTextAreaElement>('[name="image_filename"]')!.value);
       event.formData.append('gallery_alt_' + id, card.querySelector<HTMLTextAreaElement>('[name="alt"]')!.value);
     }
   });
@@ -143,6 +144,12 @@ if (form && error) {
     const finish = startAdminSubmission(form);
     let navigating = false;
     try {
+      await convertFormImages(data);
+      for (const photo of photos.values()) {
+        if (photo.mediaId && photo.imageKey) {
+          data.append('gallery_file_' + photo.id, await libraryProductWebp(photo.imageKey, photo.name));
+        }
+      }
       const response = await fetch(form.action, {
         method: 'POST',
         headers: { accept: 'application/json' },

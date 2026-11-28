@@ -98,7 +98,7 @@ function heroImage(
     src: sources.src,
     ...(sources.srcset ? { srcset: sources.srcset } : {}),
     ...(sources.sizes ? { sizes: sources.sizes } : {}),
-    alt: product.name,
+    alt: '',
     // The product hero is the page's LCP candidate.
     priority: true,
   };
@@ -187,8 +187,8 @@ export async function loadProductDetail(
         ...hero,
         ...(image.seo_alias && { src: imageAliasPath(image.seo_alias) }),
         alt: options.reviewedCopy
-          ? approved?.alt_text ?? options.reviewedCopy.name
-          : image.alt?.trim() || product.name,
+          ? approved?.alt_text ?? image.alt ?? ''
+          : image.alt ?? '',
         title: options.locale === 'zh-CN' ? undefined : image.title || undefined,
         caption: options.locale === 'zh-CN' ? undefined : image.caption || undefined,
         priority: index === 0,
@@ -237,7 +237,7 @@ export async function loadProductDetail(
     return new URL(alias ? imageAliasPath(alias) : productImageUrl(key, options.imageBaseUrl), options.origin).href;
   });
   const imagePath = imageUrls[0];
-  const imageAlt = imageKeys[0] ? images.find((_, index) => gallery[index].image_key === imageKeys[0])?.hero.alt || inquiryProduct.name : undefined;
+  const imageAlt = imageKeys[0] ? images.find((_, index) => gallery[index].image_key === imageKeys[0])?.hero.alt : undefined;
   const importedSeo = zh ? null : importedProductSeo(product);
   const visibleCopy = options.reviewedCopy ?? importedSeo;
   const detailDescription = !options.reviewedCopy && hasRichProductFormat(product.description)

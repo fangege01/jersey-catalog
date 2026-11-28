@@ -306,16 +306,16 @@ export async function replaceProductImageKey(
     .run();
 }
 
-/** Set an image's alt text (empty string → null). */
+/** Preserve manually entered text exactly and guard the product association at write time. */
 export async function setProductImageAlt(
   db: D1Database,
+  productId: number,
   imageId: number,
+  imageKey: string,
   alt: string,
-): Promise<void> {
-  await db
-    .prepare('UPDATE product_images SET alt = ? WHERE id = ?')
-    .bind(alt.trim() || null, imageId)
-    .run();
+): Promise<{ alt: string } | null> {
+  return db.prepare('UPDATE product_images SET alt = ? WHERE id = ? AND product_id = ? AND image_key = ? RETURNING alt')
+    .bind(alt, imageId, productId, imageKey).first<{ alt: string }>();
 }
 
 /** Swap an image's position with its neighbor (no-op at the list boundary). */

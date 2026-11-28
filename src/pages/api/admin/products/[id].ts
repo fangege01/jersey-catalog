@@ -27,9 +27,8 @@ import {
   listVariants,
   listExtras,
 } from '../../../../features/products/variants';
-import { validateImage } from '../../../../features/products/image';
-import { optimizeUpload } from '../../../../features/products/imageOptimize';
-import { uploadMedia } from '../../../../features/media/upload';
+import { storeProductWebp, strictProductWebp } from '../../../../features/products/productImageUpload';
+import { ProductImageInputError } from '../../../../features/products/webp';
 import {
   attachMediaToProduct,
   replaceProductImageFromMedia,
@@ -174,10 +173,13 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   let uploadedMediaId: number | null = null;
   const file = form.get('image');
   if (file instanceof File && file.size > 0) {
-    const imgErr = validateImage(file);
-    if (imgErr) return fail(imgErr);
-    const media = await uploadMedia(env.DB, storage, await optimizeUpload(file), file.name, copy.title);
-    uploadedMediaId = media.id;
+    try {
+      const media = await storeProductWebp(env.DB, storage, await strictProductWebp(file), url.slug, 0);
+      uploadedMediaId = media.id;
+    } catch (error) {
+      if (error instanceof ProductImageInputError) return fail(error.message);
+      throw error;
+    }
   }
   const attachmentsEnabled = productAttachmentsEnabled(catalogOnly);
   const deliverable = attachmentsEnabled ? form.get('deliverable') : null;
@@ -194,12 +196,12 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     // existing. The replaced object is NOT deleted: it stays in the library,
     // where it may be reused or removed deliberately once nothing uses it.
     const claimed = image_key
-      ? await replaceProductImageFromMedia(env.DB, id, image_key, uploadedMediaId, copy.title)
+      ? await replaceProductImageFromMedia(env.DB, id, image_key, uploadedMediaId, '')
       : false;
     if (!claimed) {
       // Either the product had no gallery row to repoint, or it did and the
       // media vanished. Attaching distinguishes the two and reports properly.
-      const attached = await attachMediaToProduct(env.DB, id, uploadedMediaId, copy.title);
+      const attached = await attachMediaToProduct(env.DB, id, uploadedMediaId, '');
       if (!attached.ok) return fail(attached.error);
     }
   }

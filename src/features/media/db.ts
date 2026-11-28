@@ -209,7 +209,7 @@ export async function attachMediaToProduct(
             )
          RETURNING image_key`,
       )
-      .bind(productId, mediaId, publicId, defaultAlt?.trim() || null)
+      .bind(productId, mediaId, publicId, defaultAlt ?? null)
       .first<{ image_key: string }>(),
   );
 
@@ -312,7 +312,7 @@ export async function replaceProductImageFromMedia(
           AND image_key = ?2
           AND EXISTS (SELECT 1 FROM media WHERE id = ?3)`,
     )
-    .bind(productId, oldKey, mediaId, defaultAlt?.trim() || null)
+    .bind(productId, oldKey, mediaId, defaultAlt ?? null)
     .run();
   return (result.meta?.changes ?? 0) > 0;
 }
