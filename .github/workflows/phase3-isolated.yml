@@ -43,7 +43,13 @@ jobs:
             wrangler.template.jsonc > wrangler.jsonc
           printf '%s\n' "WRANGLER_LOG_PATH=$RUNNER_TEMP/phase3-wrangler.log" >> "$GITHUB_ENV"
       - name: Run all repository verification gates
+        id: native
         run: npm run verify
+      - name: Reproduce Bash checks without the Wrangler proxy
+        if: "!cancelled() && steps.native.outcome == 'failure'"
+        env:
+          D1_TEST_RUNTIME: miniflare
+        run: bash test/integration/d1-integration.sh
       - name: Verify local deployment configuration
         if: "!cancelled()"
         run: npm run deploy -- --skip-build --preflight-only

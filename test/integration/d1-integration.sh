@@ -65,14 +65,22 @@ done
 # services to the dev proxy; with it on, the proxy intermittently answered a
 # request with its own bare 500 without ever invoking the Worker.
 export X_LOCAL_OBSERVABILITY=false
-npx wrangler dev \
-  --local \
-  --config dist/server/wrangler.json \
-  --persist-to "$state_dir" \
-  --var CANONICAL_ORIGIN:https://canonical.example \
-  --var AUTH_SECRET:integration-auth-secret \
-  --ip 127.0.0.1 \
-  --port "$test_port" >"$worker_log" 2>&1 &
+scheduled_path='/cdn-cgi/local/scheduled'
+if [[ "${D1_TEST_RUNTIME:-wrangler}" == miniflare ]]; then
+  # Pass a native path to Windows Node. The fixture commands above are unchanged.
+  runtime_state="$state_dir"
+  if command -v cygpath >/dev/null 2>&1; then runtime_state="$(cygpath -w "$state_dir")"; fi
+  node test/integration/run-built-worker.mjs "$runtime_state" "$test_port" >"$worker_log" 2>&1 &
+else
+  npx wrangler dev \
+    --local \
+    --config dist/server/wrangler.json \
+    --persist-to "$state_dir" \
+    --var CANONICAL_ORIGIN:https://canonical.example \
+    --var AUTH_SECRET:integration-auth-secret \
+    --ip 127.0.0.1 \
+    --port "$test_port" >"$worker_log" 2>&1 &
+fi
 worker_pid="$!"
 
 # Every curl is bounded with --max-time. The readiness loop below bounds RETRIES,
@@ -665,7 +673,7 @@ fi
 # which is invisible until a store notices stock stuck on hold. Assert the built
 # artifact really exposes the handler.
 scheduled_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
-  "http://127.0.0.1:$test_port/cdn-cgi/handler/scheduled")"
+  "http://127.0.0.1:$test_port$scheduled_path")"
 if [[ "$scheduled_status" != "200" ]]; then
   echo "D1 integration failed: built worker exposes no scheduled handler (got $scheduled_status)" >&2
   exit 1
