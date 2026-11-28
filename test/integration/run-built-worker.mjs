@@ -13,6 +13,7 @@ const config = JSON.parse(readFileSync(resolve(root, 'wrangler.json'), 'utf8'));
 const runtime = new Miniflare({
   host: '127.0.0.1',
   port: Number(port),
+  unsafeTriggerHandlers: true, // Expose the scheduled-event test endpoint on loopback.
   modules: true,
   modulesRoot: root,
   scriptPath: resolve(root, config.main),
