@@ -23,3 +23,7 @@ export function libraryImageLabel(originalName: string, customLabel: string): st
 export function storedSeoFilename(key: string): string | undefined {
   return /^media\/[a-f0-9]{20}\/([^/]+)$/u.exec(key)?.[1];
 }
+
+export function isManualProductWebpKey(key: string): boolean {
+  return /^media\/([a-f0-9]{20})\/[a-z0-9]+(?:-[a-z0-9]+)*-\d{2,}-\1\.webp$/u.test(key);
+}

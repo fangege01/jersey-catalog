@@ -51,10 +51,15 @@ export function validateUpload(file: File): string | null {
  * redaction rule again, and objects already written keep their old keys, so the
  * fix is never retroactive.
  */
-export function mediaKeyFor(file: File, productLabel?: string, position?: number): string {
+export function mediaKeyFor(file: File, productLabel?: string, position?: number, uniqueFilename = false): string {
   const ext = ALLOWED.get(file.type) ?? 'bin';
   const id = crypto.getRandomValues(new Uint8Array(10));
-  const base = `media/${[...id].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+  const token = [...id].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const base = `media/${token}`;
+  if (uniqueFilename && productLabel) {
+    const stem = productImageFilename(productLabel, ext).replace(/-photo\.[^.]+$/, '');
+    return `${base}/${stem}-${String((position ?? 0) + 1).padStart(2, '0')}-${token}.${ext}`;
+  }
   return productLabel ? `${base}/${productImageFilename(productLabel, ext, position)}` : `${base}.${ext}`;
 }
 
@@ -74,8 +79,9 @@ export async function uploadMedia(
   originalName: string,
   seoLabel?: string,
   position?: number,
+  options?: { uniqueFilename?: boolean },
 ): Promise<Media> {
-  const key = mediaKeyFor(file, seoLabel, position);
+  const key = mediaKeyFor(file, seoLabel, position, options?.uniqueFilename);
   // One read of the bytes, used for both the upload and the header parse. `file`
   // is already the OPTIMIZED file — every caller passes optimizeUpload(file) —
   // so these dimensions describe the object actually stored, not the original.

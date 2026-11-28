@@ -11,15 +11,14 @@ import {
   syncPrimaryImage,
 } from '../../../../../features/products/db';
 import { clearVariantImage } from '../../../../../features/products/variants';
-import { validateImage } from '../../../../../features/products/image';
-import { optimizeUpload } from '../../../../../features/products/imageOptimize';
-import { uploadMedia } from '../../../../../features/media/upload';
-import { attachMediaToProduct, getMediaByPublicId } from '../../../../../features/media/db';
+import { attachMediaToProduct, getMediaByPublicId, deleteMediaRecord } from '../../../../../features/media/db';
 import { getStorage } from '../../../../../features/storage';
 import { parsePublicId } from '../../../../../features/ids/publicId';
 import { CACHE_TAG } from '../../../../../features/cache/tags';
 import { purgeCacheTags } from '../../../../../features/cache/purge';
-import { parseImageSeo, saveImageSeo } from '../../../../../features/products/imageSeo';
+import { productImageAlt, productImageFilenameFromKey } from '../../../../../features/products/imageSeo';
+import { selectedProductWebp, storeProductWebp, strictProductWebp } from '../../../../../features/products/productImageUpload';
+import { PRODUCT_IMAGE_BATCH, PRODUCT_IMAGE_BATCH_BYTES, ProductImageInputError } from '../../../../../features/products/webp';
 
 export const prerender = false;
 
@@ -36,9 +35,13 @@ export const prerender = false;
 //   _action=alt      → set image `image_id`'s alt text
 //   _action=delete   → remove image `image_id` (association only)
 export const POST: APIRoute = async ({ request, params, redirect }) => {
+  const json = request.headers.get('accept')?.includes('application/json');
+  const reject = (error: string, status: number) => Response.json({ error }, {
+    status, headers: { 'cache-control': 'private, no-store' },
+  });
   const publicId = parsePublicId(params.id, 'product');
   const product = publicId ? await getProductByPublicId(env.DB, publicId) : null;
-  if (!publicId || !product) return new Response('未找到记录。', { status: 404 });
+  if (!publicId || !product) return json ? reject('商品记录不存在。', 404) : new Response('未找到记录。', { status: 404 });
   const id = product.id;
 
   const back = (msg?: string) =>
@@ -53,32 +56,53 @@ export const POST: APIRoute = async ({ request, params, redirect }) => {
   const purgeProduct = () =>
     purgeCacheTags([CACHE_TAG.catalog, CACHE_TAG.product(publicId)]);
 
-  if (action === 'add') {
-    const files = form.getAll('images').filter((f): f is File => f instanceof File && f.size > 0);
-    for (const file of files) {
-      const imgErr = validateImage(file);
-      if (imgErr) return back(imgErr);
+  if (action === 'add' || action === 'attach') {
+    const uploaded: { id: number; image_key: string }[] = [];
+    try {
+      let files: File[];
+      let originalName: string | undefined;
+      if (action === 'attach') {
+        const mediaPublicId = parsePublicId(form.get('media_id'), 'media');
+        const media = mediaPublicId ? await getMediaByPublicId(env.DB, mediaPublicId) : null;
+        if (!media) return back('素材已不存在，请重新选择。');
+        const prepared = form.get('media_source');
+        originalName = media.original_name;
+        files = [await selectedProductWebp(storage, media, prepared instanceof File && prepared.size ? prepared : null)];
+      } else {
+        const selected = form.getAll('images').filter((file): file is File => file instanceof File && file.size > 0);
+        if (!selected.length || selected.length > PRODUCT_IMAGE_BATCH ||
+            selected.reduce((total, file) => total + file.size, 0) > PRODUCT_IMAGE_BATCH_BYTES) {
+          return back('请选择 1 至 30 张图片，每批合计不得超过 60 MB。');
+        }
+        files = [];
+        for (const file of selected) files.push(await strictProductWebp(file));
+      }
+      const gallery = await listProductImages(env.DB, id);
+      for (const [index, file] of files.entries()) {
+        const media = await storeProductWebp(env.DB, storage, file, product.slug || product.name, gallery.length + index, originalName);
+        uploaded.push(media);
+        const attached = await attachMediaToProduct(env.DB, id, media.id, '');
+        if (!attached.ok) throw new ProductImageInputError(attached.error);
+      }
+      await syncPrimaryImage(env.DB, id);
+    } catch (error) {
+      if (uploaded.length) {
+        try {
+          await env.DB.batch(uploaded.map((item) =>
+            env.DB.prepare('DELETE FROM product_images WHERE product_id = ? AND image_key = ?').bind(id, item.image_key)));
+          await syncPrimaryImage(env.DB, id);
+          for (const item of uploaded) {
+            const key = await deleteMediaRecord(env.DB, item.id);
+            if (key) await storage.delete(key);
+          }
+        } catch (cleanup) {
+          console.error('Product image batch cleanup failed', id, cleanup);
+        }
+      }
+      if (error instanceof ProductImageInputError) return back(error.message);
+      console.error('Product image batch failed', id, error);
+      return back('图片上传未完成，请重试。');
     }
-    for (const file of files) {
-      const media = await uploadMedia(env.DB, storage, await optimizeUpload(file), file.name, product.name);
-      const attached = await attachMediaToProduct(env.DB, id, media.id, product.name);
-      if (!attached.ok) return back(attached.error);
-    }
-    await syncPrimaryImage(env.DB, id); // first image stays primary
-    await purgeProduct();
-    return back();
-  }
-
-  // Reuse a file already in the library, addressed by its med_ public ID. Same
-  // guarded insert as the upload path, so a stale picker selection can't attach
-  // media that has since been deleted.
-  if (action === 'attach') {
-    const mediaPublicId = parsePublicId(form.get('media_id'), 'media');
-    const media = mediaPublicId ? await getMediaByPublicId(env.DB, mediaPublicId) : null;
-    if (!media) return back('请选择一张图片。');
-    const attached = await attachMediaToProduct(env.DB, id, media.id, product.name);
-    if (!attached.ok) return back(attached.error);
-    await syncPrimaryImage(env.DB, id);
     await purgeProduct();
     return back();
   }
@@ -103,22 +127,33 @@ export const POST: APIRoute = async ({ request, params, redirect }) => {
 
   const imagePublicId = parsePublicId(form.get('image_id'), 'productImage');
   const img = imagePublicId ? byPublicId.get(imagePublicId) : undefined;
-  if (!img) return back('未找到图片。');
+  if (!img) return json ? reject('这张图片不存在或不属于当前商品。', 404) : back('未找到图片。');
   const imageId = img.id;
 
-  if (action === 'seo') {
-    const seo = parseImageSeo(form);
-    if ('error' in seo) return back(seo.error);
-    const error = await saveImageSeo(env.DB, img, seo);
-    if (error) return back(error);
-    await purgeProduct();
-    return back();
-  }
-
-  if (action === 'alt') {
-    await setProductImageAlt(env.DB, imageId, String(form.get('alt') ?? ''));
-    await purgeProduct();
-    return back();
+  if (action === 'seo' || action === 'alt') {
+    const fail = (message: string, status: number) => json ? reject(message, status) : back(message);
+    const filename = productImageFilenameFromKey(img.seo_alias ?? img.image_key);
+    if (form.has('image_filename') && form.get('image_filename') !== filename) {
+      return fail('图片文件已变更。请刷新后确认当前文件名。', 409);
+    }
+    const value = productImageAlt(form.get('alt'));
+    if (!form.has('alt') || 'error' in value) return fail('error' in value ? value.error : '缺少 ALT 字段。', 422);
+    let saved: { alt: string } | null;
+    try {
+      saved = await setProductImageAlt(env.DB, id, imageId, img.image_key, value.alt);
+    } catch (error) {
+      console.error('Product image ALT write failed', id, imageId, error);
+      return fail('数据库未能保存图片 ALT，请重试。', 500);
+    }
+    if (!saved) return fail('图片记录已移除，请刷新后重试。', 404);
+    try {
+      await purgeProduct();
+    } catch {
+      return fail('ALT 已写入，前台缓存更新失败。请重试。', 503);
+    }
+    return json ? Response.json({ imageId: imagePublicId, filename, alt: saved.alt }, {
+      headers: { 'cache-control': 'private, no-store' },
+    }) : back();
   }
 
   if (action === 'primary') {

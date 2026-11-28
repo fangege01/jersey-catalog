@@ -1,5 +1,6 @@
 import { mediaUrl } from '../media/url';
 import { validateUpload } from '../media/upload';
+import { isManualProductWebpKey } from '../media/seoName';
 
 export type ImageDelivery = 'original' | 'cloudflare';
 export type ProductImageUsage = 'card' | 'detail' | 'thumbnail';
@@ -141,7 +142,7 @@ export function productImageSources(
 
   const usage = options.usage ?? 'card';
   const defaults = USAGE_DEFAULTS[usage];
-  const common = TRANSFORM_OPTIONS;
+  const common = isManualProductWebpKey(imageKey) ? TRANSFORM_OPTIONS.replace('format=auto', 'format=webp') : TRANSFORM_OPTIONS;
   const candidates = PRODUCT_IMAGE_WIDTHS.flatMap((width) => {
     const url = transformedUrl(
       source,

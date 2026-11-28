@@ -17,10 +17,9 @@ import { zonesRequireWeight } from '../../../features/shipping/calculator';
 import { shippingFor } from '../../../features/shipping/effective';
 import { adminProductSlug } from '../../../features/products/slug';
 import { isProductSlugConflict, productSeoFields } from '../../../features/products/seo';
-import { parseImageSeo, saveImageSeo } from '../../../features/products/imageSeo';
-import { validateImage } from '../../../features/products/image';
-import { optimizeUpload } from '../../../features/products/imageOptimize';
-import { uploadMedia } from '../../../features/media/upload';
+import { productImageAlt } from '../../../features/products/imageSeo';
+import { selectedProductWebp, storeProductWebp } from '../../../features/products/productImageUpload';
+import { PRODUCT_IMAGE_BATCH, PRODUCT_IMAGE_BATCH_BYTES, ProductImageInputError } from '../../../features/products/webp';
 import { attachMediaToProduct, getMediaByPublicId, deleteMediaRecord } from '../../../features/media/db';
 import { getStorage, getFileStorage } from '../../../features/storage';
 import { uploadDigitalFile, validateDigitalFile } from '../../../features/products/digitalFile.ts';
@@ -34,8 +33,6 @@ import { productEditorResponse } from '../../../features/products/editorResponse
 
 export const prerender = false;
 
-const MAX_GALLERY = 30;
-const MAX_UPLOAD_BYTES = 60 * 1024 * 1024;
 
 // POST /api/admin/products — create a product and its gallery/options.
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -73,9 +70,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       form.set('gallery_file_' + id, file);
     }
   }
-  if (order.length > MAX_GALLERY || new Set(order).size !== order.length ||
+  if (order.length > PRODUCT_IMAGE_BATCH || new Set(order).size !== order.length ||
       order.some((id) => !/^[a-z0-9-]{1,48}$/.test(id))) return fail('相册顺序无效，最多可添加 30 张图片。');
   const selectedMedia = new Set<number>();
+  const storage = getStorage();
   let totalBytes = 0;
   for (const id of order) {
     const legacy = id === 'legacy';
@@ -83,24 +81,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const file = raw instanceof File && raw.size > 0 ? raw : null;
     const mediaPublicId = parsePublicId(form.get('gallery_media_' + id), 'media');
     const media = mediaPublicId ? await getMediaByPublicId(env.DB, mediaPublicId) : null;
-    if ((!file && !media) || (file && media) || (media && selectedMedia.has(media.id))) {
+    if ((!file && !media) || (form.has('gallery_media_' + id) && !media) || (media && selectedMedia.has(media.id))) {
       return fail('有图片不存在或重复，请检查商品相册。');
     }
     if (media) selectedMedia.add(media.id);
-    if (file) {
-      const invalid = validateImage(file);
-      if (invalid) return fail(invalid);
-      totalBytes += file.size;
-      if (totalBytes > MAX_UPLOAD_BYTES) return fail('本次商品图片合计不能超过 60 MB。');
-    }
-    const metadata = legacy ? form : new FormData();
-    if (!legacy) {
-      metadata.set('image_filename', String(form.get('gallery_filename_' + id) ?? ''));
-      metadata.set('alt', String(form.get('gallery_alt_' + id) ?? ''));
-    }
-    const seo = parseImageSeo(metadata);
+    const seo = productImageAlt(form.get(legacy ? 'alt' : 'gallery_alt_' + id));
     if ('error' in seo) return fail(seo.error);
-    gallery.push({ id, file, media, seo });
+    try {
+      const webp = await selectedProductWebp(storage, media, file);
+      totalBytes += webp.size;
+      if (totalBytes > PRODUCT_IMAGE_BATCH_BYTES) return fail('本次商品图片合计不能超过 60 MB。');
+      gallery.push({ id, file: webp, originalName: media?.original_name ?? file?.name, alt: seo.alt });
+    } catch (error) {
+      if (error instanceof ProductImageInputError) return fail(error.message);
+      throw error;
+    }
   }
   const variantImageRefs = form.getAll('v_image').map(String);
   if (variantImageRefs.some((key) => key && !order.includes(key))) return fail('有规格图片已不存在，请重新选择。');
@@ -131,17 +126,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
   // publish only after all guarded claims and related rows have succeeded.
   let deliverableKey: string | undefined;
   const uploadedMediaIds: number[] = [];
-  const storage = getStorage();
   class InvalidGallery extends Error {}
   try {
     const keys: string[] = [];
     for (const [index, entry] of gallery.entries()) {
-      const media = entry.file
-        ? await uploadMedia(env.DB, storage, await optimizeUpload(entry.file), entry.file.name, copy.title,
-          gallery.length > 1 ? index : undefined)
-        : entry.media!;
-      if (entry.file) uploadedMediaIds.push(media.id);
-      const attached = await attachMediaToProduct(env.DB, productId, media.id, entry.seo.alt ?? copy.title);
+      const media = await storeProductWebp(env.DB, storage, entry.file, url.slug, index, entry.originalName);
+      uploadedMediaIds.push(media.id);
+      const attached = await attachMediaToProduct(env.DB, productId, media.id, entry.alt);
       if (!attached.ok) throw new InvalidGallery(attached.error);
       keys.push(attached.imageKey);
     }
@@ -151,10 +142,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
       const image = images.get(keys[index]);
       if (!image) throw new InvalidGallery('未找到上传的图片。');
       imageIds.set(entry.id, image.id);
-      if (entry.seo.filename || entry.seo.title || entry.seo.caption) {
-        const seoError = await saveImageSeo(env.DB, image, { ...entry.seo, alt: entry.seo.alt ?? copy.title });
-        if (seoError) throw new InvalidGallery(seoError);
-      }
     }
     if (keys.length) await syncPrimaryImage(env.DB, productId);
     const categoryPublicIds = form.getAll('category').map((value) => parsePublicId(value, 'category'))
