@@ -47,11 +47,16 @@ export function showAdminResult(target: string, message: string, type: 'success'
   } catch {
     notifyAdmin(type, message);
   }
-  location.assign(url);
+  if (url.pathname === location.pathname && url.search === location.search) {
+    history.replaceState(history.state, '', url);
+    location.reload();
+  } else {
+    location.assign(url);
+  }
 }
 
 export function confirmAdminDeletion(message: string): Promise<boolean> {
-  const dialog = document.querySelector<HTMLDialogElement>('[data-admin-confirm]');
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[data-admin-confirm]');
   const text = dialog?.querySelector('[data-admin-confirm-text]');
   if (!dialog || !text || typeof dialog.showModal !== 'function') return Promise.resolve(window.confirm(message));
   if (dialog.open) return Promise.resolve(false);

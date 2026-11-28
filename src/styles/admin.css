@@ -244,6 +244,7 @@
 }
 .admin-notice button { min-height: 2rem; border-radius: .4rem; font-size: 1.15rem; }
 .admin-notice button:hover { background: var(--color-paper, #eff4f5); }
+@media (min-width: 801px) { .admin-notices { inset-inline-end: 12.5rem; } }
 [aria-busy="true"] button[type="submit"]:disabled,
 button[type="submit"][form="product-form"]:disabled { cursor: progress; opacity: .65; }
 .admin-confirm {
