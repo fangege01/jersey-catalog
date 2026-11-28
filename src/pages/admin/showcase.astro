@@ -130,9 +130,9 @@ const optionsDraft = submittedForm?.get('action') === 'toggle' ? submittedForm :
     <h1 class="font-serif text-3xl">{title}</h1>
     <p class="text-sm text-muted">可填中文或英文。中文自动翻译后同步英文前台。</p>
     <a href={cases ? '/#customer-cases' : '/about#factory-showcase'} class="text-sm underline">查看前台展示</a>
-    {error && <p role="alert" class="text-red-700">{error}</p>}
+    {error && <p role="alert" class="text-red-700" data-admin-mutation-error>{error}</p>}
     {!error && Astro.url.searchParams.has('saved') && <p role="status">已保存。</p>}
-    <form method="POST" class="space-y-4 rounded-xl border border-line bg-surface p-5">
+    <form method="POST" data-admin-mutation class="space-y-4 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="action" value="toggle" />
       <h2 class="text-lg font-semibold">模块设置</h2>
       <label class="block"><input type="checkbox" name="enabled" value="1" checked={enabled} /> 启用模块</label>
@@ -165,7 +165,7 @@ const optionsDraft = submittedForm?.get('action') === 'toggle' ? submittedForm :
       return (
       <section class="rounded-xl border border-line bg-surface p-5">
         <h2 class="mb-3 text-lg font-semibold">{label}</h2>
-        <form method="POST" data-showcase-editor class="space-y-4">
+        <form method="POST" data-showcase-editor data-admin-mutation class="space-y-4">
           {item && <input type="hidden" name="id" value={item.id} />}
           {slot && <input type="hidden" name="slot" value={slot} />}
           <input type="hidden" name="image_key" value={image} />
@@ -186,8 +186,7 @@ const optionsDraft = submittedForm?.get('action') === 'toggle' ? submittedForm :
           </label> : <input type="hidden" name="position" value="0" />}
           <label class="block text-sm"><input type="checkbox" name="visible" value="1" checked={item?.visible === 1} /> 前台显示</label>
           <button class={button} name="action" value="save">保存</button>
-          {item && <button name="action" value="remove" formnovalidate class="ml-3 text-sm text-red-700"
-            onclick="return confirm('从展示模块移除此项？素材库图片仍可使用。')">移除展示项</button>}
+          {item && <button name="action" value="remove" formnovalidate class="ml-3 text-sm text-red-700">移除展示项</button>}
         </form>
       </section>
     )})}

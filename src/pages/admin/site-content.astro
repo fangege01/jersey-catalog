@@ -213,9 +213,9 @@ const descriptions: Record<SiteSection, string> = {
     </div>}
     {section === 'global' && <a class="block text-sm underline" href="/admin/settings">修改站点名称和 Logo</a>}
     {section === 'contact' && <a class="block text-sm underline" href="/admin/whatsapp">修改全站 WhatsApp 号码</a>}
-    {error ? <p role="alert" class="text-sm font-medium text-red-700">{error}</p> :
+    {error ? <p role="alert" data-admin-mutation-error class="text-sm font-medium text-red-700">{error}</p> :
       Astro.url.searchParams.get('saved') === '1' && <p role="status" class="text-sm font-medium text-green-700">内容已保存。</p>}
-    <form method="POST" action={formUrl} class="flex flex-wrap items-center gap-3 text-sm">
+    <form method="POST" data-admin-mutation action={formUrl} class="flex flex-wrap items-center gap-3 text-sm">
       <input type="hidden" name="_action" value="retry-english" />
       <p role="status" data-copy-sync={sync?.phase} data-status-url={formUrl + '&english-sync=1'}>
         {sync?.phase === 'pending' ? '英文文案正在同步。' : sync?.phase === 'failed' ?
@@ -225,7 +225,7 @@ const descriptions: Record<SiteSection, string> = {
       <button class="rounded-md border border-line px-3 py-2"
         data-copy-sync-retry hidden={sync?.phase === 'pending' || sync?.phase === 'ready'}>重新同步英文</button>
     </form>
-    {images.filter(({slot}) => !(hasHeroImageEditor && slot === 'home')).map(({slot, label, image}) => <form method="POST" action={formUrl} data-site-image-form class="space-y-3 rounded-xl border border-line bg-surface p-5">
+    {images.filter(({slot}) => !(hasHeroImageEditor && slot === 'home')).map(({slot, label, image}) => <form method="POST" data-admin-mutation action={formUrl} data-site-image-form class="space-y-3 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="image" />
       <input type="hidden" name="slot" value={slot} />
       <input type="hidden" name="image" value={image ?? ''} />
@@ -239,7 +239,7 @@ const descriptions: Record<SiteSection, string> = {
         <button class={buttonClass}>保存图片</button>
       </div>
     </form>)}
-    <form method="POST" action={formUrl} class="space-y-5 rounded-xl border border-line bg-surface p-5">
+    <form method="POST" data-admin-mutation action={formUrl} class="space-y-5 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="copy" />
       {!orderWorkflow && <h2 class="font-semibold">{sectionInfo.label}</h2>}
       {editorGroups.length > 1 && <nav aria-label="页面编辑区块" class="flex flex-wrap gap-2">

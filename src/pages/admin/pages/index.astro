@@ -89,11 +89,11 @@ const formatDate = (iso: string) => dateFmt.format(new Date(`${iso.replace(' ', 
                     <form
                       method="POST"
                       action={`/api/admin/pages/${page.public_id}`}
-                      onsubmit={`return confirm('${
-                        menuRefs.has(page.id)
+                      data-admin-mutation
+                      data-admin-confirm={menuRefs.has(page.id)
                           ? '此页面在导航中有链接。删除后前台会隐藏该链接。确定删除？'
                           : '确定删除此页面？'
-                      }')`}
+                      }
                     >
                       <input type="hidden" name="_action" value="delete" />
                       <button

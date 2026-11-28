@@ -204,8 +204,9 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     }
   }
 
+  const seo = productSeoFields(form);
   try {
-    await updateProduct(env.DB, id, { ...parsed.data, ...taxonomy.data, ...productSeoFields(form), name: copy.title,
+    await updateProduct(env.DB, id, { ...parsed.data, ...taxonomy.data, ...seo, name: copy.title,
       description: copy.body, image_key, slug: url.slug, detail_sections: details?.value },
       copy.source && { publicId, source: copy.source });
   } catch (error) {
@@ -252,6 +253,12 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   }
 
   await purgeCacheTags([CACHE_TAG.catalog, CACHE_TAG.product(publicId)]);
+  const changes: string[] = [];
+  if (parsed.data.active !== existing.active) changes.push(parsed.data.active ? '已上架' : '已下架');
+  if (url.slug !== existing.slug) changes.push('商品网址已更新');
+  if ((seo.seo_title !== undefined && seo.seo_title !== existing.seo_title) ||
+      (seo.meta_description !== undefined && seo.meta_description !== existing.meta_description)) changes.push('SEO 已更新');
   return productEditorResponse(request, request.headers.get('accept')?.includes('application/json')
-    ? `/admin/products/${publicId}/edit?saved=1` : '/admin/products');
+    ? `/admin/products/${publicId}/edit?saved=1` : '/admin/products', undefined,
+    changes.length ? `商品已保存，${changes.join('，')}。` : '商品已保存。');
 };

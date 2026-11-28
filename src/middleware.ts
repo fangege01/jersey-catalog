@@ -1,6 +1,7 @@
 import { defineMiddleware } from 'astro:middleware';
 import type { APIContext, MiddlewareNext } from 'astro';
 import { env } from 'cloudflare:workers';
+import { adminMutationResponse } from './features/admin/notifications';
 import { verifyAccessJwt } from './features/auth/access';
 import { accessGateDecision } from './features/auth/accessGate';
 import { verifySession } from './features/auth/session';
@@ -327,6 +328,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       ? Response.json({ error: message }, options)
       : new Response(message, options);
   }
+  response = adminMutationResponse(context.request, response);
   const noindex = !isIndexableStorefrontLocale(storefrontLanguage(context.originPathname));
   if (context.originPathname.startsWith('/zh') && context.locals.storeLocale === 'zh-CN' &&
       context.url.pathname.startsWith('/zh') && response.headers.get('content-type')?.includes('text/html')) {

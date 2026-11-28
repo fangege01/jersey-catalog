@@ -81,10 +81,10 @@ const primary = 'rounded bg-brand px-4 py-2 text-sm text-white';
 <AdminLayout title="客户好评" active="testimonials">
   <div lang="zh-CN" class="space-y-6">
     <h1 class="font-serif text-3xl">客户好评</h1>
-    {error ? <p role="alert" class="text-sm text-red-700">{error}</p> :
+    {error ? <p role="alert" class="text-sm text-red-700" data-admin-mutation-error>{error}</p> :
       Astro.url.searchParams.get('saved') === '1' && <p role="status" class="text-sm text-green-700">改动已保存。</p>}
 
-    <form method="POST" class="space-y-4 rounded-xl border border-line bg-surface p-5">
+    <form method="POST" data-admin-mutation class="space-y-4 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="settings" />
       <h2 class="font-semibold">首页好评模块</h2>
       <label class="flex items-center gap-2 text-sm">
@@ -100,7 +100,7 @@ const primary = 'rounded bg-brand px-4 py-2 text-sm text-white';
       <button type="submit" class={primary}>保存模块设置</button>
     </form>
 
-    <form method="POST" id="review-editor" class="space-y-4 rounded-xl border border-line bg-surface p-5">
+    <form method="POST" id="review-editor" data-admin-mutation class="space-y-4 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value={editor ? 'edit' : 'create'} />
       {editor && <input type="hidden" name="id" value={editor.id} />}
       <h2 class="font-semibold">{editor ? '编辑评价' : '新增评价'}</h2>
@@ -154,7 +154,7 @@ const primary = 'rounded bg-brand px-4 py-2 text-sm text-white';
               <p class="mt-2 line-clamp-3 whitespace-pre-line break-words text-sm">{item.sourceQuote ?? item.quote}</p>
             </div>
           </div>
-          <form method="POST" data-review-actions class="flex shrink-0 flex-wrap content-start gap-2">
+          <form method="POST" data-review-actions data-admin-mutation class="flex shrink-0 flex-wrap content-start gap-2">
             <input type="hidden" name="id" value={item.id} />
             <button class={secondary} type="submit" name="_action" value="up" disabled={page === 1 && index === 0}>上移</button>
             <button class={secondary} type="submit" name="_action" value="down" disabled={!listing.more && index === listing.items.length - 1}>下移</button>
@@ -185,11 +185,5 @@ const primary = 'rounded bg-brand px-4 py-2 text-sm text-white';
     input.value = '';
     preview.removeAttribute('src');
     preview.hidden = true;
-  });
-  document.querySelectorAll<HTMLFormElement>('[data-review-actions]').forEach((form) => {
-    form.addEventListener('submit', (event) => {
-      if (event.submitter instanceof HTMLButtonElement && event.submitter.value === 'delete' &&
-          !confirm('确定删除这条评价？')) event.preventDefault();
-    });
   });
 </script>

@@ -1481,76 +1481,46 @@ const sections = [
     })();
   </script>
 
-  <script is:inline>
-    // Inline saves (progressive enhancement). Without JS each section form POSTs
-    // normally (303 + flash). With JS we submit in the background, then re-fetch the
-    // page and swap just this section's freshly-rendered markup — so chips, inputs,
-    // and toggles update without a full reload or losing your scroll position.
-    (function () {
-      if (!window.fetch || !window.DOMParser) return;
-      var path = location.pathname;
-
-      function toast(scope, text, isErr) {
-        var prev = scope.querySelector('[data-toast]');
-        if (prev) prev.remove();
-        var n = document.createElement('span');
-        n.setAttribute('data-toast', '');
-        n.textContent = text;
-        n.className = 'ml-3 text-xs font-medium ' + (isErr ? 'text-red-600' : 'text-green-600');
-        var btn = scope.querySelector('button[type="submit"]');
-        if (btn && btn.parentNode) btn.parentNode.insertBefore(n, btn.nextSibling);
-        else scope.appendChild(n);
-        setTimeout(function () {
-          n.style.transition = 'opacity .5s';
-          n.style.opacity = '0';
-          setTimeout(function () { n.remove(); }, 500);
-        }, 2200);
-      }
-
-      function bind(scope) {
-        // Bind every section's same-page POST form. Querying without a descendant
-        // combinator so it works whether `scope` is the document OR a single swapped
-        // section node. form.method is lowercased by the DOM regardless of attr case;
-        // skip GET forms and ones that post elsewhere (e.g. the reindex API).
-        var forms = scope.querySelectorAll('form:not([action]):not([data-ajax])');
-        Array.prototype.forEach.call(forms, function (form) {
-          if (form.method !== 'post' || !form.closest('section[id]')) return;
-          form.setAttribute('data-ajax', '');
-          form.addEventListener('submit', function (e) {
-            e.preventDefault();
-            var section = form.closest('section[id]');
-            if (!section) return;
-            var isToggle = !!form.querySelector('[role="switch"]');
-            var btn = form.querySelector('button[type="submit"]');
-            if (btn) btn.disabled = true;
-            fetch(path, {
-              method: 'POST',
-              body: new FormData(form),
-              headers: { 'X-Requested-With': 'fetch' },
-            })
-              .then(function (r) {
-                if (!r.ok) throw new Error('save');
-                return fetch(path, { headers: { 'X-Requested-With': 'fetch' } });
-              })
-              .then(function (r) { return r.text(); })
-              .then(function (html) {
-                var fresh = new DOMParser()
-                  .parseFromString(html, 'text/html')
-                  .getElementById(section.id);
-                if (!fresh) { location.reload(); return; }
-                section.replaceWith(fresh);
-                bind(fresh);
-                if (!isToggle) toast(fresh, 'Saved ✓', false);
-              })
-              .catch(function () {
-                if (btn) btn.disabled = false;
-                toast(form, 'Save failed — try again', true);
-              });
-          });
+  <script>
+    import { adminFailureMessage, adminRequestError, notifyAdmin, startAdminSubmission } from '../../features/admin/notifications.browser';
+    const busy = new WeakSet<HTMLFormElement>();
+    function bind(scope: Document | HTMLElement) {
+      scope.querySelectorAll<HTMLFormElement>('form:not([action]):not([data-ajax])').forEach((form) => {
+        if (form.method !== 'post' || !form.closest('section[id]')) return;
+        form.setAttribute('data-ajax', '');
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const section = form.closest('section[id]');
+          if (!section || busy.has(form)) return;
+          busy.add(form);
+          const body = new FormData(form, event.submitter);
+          const finish = startAdminSubmission(form);
+          try {
+            const response = await fetch(location.pathname, { method: 'POST', body, headers: { 'X-Requested-With': 'fetch' } });
+            if (!response.ok) throw new Error(await adminFailureMessage(response, '设置保存失败，请重试。'));
+          } catch (error) {
+            notifyAdmin('error', adminRequestError(error, '设置保存失败，请重试。'));
+            finish();
+            busy.delete(form);
+            return;
+          }
+          notifyAdmin('success', '设置已保存。');
+          try {
+            const response = await fetch(location.pathname, { cache: 'no-store' });
+            if (!response.ok) throw new Error('Failed to refresh settings');
+            const fresh = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById(section.id);
+            if (fresh) { section.replaceWith(fresh); bind(fresh); }
+            else notifyAdmin('warning', '设置已保存，刷新页面可查看最新状态。');
+          } catch {
+            notifyAdmin('warning', '设置已保存，刷新页面可查看最新状态。');
+          } finally {
+            finish();
+            busy.delete(form);
+          }
         });
-      }
-      bind(document);
-    })();
+      });
+    }
+    bind(document);
   </script>
 
   <script is:inline>

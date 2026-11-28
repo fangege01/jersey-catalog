@@ -540,6 +540,7 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
   <script>
     // @ts-nocheck -- plain-JS client script (annotations would ship to the browser)
     import { enableHandleReorder } from '../admin/handleReorder';
+    import { adminRequestError, confirmAdminDeletion, notifyAdmin, startAdminSubmission } from '../admin/notifications.browser';
     const list = document.querySelector('[data-gallery][data-action]');
     if (list instanceof HTMLElement) {
       const action = list.dataset.action || '';
@@ -551,19 +552,16 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
           headers: { 'content-type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams(params),
         });
-      const feedback = (message) => {
-        const status = document.querySelector('[data-gallery-message]');
-        if (status) status.textContent = message;
-      };
+      const busy = new WeakSet();
       const persistOrder = async () => {
         const p = new URLSearchParams();
         p.set('_action', 'reorder');
         for (const li of rows()) p.append('order', li.dataset.imageId || '');
         try {
           if (!(await send(p)).ok) throw new Error('图片顺序保存失败，请重试。');
-          feedback('图片顺序已保存。');
-        } catch {
-          feedback('图片顺序未保存，请刷新后重试。');
+          notifyAdmin('success', '图片顺序已保存。');
+        } catch (failure) {
+          notifyAdmin('error', adminRequestError(failure, '图片顺序未保存，请刷新后重试。'));
         }
       };
 
@@ -580,16 +578,20 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
         if (!(form instanceof HTMLFormElement)) return;
         e.preventDefault();
         const type = form.dataset.jsAction;
-        if (type === 'delete' && !confirm('确定删除这张图片？')) return;
-        const data = new FormData(form);
+        if (busy.has(form)) return;
+        busy.add(form);
+        let finish;
         try {
+          if (type === 'delete' && !await confirmAdminDeletion('确定要删除这张商品图片吗？')) return;
+          const data = new FormData(form);
+          finish = startAdminSubmission(form);
           const response = await fetch(form.action, { method: 'POST', body: data });
           const destination = new URL(response.url);
           if (!response.ok || !destination.pathname.endsWith('/edit') || destination.searchParams.has('error')) {
             throw new Error(destination.searchParams.get('error') || '图片修改失败，请重试。');
           }
           if (data.get('_action') === 'seo') {
-            feedback('图片 SEO 已保存。');
+            notifyAdmin('success', '图片 SEO 已保存。');
             return;
           }
           const page = new DOMParser().parseFromString(await response.text(), 'text/html');
@@ -605,9 +607,16 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
           }
           for (const row of ordered) list.appendChild(row);
           if (data.get('_action') === 'add') form.reset();
-          feedback('商品图片已保存。');
+          const message = {
+            add: '商品图片已上传。', attach: '已添加素材库图片。', delete: '商品图片已删除。',
+            move: '图片顺序已保存。', primary: '主图已设置。',
+          };
+          notifyAdmin('success', message[data.get('_action')] || '商品图片已保存。');
         } catch (failure) {
-          feedback(failure.message || '图片修改失败，请重试。');
+          notifyAdmin('error', adminRequestError(failure, '图片修改失败，请重试。'));
+        } finally {
+          finish?.();
+          busy.delete(form);
         }
       });
     }

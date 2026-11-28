@@ -222,7 +222,19 @@ const currentLabel = title ?? group?.links.find(link => link.key === navKey)?.la
         </main>
       </div>
     </div>
+  <div data-admin-notices class="admin-notices" aria-label="操作通知"></div>
+  <dialog data-admin-confirm class="admin-confirm" aria-labelledby="admin-confirm-title">
+    <form method="dialog">
+      <h2 id="admin-confirm-title">确认删除</h2>
+      <p data-admin-confirm-text></p>
+      <div class="admin-confirm-actions">
+        <button type="submit" value="cancel" autofocus>取消</button>
+        <button type="submit" value="delete">确认删除</button>
+      </div>
+    </form>
+  </dialog>
   <script>
+    import '../features/admin/notifications.browser';
     const sidebar = document.querySelector<HTMLElement>('[data-admin-nav-list]');
     const current = sidebar?.querySelector<HTMLElement>('[aria-current="page"]');
     if (sidebar && current && matchMedia('(min-width: 801px)').matches) {

@@ -74,7 +74,7 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
             <td data-label="直接关联商品数" class="py-3 pr-4 tabular-nums text-gray-500">{counts.get(c.id) ?? 0}</td>
             <td data-label="状态" class="py-3 pr-4">{byId.get(c.id)?.enabled === 0 ? '停用' : visibleIds.has(c.id) ? '启用' : '上级未公开'}</td>
             <td data-label="排序" class="py-3 pr-4 tabular-nums">
-              <form method="POST" action={`/api/admin/categories/${c.public_id}`} class="flex items-center gap-2">
+              <form method="POST" action={`/api/admin/categories/${c.public_id}`} class="flex items-center gap-2" data-admin-mutation>
                 <input type="hidden" name="_action" value="position" />
                 <input type="number" min="0" max="999999" name="value" value={byId.get(c.id)?.sort_order ?? 0}
                   aria-label={`排序：${c.name}`} class="w-20 rounded border border-line px-2 py-1" required />
@@ -87,7 +87,7 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
                 <a href={`/admin/categories/${c.public_id}/edit`} class="text-accent hover:underline">
                   编辑
                 </a>
-                <form method="POST" action={`/api/admin/categories/${c.public_id}`}>
+                <form method="POST" action={`/api/admin/categories/${c.public_id}`} data-admin-mutation>
                   <input type="hidden" name="_action" value="visibility" />
                   <input type="hidden" name="value" value={byId.get(c.id)?.enabled === 0 ? '1' : '0'} />
                   <button type="submit" class="text-accent hover:underline">{byId.get(c.id)?.enabled === 0 ? '启用' : '停用'}</button>
@@ -95,11 +95,11 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
                 <form
                   method="POST"
                   action={`/api/admin/categories/${c.public_id}`}
-                  onsubmit={`return confirm('${
-                    menuRefs.has(c.id)
+                  data-admin-mutation
+                  data-admin-confirm={menuRefs.has(c.id)
                       ? '此分类在导航中有链接。删除后链接将隐藏，子分类移至上一级，封面保留在素材库。确定删除？'
                       : '确定删除此分类？子分类将移至上一级，封面保留在素材库。'
-                  }')`}
+                  }
                 >
                   <input type="hidden" name="_action" value="delete" />
                   <button type="submit" class="text-red-600 hover:underline">

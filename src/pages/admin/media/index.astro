@@ -73,7 +73,7 @@ function formatSize(bytes: number | null): string | null {
     <details>
       <summary class="cursor-pointer text-sm font-semibold text-brand">管理素材分类</summary>
       <div class="mt-4 space-y-3">
-        <form method="post" action={manageRoute} class="flex flex-wrap items-end gap-2">
+        <form method="post" action={manageRoute} data-admin-mutation class="flex flex-wrap items-end gap-2">
           <input type="hidden" name="filter_category" value={filterValue} />
           <label class="grid gap-1 text-sm">新分类名称
             <input class={field} name="name" placeholder="例如 首页轮播" maxlength="60" required />
@@ -81,7 +81,7 @@ function formatSize(bytes: number | null): string | null {
           <button class={secondary} name="action" value="create-category">新增分类</button>
         </form>
         {categories.map(category => (
-          <form method="post" action={manageRoute} class="flex flex-wrap items-center gap-2" data-media-confirm>
+          <form method="post" action={manageRoute} class="flex flex-wrap items-center gap-2" data-media-confirm data-admin-mutation>
             <input type="hidden" name="category_id" value={category.id} />
             <input type="hidden" name="filter_category" value={filterValue} />
             <input class={field} name="name" value={category.name} aria-label={`分类名称：${category.name}`} maxlength="60" required />
@@ -97,6 +97,7 @@ function formatSize(bytes: number | null): string | null {
   <form
     method="post"
     action="/api/admin/media"
+    data-admin-mutation
     enctype="multipart/form-data"
     class="mb-8 flex flex-wrap items-center gap-3 rounded-md border border-line p-4"
   >
@@ -128,7 +129,7 @@ function formatSize(bytes: number | null): string | null {
     <p class="w-full text-xs text-gray-500">默认从有描述的原文件名生成。原文件名类似 IMG_001 时，可填写图片用途。支持 JPEG、PNG、WebP 和 GIF，每张最多 5 MB。</p>
   </form>
 
-  {items.length > 0 && <form method="post" action={manageRoute} id="media-selection" data-media-confirm
+  {items.length > 0 && <form method="post" action={manageRoute} id="media-selection" data-media-confirm data-admin-mutation
     class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3">
     <input type="hidden" name="filter_category" value={filterValue} />
     <input type="hidden" name="page" value={page} />
@@ -224,7 +225,7 @@ function formatSize(bytes: number | null): string | null {
                   复制网址
                 </button>
                 {m.public_id && (
-                  <form method="post" action={`/api/admin/media/${m.public_id}`} data-media-confirm data-single-delete>
+                  <form method="post" action={`/api/admin/media/${m.public_id}`} data-media-confirm data-single-delete data-admin-mutation>
                     <input type="hidden" name="_action" value="delete" />
                     <input type="hidden" name="filter_category" value={filterValue} />
                     <input type="hidden" name="page" value={page} />
@@ -270,15 +271,6 @@ function formatSize(bytes: number | null): string | null {
   });
   choices.forEach(choice => choice.addEventListener('change', updateSelection));
   updateSelection();
-  document.querySelectorAll<HTMLFormElement>('[data-media-confirm]').forEach(form => {
-    form.addEventListener('submit', event => {
-      const action = (event.submitter as HTMLButtonElement | null)?.value;
-      const prompt = form.hasAttribute('data-single-delete') ? '永久删除这张图片？'
-        : action === 'delete' ? '永久删除所选的未引用图片？引用中的图片会跳过。'
-        : action === 'remove-category' ? '删除这个分类并将其中的图片转为未分类？' : '';
-      if (prompt && !window.confirm(prompt)) event.preventDefault();
-    });
-  });
 
   // Copy-to-clipboard needs JS by nature; everything else on this page is plain
   // forms, so the grid still works with scripting off.

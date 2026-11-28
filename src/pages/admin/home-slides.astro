@@ -83,7 +83,7 @@ const btn = 'rounded-md border border-line px-3 py-2 text-sm hover:bg-paper disa
       <h1 class="text-3xl font-bold">首页首屏图</h1>
       <p class="mt-2 text-sm text-muted">中英文首页共用这一组图片。上传多张后，首屏按列表顺序每 5 秒切换一张。</p>
     </header>
-    {error ? <p role="alert" class="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>
+    {error ? <p role="alert" data-admin-mutation-error class="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>
       : (saved === '1' || saved === 'fallback') && <p role="status" class="rounded-md bg-teal-50 p-3 text-sm text-teal-800">
         {saved === 'fallback' ? '备用首屏图已更新。' : '首屏轮播图已更新。'}
       </p>}
@@ -92,7 +92,7 @@ const btn = 'rounded-md border border-line px-3 py-2 text-sm hover:bg-paper disa
         <h2 class="text-lg font-semibold">上传图片</h2>
         <span class="text-sm text-muted">已添加 {slides.length} / {HOME_SLIDE_LIMIT} 张</span>
       </div>
-      {slides.length < HOME_SLIDE_LIMIT && <form method="post" action={route} enctype="multipart/form-data" class="flex flex-wrap items-center gap-3">
+      {slides.length < HOME_SLIDE_LIMIT && <form method="post" data-admin-mutation action={route} enctype="multipart/form-data" class="flex flex-wrap items-center gap-3">
         <input type="hidden" name="action" value="upload" />
         <input type="file" name="images" aria-label="选择轮播图片" multiple required accept="image/jpeg,image/png,image/webp,image/gif"
           class="min-w-0 max-w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-paper file:px-3 file:py-2" />
@@ -110,7 +110,7 @@ const btn = 'rounded-md border border-line px-3 py-2 text-sm hover:bg-paper disa
           <li class="flex flex-wrap items-center gap-3 rounded-lg border border-line p-3">
             <img src={mediaUrl(slide.imageKey, base)} alt="" width="80" height="56" loading="lazy" class="h-14 w-20 rounded bg-paper object-contain" />
             <p class="min-w-0 flex-1 break-all text-sm">{index + 1}. {slide.name}</p>
-            <form method="post" action={route} class="flex flex-wrap gap-2">
+            <form method="post" data-admin-mutation action={route} class="flex flex-wrap gap-2">
               <input type="hidden" name="slot" value={slide.key} />
               <input type="hidden" name="image_key" value={slide.imageKey} />
               <button class={btn} name="action" value="up" disabled={index === 0}>上移</button>

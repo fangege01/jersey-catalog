@@ -41,9 +41,9 @@ if (Astro.request.method === 'POST') {
   <div lang="zh-CN" class="max-w-3xl space-y-5">
     <h1 class="font-serif text-3xl">广告追踪</h1>
     <p class="text-sm text-muted">填写平台提供的 ID。留空停用该平台。GA4 在同意分析后启用，广告像素在同意广告后启用。</p>
-    {error ? <p role="alert" class="text-sm text-red-700">{error}</p> :
+    {error ? <p role="alert" data-admin-mutation-error class="text-sm text-red-700">{error}</p> :
       Astro.url.searchParams.has('saved') && <p role="status" class="text-sm text-green-700">设置已保存。</p>}
-    <form method="POST" class="grid gap-4 rounded-xl border border-line bg-surface p-5 sm:grid-cols-2">
+    <form method="POST" data-admin-mutation class="grid gap-4 rounded-xl border border-line bg-surface p-5 sm:grid-cols-2">
       {pixelKeys.map((key) => (
         <label class="block text-sm font-medium">
           {pixelFields[key].label}

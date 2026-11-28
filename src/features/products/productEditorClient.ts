@@ -1,4 +1,5 @@
 import { enableHandleReorder } from '../admin/handleReorder';
+import { adminFailureMessage, adminRequestError, notifyAdmin, showAdminResult, startAdminSubmission } from '../admin/notifications.browser';
 
 const form = document.querySelector<HTMLFormElement>('#product-form');
 const error = document.querySelector<HTMLElement>('[data-product-save-error]');
@@ -138,27 +139,36 @@ if (form && error) {
     if (saving) return;
     saving = true;
     error.hidden = true;
-    form.setAttribute('aria-busy', 'true');
+    const data = new FormData(form);
+    const finish = startAdminSubmission(form);
+    let navigating = false;
     try {
       const response = await fetch(form.action, {
         method: 'POST',
         headers: { accept: 'application/json' },
-        body: new FormData(form),
+        body: data,
       });
-      const result = await response.json() as { location?: string; error?: string };
-      if (response.ok && typeof result.location === 'string') {
-        location.assign(result.location);
+      if (!response.ok) throw new Error(await adminFailureMessage(response, '商品保存失败，请重试。'));
+      const result = await response.json() as { location?: string; error?: string; message?: string };
+      if (typeof result.location === 'string') {
+        const next = new URL(result.location, location.href);
+        const created = next.searchParams.has('created');
+        next.searchParams.delete('created');
+        next.searchParams.delete('saved');
+        navigating = true;
+        showAdminResult(next.href, result.message || (created ? '商品已创建。' : '商品已保存。'));
         return;
       }
       throw new Error(result.error || '商品保存失败，请重试。');
     } catch (failure) {
-      error.textContent = failure instanceof Error && failure.name !== 'SyntaxError'
-        ? failure.message : '商品保存失败，请重试。';
+      error.textContent = adminRequestError(failure, '商品保存失败，请重试。');
       error.hidden = false;
-      error.scrollIntoView({ block: 'center' });
+      notifyAdmin('error', error.textContent);
     } finally {
-      saving = false;
-      form.removeAttribute('aria-busy');
+      if (!navigating) {
+        saving = false;
+        finish();
+      }
     }
   });
 }

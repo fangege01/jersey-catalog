@@ -268,6 +268,7 @@ const inputClass = 'mt-1 block w-full rounded-md border border-line bg-paper p-2
     <form
       method="POST"
       action="/api/admin/navigation"
+      data-admin-mutation
       data-add-item
       class="flex flex-col gap-4"
     >
@@ -470,6 +471,7 @@ const inputClass = 'mt-1 block w-full rounded-md border border-line bg-paper p-2
                         <form
                           method="POST"
                           action="/api/admin/navigation"
+                          data-admin-mutation
                           class="mt-2 rounded-md bg-gray-50 p-2"
                         >
                           <input type="hidden" name="_action" value="label" />
@@ -508,7 +510,7 @@ const inputClass = 'mt-1 block w-full rounded-md border border-line bg-paper p-2
                     <div class="flex flex-none items-center gap-1">
                       {/* Up/Down, not drag-and-drop: works with no JavaScript.
                           The gallery's drag pattern can be layered on later. */}
-                      <form method="POST" action="/api/admin/navigation">
+                      <form method="POST" action="/api/admin/navigation" data-admin-mutation>
                         <input type="hidden" name="_action" value="move" />
                         <input type="hidden" name="id" value={item.publicId} />
                         <input type="hidden" name="direction" value="up" />
@@ -521,7 +523,7 @@ const inputClass = 'mt-1 block w-full rounded-md border border-line bg-paper p-2
                           ↑
                         </button>
                       </form>
-                      <form method="POST" action="/api/admin/navigation">
+                      <form method="POST" action="/api/admin/navigation" data-admin-mutation>
                         <input type="hidden" name="_action" value="move" />
                         <input type="hidden" name="id" value={item.publicId} />
                         <input type="hidden" name="direction" value="down" />
@@ -540,7 +542,8 @@ const inputClass = 'mt-1 block w-full rounded-md border border-line bg-paper p-2
                       <form
                         method="POST"
                         action="/api/admin/navigation"
-                        onsubmit={`return confirm('确定从${loc.title}菜单移除${(item.text || '此项目').replace(/'/g, "\\'")}？')`}
+                        data-admin-mutation
+                        data-admin-confirm={`确定从${loc.title}菜单移除${item.text || '此项目'}？`}
                       >
                         <input type="hidden" name="_action" value="remove" />
                         <input type="hidden" name="id" value={item.publicId} />

@@ -49,10 +49,10 @@ const preview = whatsappInquiryUrl(currentNumber);
   <section lang="zh-CN" class="max-w-xl space-y-4">
     <h1 class="font-serif text-3xl">WhatsApp 管理</h1>
     <p class="text-sm text-muted">首页、商品询盘、联系链接和弹窗共用一个号码。留空保存可关闭这些入口。</p>
-    {error ? <p role="alert" class="text-sm text-red-700">{error}</p> :
+    {error ? <p role="alert" data-admin-mutation-error class="text-sm text-red-700">{error}</p> :
       saved && <p role="status" class="text-sm text-green-700">设置已保存。</p>}
     <p class="text-sm">当前号码 <strong>{currentNumber ? '+' + currentNumber : '未设置'}</strong></p>
-    <form method="POST" action="/admin/whatsapp" class="space-y-3 rounded-lg border border-line p-4">
+    <form method="POST" data-admin-mutation action="/admin/whatsapp" class="space-y-3 rounded-lg border border-line p-4">
       <label for="whatsapp-number" class="block text-sm font-medium">WhatsApp 号码（含国家区号）</label>
       <input id="whatsapp-number" type="tel" name="whatsapp_number" maxlength="32"
         autocomplete="off" value={number} class="w-full rounded border border-line px-3 py-2" />

@@ -18,7 +18,7 @@ const error = Astro.url.searchParams.get('error');
 
   {/* Step one of two: this creates an unpublished draft and redirects to the
       editor. Media can only be attached to a page that already has an id. */}
-  <form method="POST" action="/api/admin/pages" class="max-w-xl">
+  <form method="POST" action="/api/admin/pages" class="max-w-xl" data-admin-mutation>
     <label class="block text-xs uppercase tracking-widest text-gray-400">
       标题
       <input

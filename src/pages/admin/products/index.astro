@@ -166,11 +166,11 @@ const arrow = (col: string) => (sort === col ? (dir === 'asc' ? ' ↑' : ' ↓')
                 <form
                   method="POST"
                   action={`/api/admin/products/${p.public_id}`}
-                  onsubmit={`return confirm('${
-                    menuRefs.has(p.id)
+                  data-admin-mutation
+                  data-admin-confirm={menuRefs.has(p.id)
                       ? '此商品在导航中有链接。删除后前台会隐藏该链接。确定删除？'
                       : '确定删除这件商品？'
-                  }')`}
+                  }
                 >
                   <input type="hidden" name="_action" value="delete" />
                   <button type="submit" class="text-red-600 hover:underline">

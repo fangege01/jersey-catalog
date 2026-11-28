@@ -97,6 +97,17 @@ try {
   assert.match(await html('/sitemap.xml'), /collections\/national-teams\//);
   const clubs = await create({ name: 'Club Jerseys', slug: 'clubs', sort_order: '1' });
   const child = await create({ name: 'Argentina', slug: 'argentina', parent_id: root.public_id });
+  const toastMutation = (url, fields) => request(url, {
+    method: 'POST', body: new URLSearchParams(fields), headers: { origin, cookie, 'x-fxf-admin-mutation': '1' },
+  });
+  const createdNotice = await toastMutation('/api/admin/categories', { name: 'Toast Test Category', slug: 'toast-test' });
+  assert.equal(createdNotice.status, 200);
+  assert.deepEqual(await createdNotice.json(), { location: '/admin/categories' });
+  const toastCategory = await collection('toast-test');
+  assert.ok(toastCategory);
+  const deletedNotice = await toastMutation('/api/admin/categories/' + toastCategory.public_id, { _action: 'delete' });
+  assert.equal(deletedNotice.status, 200);
+  assert.equal(await collection('toast-test'), null);
   const staleChild = await resultLocation('/api/admin/categories', { name: 'A third level', slug: 'third-level', parent_id: child.public_id });
   assert.ok(staleChild.startsWith('/admin/categories/new?error='));
   assert.equal(await collection('third-level'), null);
@@ -205,6 +216,9 @@ try {
   assert.match(await html('/collections/national-kits/'), /name="robots" content="noindex, nofollow"/);
   assert.doesNotMatch(await html('/sitemap.xml'), /collections\/national-kits\//);
   assert.match(await edit(child, { _action: 'delete' }), /error=/);
+  const blockedDelete = await toastMutation('/api/admin/categories/' + child.public_id, { _action: 'delete' });
+  assert.equal(blockedDelete.status, 422);
+  assert.match((await blockedDelete.json()).error, /仍关联商品/);
   assert.equal(await edit(clubs, { _action: 'delete' }), '/admin/categories');
   await html('/collections/clubs/', 404);
   await html('/collections/does-not-exist/', 404);

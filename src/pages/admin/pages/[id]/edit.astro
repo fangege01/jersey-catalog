@@ -90,7 +90,7 @@ const tools = [
     )
   }
 
-  <form method="POST" action={`/api/admin/pages/${page.public_id}`} data-page-form>
+  <form method="POST" action={`/api/admin/pages/${page.public_id}`} data-page-form data-admin-mutation>
     <div class="flex flex-wrap gap-4">
       <label class="block flex-1 text-xs uppercase tracking-widest text-gray-400">
         标题
