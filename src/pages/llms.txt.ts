@@ -4,7 +4,7 @@ import { PUBLIC_CACHE_CONTROL } from '../features/cache/public';
 import { env } from 'cloudflare:workers';
 import { getConfig, formatPrice } from '../config';
 import { listProducts, countProducts } from '../features/products/db';
-import { listCategories } from '../features/categories/db';
+import { collectionPath, listPublicCategories } from '../features/categories/db';
 import { listPublishedPages } from '../features/pages/db';
 import { informationPages, readSiteCopy, siteSections } from '../features/site-content/copy';
 import { publicOrigin } from '../features/http/origin';
@@ -29,7 +29,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
 
   const total = await countProducts(env.DB);
   const products = total > 0 ? await listProducts(env.DB, total, 0) : [];
-  const categories = await listCategories(env.DB);
+  const categories = (await listPublicCategories(env.DB)).filter((category) => category.robots_index !== 0);
   const pages = await listPublishedPages(env.DB);
 
   const productLines = products.map((p) => {
@@ -41,7 +41,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
   });
 
   const categoryLines = categories.map(
-    (c) => `- [${linkText(c.name)}](${origin}/categories/${c.slug})`,
+    (c) => `- [${linkText(c.name)}](${origin}${collectionPath(c.slug)})`,
   );
 
   // Merchant-authored informational pages (shipping, returns, policies) — the

@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { Miniflare } from 'miniflare';
+import { unstable_splitSqlQuery } from 'wrangler';
+import { hashPassword } from '../../src/features/auth/password.ts';
+
+const path = (name) => fileURLToPath(new URL('../../' + name, import.meta.url));
+const site = 'https://www.fxfsource.com';
+const mf = new Miniflare({
+  host: '127.0.0.1', port: 0, modules: true,
+  scriptPath: path('dist/server/entry.mjs'), modulesRoot: path('dist/server'),
+  assets: { directory: path('dist/client'), binding: 'ASSETS', routerConfig: { has_user_worker: true } },
+  compatibilityDate: '2026-07-20', compatibilityFlags: ['nodejs_compat'],
+  d1Databases: ['DB'], r2Buckets: ['BUCKET', 'FILES'], kvNamespaces: ['SESSION'],
+  bindings: { AUTH_SECRET: randomUUID(), CANONICAL_ORIGIN: site },
+});
+
+try {
+  const db = await mf.getD1Database('DB');
+  const baseline = () => db.prepare(`SELECT
+    (SELECT COUNT(*) FROM products) AS products,
+    (SELECT COUNT(*) FROM categories) AS categories,
+    (SELECT COUNT(*) FROM product_categories) AS links,
+    (SELECT COUNT(*) FROM products WHERE active=1) AS published,
+    (SELECT COUNT(*) FROM product_images) AS gallery,
+    (SELECT COUNT(*) FROM products WHERE image_key IS NOT NULL) AS heroes`).first();
+  const files = readdirSync(path('migrations')).filter((name) => name.endsWith('.sql')).sort();
+  const migrate = (name) => db.batch(unstable_splitSqlQuery(readFileSync(path('migrations/' + name), 'utf8'))
+    .map((sql) => db.prepare(sql)));
+  for (const name of files.filter((file) => file < '0061')) await migrate(name);
+  await db.batch([
+    db.prepare("INSERT INTO categories(name,slug,public_id) VALUES ('Legacy Football','legacy-football','cat_aaaaaaaaaa'), ('Historical Link','historical-link','cat_bbbbbbbbbb')"),
+    db.prepare(`INSERT INTO products(name,slug,description,price_cents,active,public_id,image_key,wholesale_prices,release_year,team,product_type,sleeve_type,product_tags)
+      VALUES ('Argentina Fixture Jersey','argentina-fixture','Original description',1400,1,'prod_aaaaaaaaaa','media/fixture.png','[1200,1000,900]',2026,'Argentina','Player','Short sleeve','["Home","National team"]')`),
+    db.prepare("INSERT INTO product_categories(product_id,category_id) SELECT p.id,c.id FROM products p CROSS JOIN categories c WHERE p.slug='argentina-fixture'"),
+    db.prepare("INSERT INTO product_images(product_id,image_key,position,public_id,alt) SELECT id,'media/fixture.png',0,'pimg_aaaaaaaaaa','Argentina jersey front' FROM products WHERE slug='argentina-fixture'"),
+  ]);
+  const before = await baseline();
+  const oldUrls = (await db.prepare('SELECT id,slug FROM products ORDER BY id').all()).results;
+  for (const name of files.filter((file) => file >= '0061')) await migrate(name);
+  assert.deepEqual(await baseline(), before);
+  assert.deepEqual((await db.prepare('SELECT id,slug FROM products ORDER BY id').all()).results, oldUrls);
+  assert.equal((await db.prepare("SELECT catalog_category_id FROM products WHERE slug='argentina-fixture'").first()).catalog_category_id, null);
+
+  const password = randomUUID();
+  await db.prepare("INSERT INTO settings (key,value) VALUES ('setup_complete','1'), ('admin_password_hash',?), ('whatsapp_number','12025550123')")
+    .bind(await hashPassword(password)).run();
+  const origin = (await mf.ready).origin;
+  const request = (url, options = {}) => fetch(origin + url, { redirect: 'manual', ...options });
+  const login = await request('/admin/login', { method: 'POST', body: new URLSearchParams({ password }), headers: { origin } });
+  const cookie = login.headers.getSetCookie().find((value) => value.startsWith('admin_session='))?.split(';')[0];
+  assert.ok(cookie);
+  const read = (url) => request(url, { headers: { cookie } });
+  const post = (url, values) => request(url, {
+    method: 'POST', body: values instanceof FormData ? values : new URLSearchParams(values), headers: { origin, cookie },
+  });
+  const html = async (url, code = 200) => {
+    const response = await read(url);
+    assert.equal(response.status, code, url + ' ' + (response.headers.get('location') ?? ''));
+    return response.text();
+  };
+  const resultLocation = async (url, fields) => {
+    const response = await post(url, fields);
+    assert.equal(response.status, 303, await response.clone().text());
+    return response.headers.get('location');
+  };
+  const collection = (slug) => db.prepare('SELECT * FROM categories WHERE slug=?').bind(slug).first();
+  const create = async (fields) => {
+    assert.equal(await resultLocation('/api/admin/categories', fields), '/admin/categories');
+    return collection(fields.slug);
+  };
+  const edit = (item, fields) => resultLocation('/api/admin/categories/' + item.public_id, fields);
+  assert.equal((await request('/admin/categories')).status, 303);
+  assert.notEqual((await request('/api/admin/categories', { method: 'POST', body: new URLSearchParams({name:'Blocked'}), headers:{origin} })).status, 200);
+  const review = await html('/admin/products?categoryReview=1');
+  assert.match(review, /Argentina Fixture Jersey/);
+  assert.match(await html('/admin/categories/new'), /data-media-picker="category-cover"/);
+
+  const file = new File([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X8pAAAAABJRU5ErkJggg==','base64')], 'cover.png', { type: 'image/png' });
+  const upload = new FormData();
+  upload.append('files', file);
+  const fileResponse = await request('/api/admin/media', { method: 'POST', body: upload, headers: { origin, cookie, accept: 'application/json' } });
+  assert.equal(fileResponse.status, 200);
+  const cover = (await fileResponse.json()).media[0];
+  const rootFields = {
+    name: 'National Team Jerseys', slug: 'national-teams', description: '**National soccer jerseys** with team colors.',
+    cover_media_id: cover.id, seo_title: 'National Team Jerseys | FXF', meta_description: 'Browse real team jersey collections.',
+    enabled: '1', sort_order: '2', robots_index: '1', robots_follow: '1',
+  };
+  const root = await create(rootFields);
+  const clubs = await create({ name: 'Club Jerseys', slug: 'clubs', sort_order: '1' });
+  const child = await create({ name: 'Argentina', slug: 'argentina', parent_id: root.public_id });
+  const staleChild = await resultLocation('/api/admin/categories', { name: 'A third level', slug: 'third-level', parent_id: child.public_id });
+  assert.ok(staleChild.startsWith('/admin/categories/new?error='));
+  assert.equal(await collection('third-level'), null);
+  assert.match(await html('/admin/categories?q=Argentina'), /Argentina/);
+  assert.match(await html('/admin/categories/' + root.public_id + '/edit'), /robots_follow/);
+  assert.ok((await html('/admin/categories')).indexOf('Club Jerseys') < (await html('/admin/categories')).indexOf('National Team Jerseys'));
+  assert.equal(await edit(root, { _action: 'position', value: '0' }), '/admin/categories');
+  assert.ok((await html('/admin/categories')).indexOf('National Team Jerseys') < (await html('/admin/categories')).indexOf('Club Jerseys'));
+  assert.match(await html('/admin/media'), /National Team Jerseys/);
+  const covered = await request('/api/admin/media/' + cover.id, {
+    method: 'POST', body: new URLSearchParams({ _action: 'delete' }), headers: { origin, cookie, accept: 'application/json' },
+  });
+  assert.equal(covered.status, 409);
+  assert.match(await covered.text(), /National Team Jerseys/);
+
+  const data = { name: 'Argentina Fixture Jersey', slug: 'argentina-fixture', description: 'Original description', price: '14', active: 'on',
+    price_note: '', release_year: '2026', primary_category: root.public_id, subcategory: child.public_id,
+    team: 'Argentina', product_type: 'Player', sleeve_type: 'Short sleeve', product_tags: 'Home, National team' };
+  const api = '/api/admin/products/prod_aaaaaaaaaa';
+  const badParent = await resultLocation(api, { ...data, primary_category: clubs.public_id });
+  assert.match(badParent, /error=/);
+  assert.equal(await resultLocation(api, data), '/admin/products');
+  const saved = await db.prepare("SELECT * FROM products WHERE slug='argentina-fixture'").first();
+  assert.equal(saved.catalog_category_id, child.id);
+  assert.deepEqual([saved.team, saved.release_year, saved.product_type, saved.sleeve_type], ['Argentina', 2026, 'Player', 'Short sleeve']);
+  const links = (await db.prepare('SELECT category_id FROM product_categories WHERE product_id=? ORDER BY category_id').bind(saved.id).all()).results;
+  assert.equal(links.length, 3);
+  assert.doesNotMatch(await html('/admin/products?categoryReview=1'), /Argentina Fixture Jersey/);
+  const productHtml = await html('/products/argentina-fixture');
+  assert.match(productHtml, /BreadcrumbList/);
+  assert.match(productHtml, /National Team Jerseys.+Argentina.+Argentina Fixture Jersey/s);
+  assert.match(productHtml, /"@type":"Product"/);
+  assert.match(productHtml, /Argentina jersey front/);
+  assert.match(productHtml, /\$9\.00/);
+  assert.match(productHtml, /https:\/\/wa\.me\/12025550123/);
+  const landing = await html('/collections/national-teams/');
+  assert.match(landing, /<title>National Team Jerseys \| FXF<\/title>/);
+  assert.match(landing, /name="description" content="Browse real team jersey collections\."/);
+  assert.match(landing, /rel="canonical" href="https:\/\/www\.fxfsource\.com\/collections\/national-teams\/"/);
+  assert.match(landing, /<strong>National soccer jerseys<\/strong>/);
+  assert.match(landing, /"@type":"ItemList"/);
+  assert.match(landing, /1 product/);
+  assert.match(landing, /data-collection-filter/);
+  assert.match(landing, /\/collections\/argentina\//);
+  const cachedCollection = await read('/collections/national-teams/');
+  assert.equal(cachedCollection.headers.get('cache-control'), 'public, max-age=0, s-maxage=600');
+  assert.match(cachedCollection.headers.get('cache-tag') ?? '', /catalog,product:prod_aaaaaaaaaa,shell/);
+  const oldProduct = await read('/product/argentina-fixture');
+  assert.equal(oldProduct.status, 301);
+  assert.equal(oldProduct.headers.get('location'), '/products/argentina-fixture');
+  assert.equal(oldProduct.headers.get('cache-control'), 'public, max-age=0, s-maxage=600');
+  const englishFilters = '/collections/national-teams/?team=Argentina&year=2026&type=Player&sleeve=Short+sleeve&tag=Home';
+  const filtered = await html(englishFilters);
+  assert.match(filtered, /name="robots" content="noindex, follow"/);
+  assert.equal((await read(englishFilters)).headers.get('cache-control'), 'private, no-store');
+  assert.match(filtered, /Argentina Fixture Jersey/);
+  assert.match(filtered, /team=Argentina&amp;year=2026&amp;type=Player/);
+  assert.doesNotMatch(await html('/collections/national-teams/?team=Brazil'), /href="\/products\/argentina-fixture"/);
+  assert.match(await html('/products?tag=Home'), /Argentina Fixture Jersey/);
+  assert.doesNotMatch(await html('/products?sleeve=Long+sleeve'), /href="\/products\/argentina-fixture"/);
+
+  for (let i = 0; i < 25; i++) {
+    await db.prepare(`INSERT INTO products(name,slug,price_cents,active,public_id,catalog_category_id)
+      VALUES (?,?,?,1,?,?)`).bind('Extra Shirt ' + i, 'extra-shirt-' + i, 1000 + i, 'prod_b' + String(i).padStart(9, '0'), child.id).run();
+  }
+  const page2 = await html('/collections/argentina/?page=2');
+  assert.match(page2, /26 products/);
+  assert.match(page2, /canonical[^>]+\/collections\/argentina\/\?page=2/);
+  await html('/collections/argentina/?page=3', 404);
+  await db.prepare("INSERT INTO storefront_translations (locale,entity,public_id,title,body) VALUES ('zh-CN','category',?,?,?)")
+    .bind(root.public_id, '国家队球衣', '国家队系列介绍。').run();
+  const zh = await html('/zh/collections/national-teams/');
+  assert.match(zh, /国家队球衣/);
+  assert.match(zh, /国家队系列介绍。/);
+  assert.match(zh, /name="robots" content="noindex"/);
+  assert.match(zh, /href="\/zh\/collections\/argentina\//);
+  assert.match(zh, /action="\/zh\/collections\/national-teams\//);
+
+  const old = (url) => read(url).then((response) => [response.status, response.headers.get('location')]);
+  assert.deepEqual(await old('/category/legacy-football?year=2026'), [301, '/collections/legacy-football/?year=2026']);
+  assert.deepEqual(await old('/zh/categories/argentina?tag=Home'), [301, '/zh/collections/argentina/?tag=Home']);
+  assert.deepEqual(await old('/collections/argentina'), [301, '/collections/argentina/']);
+  assert.equal(await edit(root, { ...rootFields, slug: 'national-jerseys' }), '/admin/categories');
+  assert.equal(await edit(root, { ...rootFields, slug: 'national-kits' }), '/admin/categories');
+  assert.deepEqual(await old('/categories/national-teams?sort=price&dir=asc&team=Argentina&utm_campaign=test'),
+    [301, '/collections/national-kits/?team=Argentina&sort=price&dir=asc']);
+  assert.deepEqual(await old('/collections/national-jerseys/'), [301, '/collections/national-kits/']);
+  assert.match(await html('/sitemap.xml'), /collections\/national-kits\//);
+  assert.doesNotMatch(await html('/sitemap.xml'), /collections\/national-teams\/|\/zh\/collections\//);
+  assert.equal(await edit(root, { _action: 'visibility', value: '0' }), '/admin/categories');
+  await html('/collections/national-kits/', 404);
+  await html('/collections/argentina/', 404);
+  await html('/category/national-teams', 404);
+  assert.doesNotMatch(await html('/sitemap.xml'), /collections\/national-kits\/|collections\/argentina\//);
+  assert.doesNotMatch(await html('/products/argentina-fixture'), /\/collections\/argentina\//);
+  assert.doesNotMatch(await html('/api/products/argentina-fixture'), /"categories":\[[^\]]*"Argentina"/);
+  assert.equal(await edit(root, { ...rootFields, slug: 'national-kits', robots_index: '0', robots_follow: '0' }), '/admin/categories');
+  assert.match(await html('/collections/national-kits/'), /name="robots" content="noindex, nofollow"/);
+  assert.doesNotMatch(await html('/sitemap.xml'), /collections\/national-kits\//);
+  assert.match(await edit(child, { _action: 'delete' }), /error=/);
+  assert.equal(await edit(clubs, { _action: 'delete' }), '/admin/categories');
+  await html('/collections/clubs/', 404);
+  await html('/collections/does-not-exist/', 404);
+  console.log('Collection integration passed: migration baseline, permissions, category admin, media, primary review, legacy links, all facets, pagination, bilingual storefront, SEO, redirects and invalidation.');
+} finally {
+  await mf.dispose();
+}

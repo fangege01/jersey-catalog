@@ -1,0 +1,104 @@
+---
+import type { Facet } from './collections';
+import { display, localizedHref, type StoreLocale } from '../i18n/locale';
+import { queryHref } from '../../pagination';
+
+interface Props {
+  base: string;
+  locale?: StoreLocale;
+  facets: { key: Facet; choices: string[]; value?: string }[];
+  sort: string;
+  dir: string;
+}
+const { base, locale = 'en', facets, sort, dir } = Astro.props;
+const t = (en: string, zh: string) => display(locale, en, zh);
+const labels: Record<Facet, string> = {
+  team: t('Team / Club', '球队 / 俱乐部'), year: t('Season', '年份'), type: t('Product type', '商品类型'),
+  sleeve: t('Sleeve type', '袖型'), tag: t('Product tags', '商品标签'),
+};
+const target = localizedHref(base, locale);
+---
+<details data-collection-filter open>
+  <summary>{t('Filters', '筛选商品')}</summary>
+  <button type="button" data-close-filter class="drawer-backdrop" aria-label={t('Close filters', '关闭筛选')}></button>
+  <div class="filter-drawer">
+    <form method="GET" action={target} aria-label={t('Filter products', '筛选商品')}>
+      <div class="drawer-heading">
+        <h2>{t('Filter products', '筛选商品')}</h2>
+        <button type="button" data-close-filter>{t('Close', '关闭')}</button>
+      </div>
+      {sort !== 'newest' && <input type="hidden" name="sort" value={sort} />}
+      {dir !== 'desc' && <input type="hidden" name="dir" value={dir} />}
+      {facets.map((facet) => (
+        <label>{labels[facet.key]}
+          <select name={facet.key}>
+            <option value="">{t('All', '全部')}</option>
+            {facet.value && !facet.choices.includes(facet.value) && <option value={facet.value} selected>{facet.value}</option>}
+            {facet.choices.map((value) => <option value={value} selected={value === facet.value}>{value}</option>)}
+          </select>
+        </label>
+      ))}
+      <button type="submit">{t('Apply filters', '应用筛选')}</button>
+      <a href={queryHref(target, {sort: sort === 'newest' ? undefined : sort, dir: dir === 'desc' ? undefined : dir})}>{t('Clear filters', '清除筛选')}</a>
+    </form>
+  </div>
+</details>
+<script>
+  const narrow = matchMedia('(max-width: 48rem)');
+  for (const filter of document.querySelectorAll('[data-collection-filter]')) {
+    if (!(filter instanceof HTMLDetailsElement)) continue;
+    const adapt = () => { filter.open = !narrow.matches; };
+    filter.setAttribute('data-drawer-ready', '');
+    filter.querySelector('form')?.addEventListener('formdata', (event) => {
+      const data = (event as FormDataEvent).formData;
+      for (const [key, value] of [...data.entries()]) {
+        if (value === '') data.delete(key);
+      }
+    });
+    adapt();
+    const close = () => {
+      filter.open = false;
+      filter.querySelector<HTMLElement>('summary')?.focus();
+    };
+    for (const button of filter.querySelectorAll('[data-close-filter]')) button.addEventListener('click', close);
+    narrow.addEventListener('change', adapt);
+    filter.addEventListener('toggle', () => {
+      if (filter.open && narrow.matches) filter.querySelector<HTMLElement>('.drawer-heading button')?.focus();
+    });
+    filter.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && narrow.matches) {
+        close();
+      }
+      if (event.key !== 'Tab' || !narrow.matches || !filter.open) return;
+      const controls = [...filter.querySelectorAll<HTMLElement>('.filter-drawer button, .filter-drawer select, .filter-drawer a')];
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    });
+  }
+</script>
+<style>
+  details{border:1px solid var(--color-line);border-radius:.8rem;background:var(--color-paper);}
+  summary{cursor:pointer;padding:.8rem;font-weight:700;}
+  form{display:grid;gap:.8rem;padding:1rem;}
+  h2{font-weight:750;}
+  label{display:grid;min-width:0;gap:.25rem;font-size:.87rem;}
+  select,button{width:100%;min-width:0;min-height:2.75rem;border:1px solid var(--color-line);border-radius:.5rem;padding-inline:.55rem;}
+  button{background:var(--color-brand);color:var(--color-on-brand);font-weight:700;}
+  [data-close-filter]{display:none;}
+  a{font-size:.85rem;text-align:center;text-decoration:underline;}
+  @media(min-width:48.01rem){summary{display:none;}}
+  @media(max-width:48rem){
+    :global(body:has([data-drawer-ready][open])){overflow:hidden;}
+    [data-drawer-ready] .drawer-backdrop{display:block;position:fixed;inset:0;width:100%;z-index:55;background:#08292866;border:0;border-radius:0;}
+    [data-drawer-ready] .filter-drawer{position:fixed;z-index:56;inset:0 0 0 auto;width:min(22rem,92vw);overflow:auto;background:var(--color-paper);box-shadow:0 0 1.5rem #08292840;}
+    .drawer-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;}
+    [data-drawer-ready] .drawer-heading button{display:block;width:auto;background:var(--color-surface);color:var(--color-ink);}
+  }
+</style>

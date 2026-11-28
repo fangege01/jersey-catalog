@@ -85,6 +85,7 @@ export interface StorefrontShellModel {
   /** Escaped message plus an already-validated link, or null when unset. */
   announcement: { text: string; href: string | null } | null;
   headerLinks: StorefrontLink[];
+  productCollections?: (StorefrontLink & { children: StorefrontLink[] })[];
   footerLinks: StorefrontLink[];
   /** Form action plus the current query, so the field repopulates on /search. */
   search: { action: string; query: string };
@@ -247,6 +248,8 @@ export interface ProductDetailModel {
   lowStock: boolean;
   digitalDelivery: boolean;
   categories: StorefrontLink[];
+  categoryTrail?: StorefrontLink[];
+  attributes?: string[];
   /** More than one image means the gallery renderer; one or none is the single
    *  hero. The distinction is the template's to make. */
   images: StorefrontGalleryImage[];

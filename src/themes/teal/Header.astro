@@ -3,12 +3,15 @@ import type { StorefrontShellModel } from '../../features/storefront/models';
 import StoreSearch from '../../features/storefront/controls/StoreSearch.astro';
 import StoreCartControl from '../../features/storefront/controls/StoreCartControl.astro';
 import StoreAccountControl from '../../features/storefront/controls/StoreAccountControl.astro';
+import CollectionMenu from './CollectionMenu.astro';
 
 interface Props { model: StorefrontShellModel; }
 const { model } = Astro.props;
 const zh = model.locale === 'zh-CN';
 const links = model.headerLinks;
 const switcher = model.languageSwitch;
+const groups = model.productCollections ?? [];
+const isCatalog = (href: string) => href === '/products' && groups.length > 0;
 ---
 {model.announcement && <div class="bg-brand px-5 py-2 text-center text-sm text-white">
   {model.announcement.href ? <a class="underline" href={model.announcement.href}>{model.announcement.text}</a> : model.announcement.text}
@@ -21,7 +24,8 @@ const switcher = model.languageSwitch;
       )}
     </a>
     <nav aria-label={zh ? '主导航' : 'Main navigation'} class="desktop-nav">
-      {links.map((link) => <a href={link.href} aria-current={link.current ? 'page' : undefined} class="hover:text-brand">{link.text}</a>)}
+      {links.map((link) => isCatalog(link.href) ? <CollectionMenu label={link} groups={groups} locale={model.locale} />
+        : <a href={link.href} aria-current={link.current ? 'page' : undefined} class="hover:text-brand">{link.text}</a>)}
     </nav>
     <div class="actions">
       {switcher && (switcher.href
@@ -46,7 +50,8 @@ const switcher = model.languageSwitch;
       {links.length > 0 ? <details class="mobile-nav" data-nav-disclosure>
         <summary class="language" aria-label={zh ? '菜单' : 'Menu'}>{zh ? '菜单' : 'Menu'}</summary>
         <nav aria-label={zh ? '移动端导航' : 'Mobile navigation'}>
-          {links.map((link) => <a href={link.href} aria-current={link.current ? 'page' : undefined}>{link.text}</a>)}
+          {links.map((link) => isCatalog(link.href) ? <CollectionMenu label={link} groups={groups} locale={model.locale} />
+            : <a href={link.href} aria-current={link.current ? 'page' : undefined}>{link.text}</a>)}
           <a href={model.search.action}>{zh ? '搜索商品' : 'Search jerseys'}</a>
           {model.whatsappHref && <a data-whatsapp-inquiry href={model.whatsappHref}>WhatsApp</a>}
         </nav>

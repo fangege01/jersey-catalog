@@ -18,6 +18,7 @@ import { adminProductSlug } from '../../../../features/products/slug';
 import { isProductSlugConflict, productSeoFields } from '../../../../features/products/seo';
 import {
   setProductCategories,
+  categoriesForProduct,
   getCategoriesByPublicIds,
 } from '../../../../features/categories/db';
 import {
@@ -225,7 +226,10 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     .getAll('category')
     .map((v) => parsePublicId(v, 'category'))
     .filter((v): v is string => v !== null);
-  const categoryIds = (await getCategoriesByPublicIds(env.DB, categoryPublicIds)).map((c) => c.id);
+  const replacingCategories = form.has('category_links_present') || form.has('category');
+  const categoryIds = replacingCategories
+    ? (await getCategoriesByPublicIds(env.DB, categoryPublicIds)).map((c) => c.id)
+    : (await categoriesForProduct(env.DB, id)).map((c) => c.id).filter((cid) => cid !== existing.catalog_category_id);
   const primary = taxonomy.data.catalog_category_id === undefined
     ? existing.catalog_category_id : taxonomy.data.catalog_category_id;
   if (primary) categoryIds.push(primary);

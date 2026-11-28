@@ -5,6 +5,11 @@ import ProductList from '../../features/products/ProductList.astro';
 import { display } from '../../features/i18n/locale';
 import { readSiteCopy } from '../../features/site-content/copy';
 import { publicOrigin } from '../../features/http/origin';
+import CollectionView from '../../features/categories/CollectionView.astro';
+import { listPublicCategories } from '../../features/categories/db';
+import { collectionQuery, loadCollectionProducts } from '../../features/categories/collections';
+import { queryHref } from '../../pagination';
+import { addCacheTags, productCacheTags } from '../../features/cache/tags';
 
 /**
  * The catalog's own URL.
@@ -22,11 +27,22 @@ const locale = Astro.locals.storeLocale;
 const copy = teal ? readSiteCopy(Astro.locals.settings?.siteContent, 'products', locale ?? 'en') : undefined;
 const title = copy?.title ?? display(locale, 'All products', '全部商品');
 const homeIsOverridden = teal || !!Astro.locals.settings?.homePage;
-const canonical = homeIsOverridden
-  ? undefined
-  : new URL('/', publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN)).href;
+const origin = publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
+const query = collectionQuery(Astro.url.searchParams);
+const canonical = new URL(homeIsOverridden ? queryHref('/products', {
+  page: !query.facetView && query.page > 1 ? query.page : undefined,
+}) : '/', origin).href;
+const [catalog, categories] = await Promise.all([
+  teal ? loadCollectionProducts(env.DB, null, query) : null,
+  teal ? listPublicCategories(env.DB) : [],
+]);
+if (teal && catalog && query.page > catalog.totalPages) return new Response('Not found', { status: 404 });
+if (catalog) addCacheTags(Astro.response.headers, productCacheTags(catalog.products.map((product) => product.public_id)));
+if (teal && query.facetView) Astro.response.headers.set('cache-control', 'private, no-store');
 ---
 
-<Layout title={copy?.seoTitle ?? title} exactTitle={!!copy} description={copy?.seoDescription} canonical={canonical}>
-  <ProductList heading={title} copy={copy} />
+<Layout title={copy?.seoTitle ?? title} exactTitle={!!copy} description={copy?.seoDescription} canonical={canonical}
+  robots={teal && query.facetView ? 'noindex, follow' : undefined}>
+  {catalog ? <CollectionView {origin} {categories} {catalog} heading={title} intro={copy?.intro}
+    allLabel={copy?.allLabel} emptyText={copy?.emptyText} /> : <ProductList heading={title} copy={copy} />}
 </Layout>

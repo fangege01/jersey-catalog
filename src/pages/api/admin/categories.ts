@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { createCategory, getCategoryByPublicId } from '../../../features/categories/db';
-import { parseCategoryForm } from '../../../features/categories/form';
+import { categoryCover, parseCategoryForm } from '../../../features/categories/form';
 import { uniqueCategorySlug } from '../../../features/categories/slug';
 import { CACHE_TAG } from '../../../features/cache/tags';
 import { purgeCacheTags } from '../../../features/cache/purge';
@@ -22,14 +22,16 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
   let parentId: number | null = null;
   if (parsed.data.parentPublicId) {
     const parent = await getCategoryByPublicId(env.DB, parsed.data.parentPublicId);
-    if (!parent) return redirect(fail('所选上级分类已不存在。'), 303);
+    if (!parent || parent.parent_id !== null) return redirect(fail('请选择一级分类作为上级。'), 303);
     parentId = parent.id;
   }
 
-  const copy = await saveCopyInEnglish(env.DB, env.AI, 'category', { title: parsed.data.name, body: null });
+  const cover = await categoryCover(env.DB, form);
+  if ('error' in cover) return redirect(fail(cover.error!), 303);
+  const copy = await saveCopyInEnglish(env.DB, env.AI, 'category', { title: parsed.data.name, body: parsed.data.description });
   const slug = await uniqueCategorySlug(env.DB, parsed.data.slugInput || copy.title);
   const id = await createCategory(env.DB, {
-    name: copy.title,
+    ...parsed.data, name: copy.title, description: copy.body, cover_media_id: cover.id,
     slug,
     parent_id: parentId,
   }, copy.source);

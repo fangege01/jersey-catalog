@@ -6,7 +6,7 @@ import {
   descendantIds,
   getCategoryByPublicId,
 } from '../../../../features/categories/db';
-import { parseCategoryForm } from '../../../../features/categories/form';
+import { categoryCover, parseCategoryForm } from '../../../../features/categories/form';
 import { uniqueCategorySlug } from '../../../../features/categories/slug';
 import { parsePublicId } from '../../../../features/ids/publicId';
 import { CACHE_TAG } from '../../../../features/cache/tags';
@@ -24,15 +24,24 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   const id = category.id;
 
   const form = await request.formData();
+  const fail = (msg: string) =>
+    redirect(`/admin/categories/${publicId}/edit?error=${encodeURIComponent(msg)}`, 303);
+  const action = String(form.get('_action') ?? '');
 
-  if (String(form.get('_action')) === 'delete') {
-    await deleteCategory(env.DB, id);
+  if (action === 'delete') {
+    if (!await deleteCategory(env.DB, id)) return fail('此分类仍关联商品，请先调整商品分类。');
     await purgeCacheTags([CACHE_TAG.catalog]);
     return redirect('/admin/categories', 303);
   }
-
-  const fail = (msg: string) =>
-    redirect(`/admin/categories/${publicId}/edit?error=${encodeURIComponent(msg)}`, 303);
+  if (action === 'visibility' || action === 'position') {
+    const raw = String(form.get('value') ?? '');
+    if (action === 'visibility' ? !/^[01]$/.test(raw) : !/^\d{1,6}$/.test(raw)) return fail('请填写有效的分类状态或排序。');
+    const statement = action === 'visibility' ? 'UPDATE categories SET enabled = ? WHERE id = ?'
+      : 'UPDATE categories SET sort_order = ? WHERE id = ?';
+    await env.DB.prepare(statement).bind(Number(raw), id).run();
+    await purgeCacheTags([CACHE_TAG.catalog]);
+    return redirect('/admin/categories', 303);
+  }
 
   const parsed = parseCategoryForm(form);
   if ('error' in parsed) return fail(parsed.error);
@@ -41,7 +50,9 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   let parentId: number | null = null;
   if (parsed.data.parentPublicId) {
     const parent = await getCategoryByPublicId(env.DB, parsed.data.parentPublicId);
-    if (!parent) return fail('所选上级分类已不存在。');
+    if (!parent || (parent.parent_id !== null && parent.id !== category.parent_id)) {
+      return fail('请选择一级分类作为上级。');
+    }
     parentId = parent.id;
   }
 
@@ -51,13 +62,24 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     if (blocked.has(parentId)) {
       return fail('不能将分类移到自身或其子分类下。');
     }
+    if (parentId !== category.parent_id && blocked.size > 1) return fail('请先调整下属分类，再移动该分类。');
   }
 
-  const copy = await saveCopyInEnglish(env.DB, env.AI, 'category', { title: parsed.data.name, body: null },
-      { title: category.name, body: null, publicId });
+  const cover = await categoryCover(env.DB, form);
+  if ('error' in cover) return fail(cover.error!);
+  const copy = await saveCopyInEnglish(env.DB, env.AI, 'category',
+      { title: parsed.data.name, body: form.has('description') ? parsed.data.description : category.description ?? null },
+      { title: category.name, body: category.description ?? null, publicId });
   const slug = await uniqueCategorySlug(env.DB, parsed.data.slugInput || category.slug || copy.title, id);
   await updateCategory(env.DB, id, {
-    name: copy.title,
+    ...parsed.data, name: copy.title, description: copy.body,
+    cover_media_id: cover.id === undefined ? category.cover_media_id : cover.id,
+    seo_title: form.has('seo_title') ? parsed.data.seo_title : category.seo_title,
+    meta_description: form.has('meta_description') ? parsed.data.meta_description : category.meta_description,
+    enabled: parsed.data.enabled ?? category.enabled,
+    sort_order: parsed.data.sort_order ?? category.sort_order,
+    robots_index: parsed.data.robots_index ?? category.robots_index,
+    robots_follow: parsed.data.robots_follow ?? category.robots_follow,
     slug,
     parent_id: parentId,
   }, copy.source && { publicId, source: copy.source });

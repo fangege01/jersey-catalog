@@ -2,7 +2,8 @@ import type { D1Database } from '@cloudflare/workers-types';
 import type { StoreSettings } from '../settings/db';
 import { getProductBySlug, listProductImages, type Product } from '../products/db';
 import { listVariants, listExtras } from '../products/variants';
-import { categoriesForProduct, relatedProducts } from '../categories/db';
+import { visibleProductCategories, relatedProducts, ancestors, collectionPath } from '../categories/db';
+import { readProductTags } from '../categories/productTaxonomy';
 import { getRelatedStored, storeRelatedIds } from '../search';
 import { enabledMethods } from '../payments';
 import { productMarkdownExcerpt, renderProductDetailText, renderProductMarkdown, renderTitledProductDetailText } from '../products/productMarkdown';
@@ -113,7 +114,7 @@ export async function loadProductDetail(
   // Independent once the product is known. Run together so an uncached render
   // pays one concurrent wait instead of a serial chain.
   const [categories, storedRelated, variants, extras, gallery] = await Promise.all([
-    categoriesForProduct(db, product.id),
+    visibleProductCategories(db, product.id),
     getRelatedStored(product, RELATED_TARGET),
     listVariants(db, product.id),
     listExtras(db, product.id),
@@ -128,17 +129,19 @@ export async function loadProductDetail(
     related = [...related, ...byCategory.filter((p) => !seen.has(p.id))].slice(0, RELATED_TARGET);
   }
 
+  const primary = categories.find((category) => category.id === product!.catalog_category_id);
+  const lineage = primary ? await ancestors(db, primary.id) : [];
   const [productText, categoryText] = await Promise.all([
     translations(db, options.locale, 'product', [product.public_id, ...related.map((p) => p.public_id)]),
-    translations(db, options.locale, 'category', categories.map((c) => c.public_id)),
+    translations(db, options.locale, 'category', [...categories, ...lineage].map((c) => c.public_id)),
   ]);
   const year = product.release_year ?? releaseYearFromTitle(product.name);
   const categoryLink = (category: typeof categories[number]) => ({
     text: categoryText.get(category.public_id ?? '')?.title ?? category.name,
-    href: `/categories/${category.slug}`,
+    href: collectionPath(category.slug),
   });
   const parentIds = new Set(categories.map(category => category.parent_id));
-  const badgeCategory = categories.find(category => !parentIds.has(category.id));
+  const badgeCategory = primary ?? categories.find(category => !parentIds.has(category.id));
   product = localizedProduct(product, productText.get(product.public_id ?? ''));
   const hasVariants = variants.length > 0;
   const state = stockState(product.stock);
@@ -314,6 +317,9 @@ export async function loadProductDetail(
       lowStock: !options.catalogOnly && !hasVariants && state === 'low',
       digitalDelivery: !options.catalogOnly && Boolean(product.file_key),
       categories: categories.map(categoryLink),
+      categoryTrail: lineage.map(categoryLink),
+      attributes: [product.team, product.product_type, product.sleeve_type, ...readProductTags(product.product_tags)]
+        .filter((value): value is string => !!value),
       images,
       heroImage: images[gallery.findIndex(image => image.image_key === product.image_key)]?.hero ?? heroImage(product, options),
       related: related.map((candidate) =>

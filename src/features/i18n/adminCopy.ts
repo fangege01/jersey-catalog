@@ -28,7 +28,7 @@ export async function saveCopyInEnglish(
       syncSiteEnglish(context, ai, pending, limits, async translated => {
         const { table, titleColumn, bodyColumn } = {
           product: { table: 'products', titleColumn: 'name', bodyColumn: 'description' },
-          category: { table: 'categories', titleColumn: 'name', bodyColumn: null },
+          category: { table: 'categories', titleColumn: 'name', bodyColumn: 'description' },
           page: { table: 'pages', titleColumn: 'title', bodyColumn: 'body_markdown' },
         }[entity];
         const bodyChange = bodyColumn ? `, ${bodyColumn}=?` : '';

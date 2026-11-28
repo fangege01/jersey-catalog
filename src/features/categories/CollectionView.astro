@@ -1,0 +1,135 @@
+---
+import { env } from 'cloudflare:workers';
+import Breadcrumb from './Breadcrumb.astro';
+import CollectionFilters from './CollectionFilters.astro';
+import ProductCard from '#theme/ProductCard.astro';
+import CatalogSort from '../storefront/controls/CatalogSort.astro';
+import CatalogPagination from '../storefront/controls/CatalogPagination.astro';
+import { buildPaginationModel, buildSortModel } from '../storefront/catalog';
+import { buildProductCard } from '../storefront/productCard';
+import { display, localizedHref } from '../i18n/locale';
+import { localizedProduct, translations } from '../i18n/db';
+import { collectionPath, childrenOf, type Category } from './db';
+import { collectionQuery, loadCollectionProducts } from './collections';
+import { getConfig } from '../../config';
+import type { Media } from '../media/db';
+import { mediaUrl } from '../media/url';
+import { renderMarkdown } from '../pages/markdown';
+
+interface Props {
+  origin: string;
+  category?: Category;
+  categories: Category[];
+  cover?: Media | null;
+  heading?: string;
+  intro?: string;
+  allLabel?: string;
+  emptyText?: string;
+  catalog: Awaited<ReturnType<typeof loadCollectionProducts>>;
+}
+const { origin, category, categories, cover, heading, intro, catalog, allLabel, emptyText } = Astro.props;
+const locale = Astro.locals.storeLocale ?? 'en';
+const t = (en: string, zh: string) => display(locale, en, zh);
+const path = category ? collectionPath(category.slug) : '/products';
+const query = collectionQuery(Astro.url.searchParams);
+const [categoryText, productText] = await Promise.all([
+  translations(env.DB, locale, 'category', categories.map((item) => item.public_id)),
+  translations(env.DB, locale, 'product', catalog.products.map((item) => item.public_id)),
+]);
+const categoryLink = (item: Category) => ({
+  text: categoryText.get(item.public_id ?? '')?.title ?? item.name,
+  href: collectionPath(item.slug),
+});
+const title = category ? categoryLink(category).text : heading ?? t('Products', '商品');
+const summary = category ? categoryText.get(category.public_id ?? '')?.body ?? category.description : intro;
+const lookup = new Map(categories.map((item) => [item.id, item]));
+const lineage = [];
+let current = category;
+while (current) {
+  lineage.unshift(categoryLink(current));
+  current = current.parent_id === null ? undefined : lookup.get(current.parent_id);
+}
+const crumbs = [
+  { href: '/', text: t('Home', '首页') }, { href: '/products', text: t('Products', '商品') }, ...lineage,
+];
+const source = category && childrenOf(categories, category.id);
+const links = category
+  ? (source && source.length > 0 ? source : childrenOf(categories, category.parent_id))
+  : childrenOf(categories, null);
+const config = getConfig();
+const cards = catalog.products.map((product, i) => buildProductCard(localizedProduct(product, productText.get(product.public_id ?? '')), {
+  baseUrl: config.images.baseUrl, currency: config.currency, catalogOnly: config.features.catalogOnly,
+  delivery: Astro.locals.settings?.imageDelivery, sizes: '(min-width: 64rem) 300px, calc(50vw - 20px)', priority: !cover && i === 0,
+}));
+const localPath = localizedHref(path, locale);
+const sort = buildSortModel(localPath, query.sort, query.dir, query.filters);
+const pagination = buildPaginationModel(localPath, query.page, catalog.totalPages, query.sort, query.dir, query.filters);
+const indexable = locale === 'en' && !query.facetView && category?.robots_index !== 0;
+const itemList = JSON.stringify({
+  '@context': 'https://schema.org', '@type': 'ItemList', numberOfItems: cards.length,
+  itemListElement: catalog.products.map((product, index) => ({
+    '@type': 'ListItem', position: index + 1, url: new URL('/products/' + encodeURIComponent(product.slug), origin).href,
+  })),
+}).replaceAll('<', '\\u003c');
+---
+<div data-wide-catalog>
+<section class="collection-heading">
+  <div class="collection-frame heading-body">
+    <div>
+      <Breadcrumb links={crumbs} origin={origin} locale={locale} schema={indexable} />
+      <h1>{title}</h1>
+      {summary && <div class="markdown-content collection-intro" set:html={renderMarkdown(summary)} />}
+    </div>
+    {cover && <img class="collection-cover" src={mediaUrl(cover.image_key, config.images.baseUrl)}
+      width={cover.width ?? undefined} height={cover.height ?? undefined} alt={title} fetchpriority="high" />}
+  </div>
+</section>
+<div class="collection-frame collection-results">
+  {links.length > 0 && <nav class="collection-links" aria-label={t('Product categories', '商品分类')}>
+    <a href={localizedHref('/products', locale)}>{allLabel ?? t('All products', '全部商品')}</a>
+    {links.map(categoryLink).map((link) => <a href={localizedHref(link.href, locale)}
+      aria-current={link.href === path ? 'page' : undefined}>{link.text}</a>)}
+  </nav>}
+  <div class="collection-layout">
+    <CollectionFilters base={path} locale={locale} facets={catalog.facets} sort={query.sort} dir={query.dir} />
+    <section class="collection-grid-section">
+      <header class="collection-results-bar">
+        <h2>{t(catalog.total === 1 ? '1 product' : `${catalog.total} products`, `${catalog.total} 件商品`)}</h2>
+        <CatalogSort locale={locale} model={sort} />
+      </header>
+      {cards.length === 0 && <p class="rounded-lg border border-line bg-surface p-5" role="status">{!query.facetView && emptyText ? emptyText : t('No products match these filters.', '没有符合条件的商品。')}</p>}
+      <ul class="collection-grid">
+        {cards.map((card, i) => <ProductCard card={card} index={i} locale={locale} />)}
+      </ul>
+      <CatalogPagination locale={locale} model={pagination} />
+    </section>
+  </div>
+</div>
+</div>
+{indexable && category && cards.length > 0 && <script is:inline type="application/ld+json" set:html={itemList} />}
+<style>
+  .collection-frame{max-width:75rem;width:calc(100% - 2.5rem);margin-inline:auto;}
+  .collection-heading{color:white;background:linear-gradient(108deg,#0b2b2a,#0f766e 65%,#0c83ab);padding:clamp(1.8rem,5vw,3.5rem) 0;}
+  .heading-body{display:flex;align-items:center;justify-content:space-between;gap:2rem;}
+  h1{font-size:clamp(2rem,5vw,3.3rem);font-weight:800;line-height:1.12;overflow-wrap:anywhere;}
+  .collection-intro{max-width:68ch;margin-top:.8rem;color:#e4f8f7;}
+  .collection-cover{width:min(35%,24rem);max-height:15rem;object-fit:cover;border-radius:.85rem;}
+  .collection-results{padding-block:1.5rem 3rem;}
+  .collection-links{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1.1rem;}
+  .collection-links a{padding:.5rem .8rem;border:1px solid var(--color-line);border-radius:2rem;font-size:.86rem;}
+  .collection-links a[aria-current=page]{background:var(--color-brand);color:var(--color-on-brand);}
+  .collection-layout{display:grid;grid-template-columns:minmax(0,13.5rem) minmax(0,1fr);gap:clamp(.9rem,2.5vw,2rem);align-items:start;}
+  .collection-results-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.6rem;margin:0 0 .8rem;}
+  .collection-results-bar h2{font-weight:750;}
+  .collection-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;}
+  @media(max-width:65rem){.collection-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+  @media(max-width:48rem){
+    .collection-frame{width:calc(100% - 1.5rem);}
+    .collection-layout{grid-template-columns:minmax(0,1fr);}
+    .heading-body{align-items:stretch;flex-direction:column;gap:1rem;}
+    .collection-cover{width:100%;height:clamp(9rem,38vw,14rem);}
+    .collection-links{flex-wrap:nowrap;overflow:auto;padding-bottom:.3rem;}
+    .collection-links a{flex:none;}
+    .collection-grid{gap:.65rem;}
+  }
+</style>

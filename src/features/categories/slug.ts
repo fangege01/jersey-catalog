@@ -16,7 +16,8 @@ export async function uniqueCategorySlug(
   while (true) {
     const row = await db
       .prepare(
-        `SELECT id FROM categories WHERE slug = ?${excludeId ? ' AND id != ?' : ''} LIMIT 1`,
+        `SELECT id FROM categories WHERE slug = ?1${excludeId ? ' AND id != ?2' : ''}
+         UNION ALL SELECT category_id FROM category_slug_redirects WHERE slug = ?1${excludeId ? ' AND category_id != ?2' : ''} LIMIT 1`,
       )
       .bind(...(excludeId ? [candidate, excludeId] : [candidate]))
       .first<{ id: number }>();

@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import type { MenuItem, MenuLocation, MenuTargetType } from './db.ts';
+import { VISIBLE_CATEGORIES } from '../categories/db.ts';
 
 /**
  * How many options a picker offers before the merchant has to search.
@@ -51,7 +52,7 @@ export async function targetChoices(
   const sources: Partial<Record<MenuTargetType, { table: string; name: string; where: string }>> = {
     page: { table: 'pages', name: 'title', where: 'published = 1' },
     product: { table: 'products', name: 'name', where: 'active = 1' },
-    category: { table: 'categories', name: 'name', where: '1 = 1' },
+    category: { table: 'categories', name: 'name', where: 'id IN (SELECT id FROM visible)' },
   };
   const source = sources[targetType];
   if (!source) return { options: [], remaining: 0 };
@@ -62,11 +63,12 @@ export async function targetChoices(
   const filter = q ? `AND ${source.name} LIKE ?1` : '';
   const pattern = `%${q.slice(0, 60)}%`;
 
-  const listSql = `SELECT id, public_id, ${source.name} AS name FROM ${source.table}
+  const prefix = targetType === 'category' ? `WITH RECURSIVE ${VISIBLE_CATEGORIES} ` : '';
+  const listSql = `${prefix}SELECT id, public_id, ${source.name} AS name FROM ${source.table}
                     WHERE ${source.where} ${filter}
                     ORDER BY ${source.name} COLLATE NOCASE, id
                     LIMIT ${PICKER_LIMIT}`;
-  const countSql = `SELECT COUNT(*) AS c FROM ${source.table}
+  const countSql = `${prefix}SELECT COUNT(*) AS c FROM ${source.table}
                      WHERE ${source.where} ${filter}`;
 
   const [list, count] = await db.batch<Record<string, unknown>>([
@@ -81,10 +83,6 @@ export async function targetChoices(
 
 /**
  * Why an item is hidden on the storefront, or null when it is fine.
- *
- * Categories have no draft or inactive state — 0004_categories.sql defines only
- * id/name/slug/parent_id/created_at — so deletion is the only way one becomes
- * unavailable, which also makes it the easiest to miss.
  */
 export function unavailableReason(item: MenuItem): string | null {
   if (item.available) return null;
@@ -98,7 +96,7 @@ export function unavailableReason(item: MenuItem): string | null {
     case 'product':
       return 'Inactive — hidden on the storefront';
     case 'category':
-      return 'Target no longer exists';
+      return 'Category or parent disabled — hidden on the storefront';
     default:
       return 'Unavailable';
   }

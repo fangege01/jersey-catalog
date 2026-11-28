@@ -10,6 +10,14 @@ export interface Category {
   parent_id: number | null;
   public_id: string | null;
   created_at: string;
+  description?: string | null;
+  seo_title?: string | null;
+  meta_description?: string | null;
+  cover_media_id?: number | null;
+  enabled?: number;
+  sort_order?: number;
+  robots_index?: number;
+  robots_follow?: number;
 }
 
 export interface CategoryNode extends Category {
@@ -19,25 +27,46 @@ export interface CategoryNode extends Category {
 
 /** A depth-tagged flat row, for indented <select> options / checkboxes. */
 export interface CategoryOption {
-  parent_id?: number | null;
   id: number;
   public_id: string | null;
   name: string;
   slug: string;
   depth: number;
+  parent_id?: number | null;
 }
 
 export interface CategoryFields {
   name: string;
   slug: string;
   parent_id: number | null;
+  description?: string | null;
+  seo_title?: string | null;
+  meta_description?: string | null;
+  cover_media_id?: number | null;
+  enabled?: number;
+  sort_order?: number;
+  robots_index?: number;
+  robots_follow?: number;
 }
 
 export async function listCategories(db: D1Database): Promise<Category[]> {
   const { results } = await db
-    .prepare('SELECT * FROM categories ORDER BY name')
+    .prepare('SELECT * FROM categories ORDER BY sort_order, name')
     .all<Category>();
   return results ?? [];
+}
+
+/** A disabled ancestor also removes its descendants from storefront navigation and indexing. */
+export const VISIBLE_CATEGORIES = `visible(id) AS (
+    SELECT id FROM categories WHERE parent_id IS NULL AND enabled = 1
+    UNION
+    SELECT c.id FROM categories c JOIN visible v ON c.parent_id = v.id WHERE c.enabled = 1
+  )`;
+
+export async function listPublicCategories(db: D1Database): Promise<Category[]> {
+  const { results } = await db.prepare(`WITH RECURSIVE ${VISIBLE_CATEGORIES}
+    SELECT * FROM categories WHERE id IN (SELECT id FROM visible) ORDER BY sort_order, name`).all<Category>();
+  return results;
 }
 
 export async function getCategory(db: D1Database, id: number): Promise<Category | null> {
@@ -73,8 +102,10 @@ export async function getCategoriesByPublicIds(
 export async function createCategory(db: D1Database, c: CategoryFields, source?: SourceCopy): Promise<number> {
   return withPublicId('category', async (publicId) => {
     const insert = db
-      .prepare('INSERT INTO categories (name, slug, parent_id, public_id) VALUES (?, ?, ?, ?) RETURNING id')
-      .bind(c.name, c.slug, c.parent_id, publicId);
+      .prepare(`INSERT INTO categories (name, slug, parent_id, public_id, description, seo_title, meta_description, cover_media_id, enabled, sort_order, robots_index, robots_follow)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+      .bind(c.name, c.slug, c.parent_id, publicId, c.description ?? null, c.seo_title ?? null, c.meta_description ?? null,
+        c.cover_media_id ?? null, c.enabled ?? 1, c.sort_order ?? 0, c.robots_index ?? 1, c.robots_follow ?? 1);
     const row = source ? (await db.batch<{ id: number }>([insert, sourceCopyStatement(db, 'category', publicId, source)]))[0].results[0]
       : await insert.first<{ id: number }>();
     return row!.id;
@@ -83,25 +114,30 @@ export async function createCategory(db: D1Database, c: CategoryFields, source?:
 
 export async function updateCategory(db: D1Database, id: number, c: CategoryFields, copy?: { publicId: string; source: SourceCopy }): Promise<void> {
   const update = db
-    .prepare('UPDATE categories SET name = ?, slug = ?, parent_id = ? WHERE id = ?')
-    .bind(c.name, c.slug, c.parent_id, id);
+    .prepare(`UPDATE categories SET name = ?, slug = ?, parent_id = ?, description = ?, seo_title = ?, meta_description = ?,
+      cover_media_id = ?, enabled = ?, sort_order = ?, robots_index = ?, robots_follow = ? WHERE id = ?`)
+    .bind(c.name, c.slug, c.parent_id, c.description ?? null, c.seo_title ?? null, c.meta_description ?? null,
+      c.cover_media_id ?? null, c.enabled ?? 1, c.sort_order ?? 0, c.robots_index ?? 1, c.robots_follow ?? 1, id);
   if (copy) await db.batch([update, sourceCopyStatement(db, 'category', copy.publicId, copy.source)]);
   else await update.run();
 }
 
 /**
- * Delete a category: reparent its direct children to its own parent (so the tree
- * stays connected), drop its product links, then remove it. FKs aren't enforced
- * on D1, so cleanup is explicit.
+ * Only unassigned categories can be removed. Reparent their children inside the
+ * same batch. A cover is a library reference, so the image stays in the library.
  */
-export async function deleteCategory(db: D1Database, id: number): Promise<void> {
+export async function deleteCategory(db: D1Database, id: number): Promise<boolean> {
   const cat = await getCategory(db, id);
-  if (!cat) return;
-  await db.batch([
-    db.prepare('UPDATE categories SET parent_id = ? WHERE parent_id = ?').bind(cat.parent_id, id),
-    db.prepare('DELETE FROM product_categories WHERE category_id = ?').bind(id),
-    db.prepare('DELETE FROM categories WHERE id = ?').bind(id),
+  if (!cat) return false;
+  const unassigned = `NOT EXISTS(SELECT 1 FROM product_categories WHERE category_id = ?1)
+    AND NOT EXISTS(SELECT 1 FROM products WHERE catalog_category_id = ?1)`;
+  const results = await db.batch([
+    db.prepare(`UPDATE categories SET parent_id = ?2 WHERE parent_id = ?1 AND ${unassigned}`).bind(id, cat.parent_id),
+    db.prepare(`DELETE FROM categories WHERE id = ?1 AND ${unassigned}`).bind(id),
+    db.prepare(`DELETE FROM storefront_translations WHERE entity = 'category' AND public_id = ?1
+      AND NOT EXISTS(SELECT 1 FROM categories WHERE id = ?2)`).bind(cat.public_id, id),
   ]);
+  return results[1].meta.changes === 1;
 }
 
 /** All descendant ids of a category, including itself (recursive CTE). */
@@ -110,7 +146,7 @@ export async function descendantIds(db: D1Database, id: number): Promise<number[
     .prepare(
       `WITH RECURSIVE sub(id) AS (
          SELECT id FROM categories WHERE id = ?1
-         UNION ALL
+         UNION
          SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id
        )
        SELECT id FROM sub`,
@@ -124,13 +160,13 @@ export async function descendantIds(db: D1Database, id: number): Promise<number[
 export async function ancestors(db: D1Database, id: number): Promise<Category[]> {
   const { results } = await db
     .prepare(
-      `WITH RECURSIVE up(id, name, slug, parent_id, created_at, depth) AS (
-         SELECT id, name, slug, parent_id, created_at, 0 FROM categories WHERE id = ?1
+      `WITH RECURSIVE up(id, name, slug, parent_id, public_id, created_at, depth) AS (
+         SELECT id, name, slug, parent_id, public_id, created_at, 0 FROM categories WHERE id = ?1
          UNION ALL
-         SELECT c.id, c.name, c.slug, c.parent_id, c.created_at, up.depth + 1
-         FROM categories c JOIN up ON c.id = up.parent_id
+         SELECT c.id, c.name, c.slug, c.parent_id, c.public_id, c.created_at, up.depth + 1
+         FROM categories c JOIN up ON c.id = up.parent_id WHERE up.depth < 30
        )
-       SELECT id, name, slug, parent_id, created_at FROM up ORDER BY depth DESC`,
+       SELECT id, name, slug, parent_id, public_id, created_at FROM up ORDER BY depth DESC`,
     )
     .bind(id)
     .all<Category>();
@@ -140,11 +176,24 @@ export async function ancestors(db: D1Database, id: number): Promise<Category[]>
 /** Direct product count per category id (products tagged with that category). */
 export async function productCounts(db: D1Database): Promise<Map<number, number>> {
   const { results } = await db
-    .prepare('SELECT category_id, COUNT(*) AS n FROM product_categories GROUP BY category_id')
+    .prepare(`SELECT category_id, COUNT(*) AS n FROM (
+        SELECT category_id, product_id FROM product_categories
+        UNION SELECT catalog_category_id, id FROM products WHERE catalog_category_id IS NOT NULL
+      ) GROUP BY category_id`)
     .all<{ category_id: number; n: number }>();
   const counts = new Map<number, number>();
   for (const r of results ?? []) counts.set(r.category_id, r.n);
   return counts;
+}
+
+/** Visible explicit and legacy categories for one product. */
+export async function visibleProductCategories(db: D1Database, productId: number): Promise<Category[]> {
+  const { results } = await db.prepare(`WITH RECURSIVE ${VISIBLE_CATEGORIES}
+    SELECT * FROM categories c WHERE c.id IN (SELECT id FROM visible)
+      AND (c.id = (SELECT catalog_category_id FROM products WHERE id = ?1)
+        OR c.id IN (SELECT category_id FROM product_categories WHERE product_id = ?1))
+    ORDER BY c.sort_order, c.name`).bind(productId).all<Category>();
+  return results;
 }
 
 /** Categories assigned to a product. */
@@ -169,14 +218,19 @@ export async function categoriesForProducts(
   const byProduct = new Map<number, Category[]>(ids.map((id) => [id, []]));
   if (ids.length === 0) return byProduct;
 
-  const placeholders = ids.map(() => '?').join(',');
+  const placeholders = ids.map((_, index) => '?' + (index + 1)).join(',');
   const { results } = await db
     .prepare(
-      `SELECT pc.product_id,
+      `WITH RECURSIVE ${VISIBLE_CATEGORIES}, memberships(product_id, category_id) AS (
+           SELECT product_id, category_id FROM product_categories WHERE product_id IN (${placeholders})
+           UNION
+           SELECT id, catalog_category_id FROM products WHERE id IN (${placeholders}) AND catalog_category_id IS NOT NULL
+         )
+         SELECT pc.product_id,
               c.id, c.name, c.slug, c.parent_id, c.created_at
-         FROM product_categories pc
+         FROM memberships pc
          JOIN categories c ON c.id = pc.category_id
-        WHERE pc.product_id IN (${placeholders})
+        WHERE c.id IN (SELECT id FROM visible)
         ORDER BY pc.product_id, c.name`,
     )
     .bind(...ids)
@@ -258,59 +312,16 @@ export async function setProductCategories(
   await db.batch(stmts);
 }
 
-/** A page of active products in a category, including descendant categories. */
-export async function productsInCategory(
-  db: D1Database,
-  categoryId: number,
-  limit: number,
-  offset = 0,
-  orderBy = 'created_at DESC',
-): Promise<Product[]> {
-  const { results } = await db
-    .prepare(
-      `WITH RECURSIVE sub(id) AS (
-         SELECT id FROM categories WHERE id = ?1
-         UNION ALL
-         SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id
-       )
-       SELECT DISTINCT p.* FROM products p
-       JOIN product_categories pc ON pc.product_id = p.id
-       WHERE pc.category_id IN (SELECT id FROM sub) AND p.active = 1
-       ORDER BY ${orderBy}
-       LIMIT ?2 OFFSET ?3`,
-    )
-    .bind(categoryId, limit, offset)
-    .all<Product>();
-  return results ?? [];
-}
-
-/** Total active products in a category + its descendants (for pagination). */
-export async function countProductsInCategory(
-  db: D1Database,
-  categoryId: number,
-): Promise<number> {
-  const row = await db
-    .prepare(
-      `WITH RECURSIVE sub(id) AS (
-         SELECT id FROM categories WHERE id = ?1
-         UNION ALL
-         SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id
-       )
-       SELECT COUNT(DISTINCT p.id) AS n FROM products p
-       JOIN product_categories pc ON pc.product_id = p.id
-       WHERE pc.category_id IN (SELECT id FROM sub) AND p.active = 1`,
-    )
-    .bind(categoryId)
-    .first<{ n: number }>();
-  return row?.n ?? 0;
-}
+export const collectionPath = (slug: string) => `/collections/${slug}/`;
 
 /** Direct children of a category (or top-level when parentId is null). */
 export function childrenOf(cats: Category[], parentId: number | null): Category[] {
   return cats
     .filter((c) => c.parent_id === parentId)
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(categoryOrder);
 }
+
+const categoryOrder = (a: Category, b: Category) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name);
 
 /** Build a nested tree from the flat list. */
 export function buildTree(cats: Category[]): CategoryNode[] {
@@ -325,7 +336,7 @@ export function buildTree(cats: Category[]): CategoryNode[] {
     }
   }
   const sortRec = (nodes: CategoryNode[], depth: number) => {
-    nodes.sort((a, b) => a.name.localeCompare(b.name));
+    nodes.sort(categoryOrder);
     for (const n of nodes) {
       n.depth = depth;
       sortRec(n.children, depth + 1);

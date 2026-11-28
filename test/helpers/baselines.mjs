@@ -55,7 +55,7 @@ export const ROUTES = [
   { name: 'home', path: '/' },
   { name: 'catalog', path: '/products' },
   { name: 'catalog-sorted-page2', path: '/products?sort=price&dir=asc&page=2' },
-  { name: 'category', path: '/categories/apparel' },
+  { name: 'category', path: '/collections/apparel/' },
   { name: 'search', path: '/search?q=sample' },
   { name: 'search-empty', path: '/search?q=zzzznomatch' },
   // sample-tee carries variants, extras, and a multi-image gallery; the

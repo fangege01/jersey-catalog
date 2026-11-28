@@ -112,6 +112,11 @@ try {
        image_key TEXT NOT NULL,
        position INTEGER NOT NULL DEFAULT 0,
        alt TEXT)`,
+    `CREATE TABLE categories (
+       id INTEGER PRIMARY KEY,
+       public_id TEXT,
+       name TEXT NOT NULL,
+       cover_media_id INTEGER)`,
     `CREATE TABLE pages (
        id INTEGER PRIMARY KEY AUTOINCREMENT,
        public_id TEXT UNIQUE,

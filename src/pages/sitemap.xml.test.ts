@@ -26,7 +26,7 @@ describe('sitemapLocs', () => {
 
   it('covers every category, product, and published page', () => {
     const locs = sitemapLocs(origin, null, data);
-    expect(locs).toContain(`${origin}/categories/hats`);
+    expect(locs).toContain(`${origin}/collections/hats/`);
     expect(locs).toContain(`${origin}/products/beanie`);
     expect(locs).toContain(`${origin}/pages/about`);
     expect(locs).toHaveLength(4);

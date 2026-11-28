@@ -2,17 +2,24 @@
 import { env } from 'cloudflare:workers';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { menuReferencesFor } from '../../../features/navigation/admin';
+import { translations } from '../../../features/i18n/db';
 import {
   listCategories,
   buildTree,
   flattenTree,
   productCounts,
+  listPublicCategories,
+  collectionPath,
 } from '../../../features/categories/db';
 
-const rows = flattenTree(buildTree(await listCategories(env.DB)));
-const counts = await productCounts(env.DB);
-// Categories have no draft state, so deletion is the ONLY way one becomes
-// unavailable — which makes this the easiest broken link to create silently.
+const [categories, counts, visible] = await Promise.all([listCategories(env.DB), productCounts(env.DB), listPublicCategories(env.DB)]);
+const query = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
+const source = await translations(env.DB, 'zh-CN', 'category', categories.map((item) => item.public_id));
+const displayName = (name: string, id: string | null) => source.get(id ?? '')?.title ?? name;
+const rows = flattenTree(buildTree(categories)).filter((row) =>
+  !query || [row.name, row.slug, displayName(row.name, row.public_id)].some((text) => text.toLowerCase().includes(query.toLowerCase())));
+const byId = new Map(categories.map((item) => [item.id, item]));
+const visibleIds = new Set(visible.map((item) => item.id));
 const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.id));
 ---
 
@@ -27,13 +34,24 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
     </a>
   </div>
 
+  <form method="get" class="mb-5 flex flex-wrap items-end gap-2">
+    <label class="text-sm">查找分类
+      <input name="q" value={query} placeholder="分类名称或 Slug" class="ml-2 rounded-md border border-line px-3 py-2" />
+    </label>
+    <button class="rounded-md border border-line px-3 py-2 text-sm">搜索</button>
+    {query && <a class="px-2 py-2 text-sm text-brand" href="/admin/categories">清除搜索</a>}
+    <a class="px-2 py-2 text-sm text-brand" href="/admin/products?categoryReview=1">待确认主分类的商品</a>
+  </form>
   <div class="sm:overflow-x-auto">
     <table class="admin-table w-full text-left text-sm sm:min-w-[40rem]">
     <thead>
       <tr class="border-b border-line text-xs uppercase tracking-widest text-gray-400">
         <th class="py-3 pr-4 font-normal">名称</th>
         <th class="py-3 pr-4 font-normal">网址别名</th>
-        <th class="py-3 pr-4 font-normal">商品管理</th>
+        <th class="py-3 pr-4 font-normal">父级分类</th>
+        <th class="py-3 pr-4 font-normal">直接关联商品数</th>
+        <th class="py-3 pr-4 font-normal">状态</th>
+        <th class="py-3 pr-4 font-normal">排序</th>
         <th class="py-3 text-right font-normal">操作</th>
       </tr>
     </thead>
@@ -48,23 +66,39 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
                 style={`padding-left:${c.depth * 20}px`}
               >
                 {c.depth > 0 && <span class="text-gray-400">↳ </span>}
-                {c.name}
+                {displayName(c.name, c.public_id)}
               </a>
             </td>
             <td data-label="网址标识" class="py-3 pr-4 text-gray-500">{c.slug}</td>
-            <td data-label="商品管理" class="py-3 pr-4 tabular-nums text-gray-500">{counts.get(c.id) ?? 0}</td>
+            <td data-label="父级分类" class="py-3 pr-4">{byId.get(c.parent_id ?? 0)?.name ?? '—'}</td>
+            <td data-label="直接关联商品数" class="py-3 pr-4 tabular-nums text-gray-500">{counts.get(c.id) ?? 0}</td>
+            <td data-label="状态" class="py-3 pr-4">{byId.get(c.id)?.enabled === 0 ? '停用' : visibleIds.has(c.id) ? '启用' : '上级未公开'}</td>
+            <td data-label="排序" class="py-3 pr-4 tabular-nums">
+              <form method="POST" action={`/api/admin/categories/${c.public_id}`} class="flex items-center gap-2">
+                <input type="hidden" name="_action" value="position" />
+                <input type="number" min="0" max="999999" name="value" value={byId.get(c.id)?.sort_order ?? 0}
+                  aria-label={`排序：${c.name}`} class="w-20 rounded border border-line px-2 py-1" required />
+                <button class="text-brand hover:underline" type="submit">保存</button>
+              </form>
+            </td>
             <td data-label="" class="py-3 text-right">
-              <div class="flex justify-end gap-4 text-xs uppercase tracking-widest">
+              <div class="flex flex-wrap justify-end gap-3 text-xs uppercase tracking-widest">
+                {visibleIds.has(c.id) && <a href={collectionPath(c.slug)} target="_blank" rel="noopener" class="text-brand">查看前台</a>}
                 <a href={`/admin/categories/${c.public_id}/edit`} class="text-accent hover:underline">
                   编辑
                 </a>
+                <form method="POST" action={`/api/admin/categories/${c.public_id}`}>
+                  <input type="hidden" name="_action" value="visibility" />
+                  <input type="hidden" name="value" value={byId.get(c.id)?.enabled === 0 ? '1' : '0'} />
+                  <button type="submit" class="text-accent hover:underline">{byId.get(c.id)?.enabled === 0 ? '启用' : '停用'}</button>
+                </form>
                 <form
                   method="POST"
                   action={`/api/admin/categories/${c.public_id}`}
                   onsubmit={`return confirm('${
                     menuRefs.has(c.id)
-                      ? '此分类在导航中有链接。删除后前台会隐藏该链接，其子分类将移至上一级。确定删除？'
-                      : '确定删除此分类？其子分类将移至上一级。'
+                      ? '此分类在导航中有链接。删除后链接将隐藏，子分类移至上一级，封面保留在素材库。确定删除？'
+                      : '确定删除此分类？子分类将移至上一级，封面保留在素材库。'
                   }')`}
                 >
                   <input type="hidden" name="_action" value="delete" />
@@ -80,8 +114,8 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
       {
         rows.length === 0 && (
           <tr>
-            <td colspan="4" class="py-8 text-center text-gray-400">
-              暂无分类。
+            <td colspan="7" class="py-8 text-center text-gray-400">
+              {query ? '没有匹配的分类。' : '暂无分类。'}
             </td>
           </tr>
         )

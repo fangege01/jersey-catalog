@@ -44,7 +44,7 @@ describe('resolveMenuHref', () => {
   it('builds plural object routes from the slug', () => {
     expect(resolveMenuHref('page', 'about', null)).toBe('/pages/about');
     expect(resolveMenuHref('product', 'beanie', null)).toBe('/products/beanie');
-    expect(resolveMenuHref('category', 'hats', null)).toBe('/categories/hats');
+    expect(resolveMenuHref('category', 'hats', null)).toBe('/collections/hats/');
   });
 });
 

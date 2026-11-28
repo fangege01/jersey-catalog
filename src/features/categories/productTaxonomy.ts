@@ -22,7 +22,7 @@ export function readProductTags(value: string | null | undefined): string[] {
 export async function parseProductTaxonomy(db: D1Database, form: FormData):
   Promise<{ data: ProductTaxonomy } | { error: string }> {
   if (!form.has('primary_category')) return { data: {} };
-  const read = (key: string) => String(form.get(key) ?? '').trim();
+  const read = (key: string) => String(form.get(key) ?? '').normalize('NFC').trim();
   const rootValue = read('primary_category');
   const childValue = read('subcategory');
   const root = parsePublicId(rootValue, 'category');

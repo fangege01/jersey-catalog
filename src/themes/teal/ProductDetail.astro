@@ -78,6 +78,9 @@ const zh = model.locale === 'zh-CN';
         <li class="rounded-md bg-emerald-100 px-2.5 py-1 text-emerald-900">{zh ? '有货' : 'In stock'}</li>
       </ul>
     )}
+    {model.attributes && model.attributes.length > 0 && <ul class="mb-3 flex flex-wrap gap-1.5 text-xs" aria-label={model.locale === 'zh-CN' ? '商品属性' : 'Product attributes'}>
+      {[...new Set(model.attributes)].map((attribute) => <li class="rounded-md border border-line px-2 py-1 text-muted">{attribute}</li>)}
+    </ul>}
     {model.digitalDelivery && <p class="mt-2 text-xs uppercase tracking-widest text-brand">{zh ? '数字下载' : 'Digital download'}</p>}
     {model.wholesale ? (
       <div class="mt-4 overflow-hidden rounded-xl border border-line">

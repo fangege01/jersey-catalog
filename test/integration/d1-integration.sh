@@ -163,7 +163,7 @@ fi
 
 # The public catalog routes are plural, and the retired singular URLs keep
 # permanently redirecting so previously indexed links and sitemaps survive.
-for pair in "product/sample-tee:/products/sample-tee" "category/apparel:/categories/apparel"; do
+for pair in "product/sample-tee:/products/sample-tee" "category/apparel:/collections/apparel/" "categories/apparel:/collections/apparel/"; do
   old_path="${pair%%:*}"
   expected="${pair##*:}"
   redirect="$(curl --max-time 30 --silent --output /dev/null \
@@ -175,7 +175,7 @@ for pair in "product/sample-tee:/products/sample-tee" "category/apparel:/categor
   fi
 done
 
-for path in /products/sample-tee /categories/apparel; do
+for path in /products/sample-tee /collections/apparel/; do
   status="$(curl --max-time 30 --silent --output /dev/null --write-out '%{http_code}' \
     "http://127.0.0.1:$test_port$path")"
   if [[ "$status" != "200" ]]; then
@@ -273,7 +273,7 @@ catalog_only="$(node --experimental-strip-types --input-type=module -e '
 ')"
 
 for path in \
-  / /products /products/sample-tee /categories/apparel '/search?q=sample' \
+  / /products /products/sample-tee /collections/apparel/ '/search?q=sample' \
   /pages/shipping /robots.txt /sitemap.xml /llms.txt \
   /api/products /api/products/sample-tee
 do

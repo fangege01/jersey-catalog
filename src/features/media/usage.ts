@@ -12,6 +12,7 @@ export interface MediaUsage {
   logo: boolean;
   siteImages?: ImageSection[];
   homeSlide?: boolean;
+  categories?: Array<{ public_id: string; name: string }>;
 }
 
 export function emptyUsage(): MediaUsage {
@@ -19,7 +20,7 @@ export function emptyUsage(): MediaUsage {
 }
 
 export function isUnused(usage: MediaUsage): boolean {
-  return usage.products.length === 0 && usage.pages.length === 0 && !usage.testimonials?.length && !usage.showcases?.length && !usage.logo && !usage.siteImages?.length && !usage.homeSlide;
+  return usage.products.length === 0 && usage.pages.length === 0 && !usage.testimonials?.length && !usage.showcases?.length && !usage.logo && !usage.siteImages?.length && !usage.homeSlide && !usage.categories?.length;
 }
 
 /**
@@ -78,7 +79,7 @@ export async function mediaUsageForIds(
   if (ids.length === 0) return usage;
 
   const placeholders = ids.map((_, index) => '?' + (index + 1)).join(', ');
-  const [products, pages, logo, testimonials, showcases] = await db.batch<Record<string, unknown>>([
+  const [products, pages, logo, testimonials, showcases, categories] = await db.batch<Record<string, unknown>>([
     db.prepare(PRODUCT_USAGE_SQL.replaceAll('%IDS%', placeholders)).bind(...ids),
     db.prepare(PAGE_USAGE_SQL.replaceAll('%IDS%', placeholders)).bind(...ids),
     db.prepare(`SELECT s.key, m.id FROM settings s JOIN media m ON m.image_key = s.value
@@ -86,7 +87,12 @@ export async function mediaUsageForIds(
         AND m.id IN (${placeholders})`).bind(...ids),
     db.prepare(`SELECT avatar_media_id AS media_id, id, name FROM customer_testimonials WHERE avatar_media_id IN (${placeholders}) ORDER BY name`).bind(...ids),
     db.prepare(`SELECT image_id, section, title_zh FROM storefront_showcase_items WHERE image_id IN (${placeholders}) ORDER BY id`).bind(...ids),
+    db.prepare(`SELECT cover_media_id, public_id, name FROM categories WHERE cover_media_id IN (${placeholders}) ORDER BY name`).bind(...ids),
   ]);
+  for (const row of categories.results as Array<{ cover_media_id: number; public_id: string; name: string }>) {
+    const entry = usage.get(row.cover_media_id);
+    if (entry) (entry.categories ??= []).push({ public_id: row.public_id, name: row.name });
+  }
 
   for (const row of showcases.results as Array<{ image_id: number; section: 'cases' | 'factory'; title_zh: string }>) {
     const entry = usage.get(row.image_id);
@@ -140,7 +146,7 @@ export async function mediaUsage(db: D1Database, id: number): Promise<MediaUsage
 export interface UsageLink {
   href: string;
   label: string;
-  kind: 'product' | 'page' | 'logo' | 'testimonial' | 'site-image';
+  kind: 'product' | 'page' | 'logo' | 'testimonial' | 'site-image' | 'category';
   /** Tooltip. Per-kind rather than templated: "the logo that uses this image"
    *  reads wrong, because the logo IS the use rather than a thing having one. */
   title: string;
@@ -153,6 +159,9 @@ export interface UsageLink {
  */
 export function usageLinks(usage: MediaUsage): UsageLink[] {
   return [
+    ...(usage.categories ?? []).map((category) => ({
+      href: `/admin/categories/${category.public_id}/edit`, label: category.name, kind: 'category' as const, title: '编辑分类封面',
+    })),
     ...usage.products.map((p) => ({
       href: `/admin/products/${p.public_id}/edit`,
       label: p.name,
@@ -216,6 +225,7 @@ export function describeUsage(usage: MediaUsage): string {
     );
   }
   if (usage.testimonials?.length) parts.push('客户好评：' + usage.testimonials.map((review) => review.name).join(', '));
+  if (usage.categories?.length) parts.push('分类封面：' + usage.categories.map((category) => category.name).join(', '));
   for (const item of usage.showcases ?? []) parts.push(item.title);
   for (const section of usage.siteImages ?? []) parts.push(siteImageLabel(section));
   if (usage.logo) parts.push('网站标志');

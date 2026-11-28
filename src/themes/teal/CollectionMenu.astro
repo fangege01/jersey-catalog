@@ -1,0 +1,37 @@
+---
+import type { StorefrontLink, StorefrontShellModel } from '../../features/storefront/models';
+interface Props {
+  label: StorefrontLink;
+  groups: NonNullable<StorefrontShellModel['productCollections']>;
+  locale?: StorefrontShellModel['locale'];
+}
+const { label, groups, locale = 'en' } = Astro.props;
+const all = locale === 'zh-CN' ? '全部商品' : 'All products';
+---
+<details class="collection-menu">
+  <summary aria-current={label.current ? 'page' : undefined}>{label.text} <span aria-hidden="true">⌄</span></summary>
+  <ul>
+    <li><a href={locale === 'zh-CN' ? '/zh/products' : label.href}>{all}</a></li>
+    {groups.map((group) => (
+      <li>
+        <a href={group.href}>{group.text}</a>
+        {group.children.length > 0 && <ul class="subcategories">
+          {group.children.map((item) => <li><a href={item.href}>{item.text}</a></li>)}
+        </ul>}
+      </li>
+    ))}
+  </ul>
+</details>
+<style>
+  .collection-menu{position:relative;}
+  summary{cursor:pointer;list-style:none;padding:.65rem .6rem;}
+  summary::-webkit-details-marker{display:none;}
+  summary[aria-current]{color:var(--color-brand);}
+  a{display:block;padding:.45rem .6rem;}
+  a:hover{background:var(--color-surface);color:var(--color-brand);}
+  .subcategories{margin-inline-start:.6rem;border-inline-start:1px solid var(--color-line);font-size:.9em;}
+  .collection-menu>ul{max-height:min(65vh,32rem);overflow:auto;overflow-wrap:anywhere;}
+  @media(min-width:68.01rem){
+    .collection-menu>ul{position:absolute;top:100%;left:0;min-width:15rem;max-width:24rem;width:max-content;background:white;padding:.55rem;border:1px solid var(--color-line);border-radius:.7rem;box-shadow:0 12px 24px #112b2b1c;}
+  }
+</style>

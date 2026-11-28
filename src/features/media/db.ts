@@ -143,6 +143,7 @@ const UNREFERENCED_MEDIA = `NOT EXISTS (
             SELECT 1 FROM products p WHERE instr(p.description, media.image_key) > 0
           )
           AND NOT EXISTS (SELECT 1 FROM storefront_showcase_items WHERE image_id = media.id)
+          AND NOT EXISTS (SELECT 1 FROM categories WHERE cover_media_id = media.id)
           AND NOT EXISTS (
             SELECT 1 FROM customer_testimonials WHERE customer_testimonials.avatar_media_id = media.id
           )

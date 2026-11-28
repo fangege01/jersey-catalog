@@ -18,6 +18,7 @@ export function isPublicStorefrontPath(pathname: string): boolean {
     /^\/zh-cn\/products\/[a-z0-9-]+\/?$/.test(pathname) ||
     pathname.startsWith('/category/') ||
     pathname.startsWith('/categories/') ||
+    /^\/(?:zh\/)?(?:collections|category|categories)\/[a-z0-9-]+\/?$/.test(pathname) ||
     pathname.startsWith('/pages/') ||
     pathname === '/robots.txt' ||
     pathname === '/sitemap.xml' ||

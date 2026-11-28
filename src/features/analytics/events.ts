@@ -17,7 +17,7 @@ import { isInformationPath } from '../site-content/copy';
 export function isTrafficPath(path: string): boolean {
   return path.length <= 150 && (
     path === '/' || isInformationPath(path) || /^\/(products|search)\/?$/.test(path) ||
-    /^\/(products|categories|pages)\/[a-z0-9][a-z0-9-]*\/?$/.test(path)
+    /^\/(products|category|categories|collections|pages)\/[a-z0-9][a-z0-9-]*\/?$/.test(path)
   );
 }
 

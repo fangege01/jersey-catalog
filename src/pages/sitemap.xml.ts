@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { PUBLIC_CACHE_CONTROL } from '../features/cache/public';
 import { env } from 'cloudflare:workers';
-import { listCategories } from '../features/categories/db';
+import { collectionPath, listPublicCategories } from '../features/categories/db';
 import { listPublishedPages } from '../features/pages/db';
 import { catalogPath } from '../features/settings/home';
 import { informationPages, siteSections } from '../features/site-content/copy';
@@ -36,7 +36,7 @@ export function sitemapLocs(
   return [
     ...(separateCatalog && !homePage ? [origin + '/'] : []),
     `${origin}${separateCatalog ? '/products' : catalogPath(homePage)}`,
-    ...data.categories.map((c) => `${origin}/categories/${c.slug}`),
+    ...data.categories.map((c) => origin + collectionPath(c.slug)),
     ...data.products.filter((p) => p.slug).map((p) => `${origin}/products/${encodeURIComponent(p.slug)}`),
     // Published pages only — drafts must not be discoverable.
     ...data.pages.map((p) => `${origin}/pages/${p.slug}`),
@@ -53,7 +53,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const [{ results: products }, categories, pages, { results: gallery }] = await Promise.all([
     env.DB.prepare('SELECT slug, image_key FROM products WHERE active = 1 ORDER BY created_at DESC')
       .all<{ slug: string; image_key: string | null }>(),
-    listCategories(env.DB),
+    listPublicCategories(env.DB),
     listPublishedPages(env.DB),
     env.DB.prepare(`
       SELECT p.slug, i.image_key, i.seo_alias FROM product_images i JOIN products p ON p.id = i.product_id
@@ -68,7 +68,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const home = locals.settings?.homePage;
   const separateCatalog = import.meta.env.MINSHOP_THEME === 'teal';
   const informationPaths = informationPages.map(section => siteSections[section].url);
-  const locs = sitemapLocs(origin, home, { categories, products, pages }, separateCatalog);
+  const locs = sitemapLocs(origin, home, { categories: categories.filter((c) => c.robots_index !== 0), products, pages }, separateCatalog);
   locs.push(...informationPaths.map(path => origin + path));
   const imageBase = getConfig().images.baseUrl;
   const entries = locs.map((loc) => {

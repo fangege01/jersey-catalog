@@ -78,12 +78,13 @@ const arrow = (col: string) => (sort === col ? (dir === 'asc' ? ' ↑' : ' ↓')
     </a>
   </div>
 
+  {filters.categoryReview && <p class="mb-3 text-sm text-muted">这些商品尚未指定主分类。打开商品编辑页人工确认。</p>}
   <FilterBar
     action="/admin/products"
     active={filtered}
     count={matchCount}
     noun="件商品"
-    hidden={{ sort: sort ?? undefined, dir: dir ?? undefined }}
+    hidden={{ sort: sort ?? undefined, dir: dir ?? undefined, categoryReview: filters.categoryReview ? '1' : undefined }}
     search={{ name: 'q', value: filters.q, placeholder: '商品名称' }}
     selects={[
       {

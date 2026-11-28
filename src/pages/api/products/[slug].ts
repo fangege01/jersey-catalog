@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { getProductBySlug } from '../../../features/products/db';
 import { listVariants, listExtras } from '../../../features/products/variants';
-import { categoriesForProduct } from '../../../features/categories/db';
+import { visibleProductCategories } from '../../../features/categories/db';
 import { toCatalogProduct } from '../../../features/catalog/serialize';
 import { catalogJson, catalogPreflight } from '../../../features/catalog/http';
 import { getConfig } from '../../../config';
@@ -21,7 +21,7 @@ export const GET: APIRoute = async ({ params, url }) => {
     return catalogJson({ error: 'Product not found' }, 404);
   }
   const [cats, variants, extras] = await Promise.all([
-    categoriesForProduct(env.DB, product.id),
+    visibleProductCategories(env.DB, product.id),
     listVariants(env.DB, product.id),
     listExtras(env.DB, product.id),
   ]);

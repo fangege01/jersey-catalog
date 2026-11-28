@@ -4,6 +4,7 @@ import { withPublicId } from '../ids/publicId.ts';
 
 export type MenuLocation = 'header' | 'footer';
 export type MenuTargetType = 'home' | 'catalog' | 'page' | 'product' | 'category';
+import { VISIBLE_CATEGORIES, collectionPath } from '../categories/db.ts';
 
 export const MENU_LOCATIONS: readonly MenuLocation[] = ['header', 'footer'];
 export const MENU_TARGET_TYPES: readonly MenuTargetType[] = [
@@ -110,7 +111,7 @@ export const EMPTY_MENUS: Menus = { header: [], footer: [] };
  * item resolves COALESCE(NULL, NULL) and renders an empty, invisible link.
  */
 export const MENU_ITEMS_SQL = `
-WITH bounded AS (
+WITH RECURSIVE ${VISIBLE_CATEGORIES}, bounded AS (
   SELECT * FROM (
     SELECT * FROM menu_items WHERE location = 'header'
      ORDER BY position, id LIMIT ${MENU_CAPS.header}
@@ -140,7 +141,7 @@ SELECT
     WHEN 'catalog'  THEN 1
     WHEN 'page'     THEN CASE WHEN pg.published = 1 THEN 1 ELSE 0 END
     WHEN 'product'  THEN CASE WHEN pr.active = 1 THEN 1 ELSE 0 END
-    WHEN 'category' THEN CASE WHEN c.id IS NOT NULL THEN 1 ELSE 0 END
+    WHEN 'category' THEN CASE WHEN c.id IN (SELECT id FROM visible) THEN 1 ELSE 0 END
   END AS available
 FROM bounded mi
 LEFT JOIN pages      pg ON mi.target_type = 'page'     AND pg.id = mi.target_id
@@ -168,7 +169,7 @@ export function resolveMenuHref(
     case 'product':
       return `/products/${slug}`;
     case 'category':
-      return `/categories/${slug}`;
+      return collectionPath(slug ?? '');
   }
 }
 
@@ -266,7 +267,8 @@ export async function addMenuItem(
     const result = await withPublicId('navItem', (publicId) =>
       db
         .prepare(
-          `INSERT INTO menu_items (location, target_type, target_id, label, position, public_id)
+          `WITH RECURSIVE ${VISIBLE_CATEGORIES}
+           INSERT INTO menu_items (location, target_type, target_id, label, position, public_id)
            SELECT ?1, ?2, ?3, ?4,
                   (SELECT COALESCE(MAX(position), -1) + 1 FROM menu_items WHERE location = ?1),
                   ?6
@@ -275,7 +277,7 @@ export async function addMenuItem(
                     (?2 IN ('home', 'catalog') AND ?3 IS NULL)
                  OR (?2 = 'page'     AND EXISTS (SELECT 1 FROM pages      WHERE id = ?3 AND published = 1))
                  OR (?2 = 'product'  AND EXISTS (SELECT 1 FROM products   WHERE id = ?3 AND active = 1))
-                 OR (?2 = 'category' AND EXISTS (SELECT 1 FROM categories WHERE id = ?3))
+                 OR (?2 = 'category' AND EXISTS (SELECT 1 FROM visible WHERE id = ?3))
               )
               AND NOT (
                     ?2 IN ('home', 'catalog')

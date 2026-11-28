@@ -43,7 +43,9 @@ vi.mock('../../src/features/products/variants', () => ({
   listExtras: vi.fn(async () => rows.extras),
 }));
 vi.mock('../../src/features/categories/db', () => ({
-  categoriesForProduct: vi.fn(async () => []),
+  visibleProductCategories: vi.fn(async () => []),
+  ancestors: vi.fn(async () => []),
+  collectionPath: (slug: string) => `/collections/${slug}/`,
   relatedProducts: vi.fn(async () => []),
 }));
 vi.mock('../../src/features/search', () => ({

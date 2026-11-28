@@ -11,6 +11,7 @@ export interface ProductFilters {
   stock: StockState | null;
   /** Case-insensitive substring of the name. */
   q: string | null;
+  categoryReview?: boolean;
 }
 
 export const PRODUCT_STATUS_OPTIONS: { value: 'active' | 'inactive'; label: string }[] = [
@@ -46,11 +47,12 @@ export function parseProductFilters(params: URLSearchParams): ProductFilters {
     stock: stock === 'in' || stock === 'low' || stock === 'out' ? stock : null,
     // Cap the term so a pathological query can't build a huge LIKE pattern.
     q: q ? q.slice(0, 100) : null,
+    ...(params.get('categoryReview') === '1' && { categoryReview: true }),
   };
 }
 
 export function hasProductFilters(f: ProductFilters): boolean {
-  return f.status !== null || f.stock !== null || f.q !== null;
+  return f.status !== null || f.stock !== null || f.q !== null || !!f.categoryReview;
 }
 
 export function productFilterParams(f: ProductFilters): Record<string, string | undefined> {
@@ -58,6 +60,7 @@ export function productFilterParams(f: ProductFilters): Record<string, string | 
     status: f.status ?? undefined,
     stock: f.stock ?? undefined,
     q: f.q ?? undefined,
+    ...(f.categoryReview && { categoryReview: '1' }),
   };
 }
 
@@ -67,6 +70,7 @@ export function productFilterClause(f: ProductFilters): { where: string; params:
 
   if (f.status) parts.push(f.status === 'active' ? 'p.active = 1' : 'p.active = 0');
   if (f.stock) parts.push(`(${STOCK[f.stock]})`);
+  if (f.categoryReview) parts.push('p.catalog_category_id IS NULL');
   if (f.q) {
     // NOCASE matches the case-insensitive name sort, so search and sort agree.
     parts.push("p.name LIKE ? ESCAPE '\\' COLLATE NOCASE");

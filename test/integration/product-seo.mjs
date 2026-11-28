@@ -349,7 +349,7 @@ try {
   assert.equal(after.product_tags, current.product_tags);
   assert.equal((await db.prepare('SELECT image_id FROM product_variants WHERE id=?').bind(variant.id).first()).image_id, stored[1].id);
   assert.equal((await db.prepare('SELECT label FROM product_extras WHERE id=?').bind(extra.id).first()).label, extra.label);
-  assert.match(await (await read('/categories/featured')).text(), /Editor Showcase Jersey/);
+  assert.match(await (await read('/collections/featured/')).text(), /Editor Showcase Jersey/);
   const bucket = await mf.getR2Bucket('BUCKET');
   const mediaBefore = (await db.prepare('SELECT COUNT(*) AS count FROM media').first()).count;
   const objectsBefore = (await bucket.list()).objects.length;

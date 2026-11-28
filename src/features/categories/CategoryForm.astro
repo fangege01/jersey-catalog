@@ -1,5 +1,12 @@
 ---
 import type { Category, CategoryOption } from './db';
+import { env } from 'cloudflare:workers';
+import MediaPicker from '../media/MediaPicker.astro';
+import { getMedia } from '../media/db';
+import { mediaUrl } from '../media/url';
+import { getConfig } from '../../config';
+import { publicOrigin } from '../http/origin';
+import { collectionPath } from './db';
 
 interface Props {
   action: string;
@@ -11,6 +18,8 @@ interface Props {
 }
 
 const { action, submitLabel, category = null, parentOptions, error = null } = Astro.props;
+const cover = category?.cover_media_id ? await getMedia(env.DB, category.cover_media_id) : null;
+const canonical = category ? new URL(collectionPath(category.slug), publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN)).href : null;
 const inputClass =
   'mt-1 w-full rounded-md border border-line px-3 py-2 focus:border-brand focus:outline-none';
 ---
@@ -52,9 +61,76 @@ const inputClass =
   </div>
 
   <div class="flex gap-3 pt-2">
+    <div class="w-full space-y-4">
+      <div data-category-cover class="space-y-2">
+        <p class="text-sm font-medium">分类封面</p>
+        <img data-cover-preview class="h-28 rounded-md object-contain" alt="" hidden={!cover}
+          src={cover ? mediaUrl(cover.image_key, getConfig().images.baseUrl) : undefined} />
+        <input name="cover_media_id" type="hidden" value={cover?.public_id ?? ''} />
+        <MediaPicker id="category-cover" label="从素材库选择" />
+        <button type="button" data-clear-cover class="rounded-md border border-line px-3 py-2 text-xs">清除封面</button>
+      </div>
+      <label class="block text-sm">分类介绍
+        <textarea class={inputClass} name="description" rows="4" maxlength="4000">{category?.description ?? ''}</textarea>
+      </label>
+      <label class="block text-sm">SEO Title
+        <input class={inputClass} name="seo_title" maxlength="200" value={category?.seo_title ?? ''} />
+      </label>
+      <label class="block text-sm">Meta Description
+        <textarea class={inputClass} name="meta_description" rows="2" maxlength="500">{category?.meta_description ?? ''}</textarea>
+      </label>
+      <p class="break-all text-sm text-muted">Canonical · {canonical ?? '保存后按分类网址自动生成。'}</p>
+      <div class="grid grid-cols-2 gap-4">
+        <label class="text-sm">收录
+          <select class={inputClass} name="robots_index">
+            <option value="1" selected={category?.robots_index !== 0}>Index</option>
+            <option value="0" selected={category?.robots_index === 0}>Noindex</option>
+          </select>
+        </label>
+        <label class="text-sm">跟踪链接
+          <select class={inputClass} name="robots_follow">
+            <option value="1" selected={category?.robots_follow !== 0}>Follow</option>
+            <option value="0" selected={category?.robots_follow === 0}>Nofollow</option>
+          </select>
+        </label>
+      </div>
+      <div class="grid grid-cols-2 gap-4">
+        <label class="text-sm">分类状态
+          <select class={inputClass} name="enabled">
+            <option value="1" selected={category?.enabled !== 0}>启用</option>
+            <option value="0" selected={category?.enabled === 0}>停用</option>
+          </select>
+        </label>
+        <label class="text-sm">排序（小到大）
+          <input class={inputClass} name="sort_order" type="number" min="0" max="999999" value={category?.sort_order ?? 0} required />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div class="flex gap-3 pt-2">
     <button type="submit" class="rounded-md bg-brand px-5 py-2 font-medium text-on-brand hover:bg-brand-hover">
       {submitLabel}
     </button>
     <a href="/admin/categories" class="rounded-md border border-line px-5 py-2 hover:bg-surface">取消</a>
   </div>
 </form>
+
+<script>
+  const cover = document.querySelector('[data-category-cover]');
+  const field = cover?.querySelector('input');
+  const preview = cover?.querySelector('img');
+  cover?.addEventListener('media:selected', (event) => {
+    const selected = (event as CustomEvent<{id: string; url: string}>).detail;
+    if (!field || !preview) return;
+    field.value = selected.id;
+    preview.src = selected.url;
+    preview.hidden = false;
+  });
+  cover?.querySelector('[data-clear-cover]')?.addEventListener('click', () => {
+    if (!field || !preview) return;
+    field.value = '';
+    preview.removeAttribute('src');
+    preview.hidden = true;
+  });
+</script>

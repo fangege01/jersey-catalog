@@ -1,0 +1,31 @@
+---
+import type { StorefrontLink } from '../storefront/models';
+import { localizedHref, type StoreLocale } from '../i18n/locale';
+
+interface Props { links: StorefrontLink[]; locale?: StoreLocale; origin: string; schema?: boolean }
+const { links, locale = 'en', origin, schema = true } = Astro.props;
+const json = JSON.stringify({
+  '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+  itemListElement: links.map((link, index) => ({
+    '@type': 'ListItem', position: index + 1, name: link.text,
+    item: new URL(localizedHref(link.href, locale), origin).href,
+  })),
+}).replaceAll('<', '\\u003c');
+---
+<nav aria-label={locale === 'zh-CN' ? '当前位置' : 'Breadcrumb'} class="collection-crumb">
+  <ol>
+    {links.map((link, index) => (
+      <li>
+        {index > 0 && <span aria-hidden="true">/</span>}
+        {index < links.length - 1 ? <a href={localizedHref(link.href, locale)}>{link.text}</a>
+          : <span aria-current="page">{link.text}</span>}
+      </li>
+    ))}
+  </ol>
+</nav>
+{schema && locale !== 'zh-CN' && <script is:inline type="application/ld+json" set:html={json} />}
+<style>
+  ol, li {display:flex;flex-wrap:wrap;gap:.45rem;}
+  .collection-crumb {font-size:.84rem;margin-block:0 1rem;overflow-wrap:anywhere;}
+  a:hover {text-decoration:underline;}
+</style>

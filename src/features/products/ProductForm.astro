@@ -229,6 +229,7 @@ const inputClass =
 
   <fieldset class="rounded-md border border-line p-4" data-product-taxonomy>
       <legend class="px-2 font-medium">商品分类与属性</legend>
+      {product && !product.catalog_category_id && <p class="mb-3 text-sm text-muted">待确认主分类。请根据商品实际归属选择，已有其他分类仍保留。</p>}
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="text-sm">主要分类（Primary Category）
           <select class={inputClass} name="primary_category">
@@ -261,6 +262,7 @@ const inputClass =
     categoryOptions.length > 0 && (
       <fieldset>
         <legend class="block text-sm font-medium">其他分类</legend>
+        <input type="hidden" name="category_links_present" value="1" />
         <div class="mt-1 max-h-48 space-y-1 overflow-auto rounded-md border border-line p-2">
           {categoryOptions.map((c) => (
             <label

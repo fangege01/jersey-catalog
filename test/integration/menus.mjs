@@ -55,7 +55,7 @@ const PRE_MENU_SCHEMA = `
                          slug TEXT NOT NULL UNIQUE, active INTEGER NOT NULL DEFAULT 1,
                          image_key TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')));
   CREATE TABLE categories (id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT UNIQUE, name TEXT NOT NULL,
-                           slug TEXT NOT NULL UNIQUE, parent_id INTEGER,
+                           slug TEXT NOT NULL UNIQUE, parent_id INTEGER, enabled INTEGER NOT NULL DEFAULT 1,
                            created_at TEXT NOT NULL DEFAULT (datetime('now')));
   CREATE TABLE pages (id INTEGER PRIMARY KEY AUTOINCREMENT, public_id TEXT UNIQUE, title TEXT NOT NULL,
                       slug TEXT NOT NULL UNIQUE, body_markdown TEXT NOT NULL DEFAULT '',

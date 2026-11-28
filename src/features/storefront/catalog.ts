@@ -1,6 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { listProducts, countProducts } from '../products/db';
-import { listCategories, childrenOf } from '../categories/db';
+import { listPublicCategories, childrenOf, collectionPath } from '../categories/db';
 import { orderByClause, parseStoreSortQuery, STORE_SORTS } from '../products/sort';
 import { MAX_PUBLIC_PAGE, paginate, queryHref, requestedPage } from '../../pagination';
 import { addCacheTags, productCacheTags } from '../cache/tags';
@@ -39,7 +39,7 @@ const CARD_SIZES = '(min-width: 1024px) 352px, calc(50vw - 36px)';
  * path renders the same list, which is a duplicate-URL question worth revisiting
  * separately rather than changing inside an extraction.
  */
-export function buildSortModel(base: string, sort: string, dir: 'asc' | 'desc'): StorefrontSortModel {
+export function buildSortModel(base: string, sort: string, dir: 'asc' | 'desc', filters: Record<string, string> = {}): StorefrontSortModel {
   return {
     options: STORE_SORTS.map((option) => {
       const current = sort === option.sort;
@@ -48,7 +48,7 @@ export function buildSortModel(base: string, sort: string, dir: 'asc' | 'desc'):
       const nextDir = current ? (dir === 'asc' ? 'desc' : 'asc') : option.dir;
       return {
         label: option.label,
-        href: queryHref(base, { sort: option.sort, dir: nextDir }),
+        href: queryHref(base, { ...filters, sort: option.sort, dir: nextDir }),
         current,
         direction: current ? dir : null,
       };
@@ -76,11 +76,13 @@ export function buildPaginationModel(
   totalPages: number,
   sort: string,
   dir: 'asc' | 'desc',
+  filters: Record<string, string> = {},
 ): StorefrontPaginationModel {
   // Defaults are omitted from the query so page 1 of the default sort is the
   // bare path — the same URL the canonical points at.
   const hrefFor = (target: number) =>
     queryHref(base, {
+      ...filters,
       sort: sort === 'newest' ? undefined : sort,
       dir: dir === 'desc' ? undefined : dir,
       page: target > 1 ? target : undefined,
@@ -137,7 +139,7 @@ export async function loadCatalogPage(
   const firstPage = !!options.landing || requestedPage(options.searchParams, MAX_PUBLIC_PAGE) === 1;
   const [total, categories, firstProducts] = await Promise.all([
     options.landing ? 0 : countProducts(db),
-    listCategories(db),
+    listPublicCategories(db),
     firstPage ? listProducts(db, pageSize, 0, order) : null,
   ]);
   const { page, offset, totalPages } = paginate(
@@ -165,7 +167,7 @@ export async function loadCatalogPage(
     heading: options.heading,
     categories: childrenOf(categories, null).map((category) => ({
       text: categoryText.get(category.public_id ?? '')?.title ?? category.name,
-      href: `/categories/${category.slug}`,
+      href: collectionPath(category.slug),
     })),
     products: products.map((product, index) =>
       buildProductCard(localizedProduct(product, productText.get(product.public_id ?? '')), {

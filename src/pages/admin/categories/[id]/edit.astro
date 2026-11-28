@@ -24,7 +24,7 @@ const original = (await translations(env.DB, 'zh-CN', 'category', [publicId])).g
 // A category can't be moved under itself or one of its descendants — exclude them.
 const blocked = new Set(await descendantIds(env.DB, category.id));
 const parentOptions = flattenTree(buildTree(await listCategories(env.DB))).filter(
-  (o) => !blocked.has(o.id),
+  (o) => !blocked.has(o.id) && (o.depth === 0 || o.id === category.parent_id),
 );
 const error = Astro.url.searchParams.get('error');
 ---
@@ -35,7 +35,7 @@ const error = Astro.url.searchParams.get('error');
   <CategoryForm
     action={`/api/admin/categories/${category.public_id}`}
     submitLabel="保存修改"
-    category={{ ...category, name: original?.title ?? category.name }}
+    category={{ ...category, name: original?.title ?? category.name, description: original?.body ?? category.description }}
     parentOptions={parentOptions}
     error={error}
   />

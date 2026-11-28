@@ -6,7 +6,7 @@ import { normalizeSearchQuery } from '../features/search/query';
 import { EMPTY_MENUS, visibleItems } from '../features/navigation/db';
 import { getEmailProvider } from '../features/email';
 import { isPurchasePath, managedWhatsAppHref, whatsappInquiryUrl } from '../features/storefront/catalogMode';
-import { display, isIndexableStorefrontLocale, languages, originalStorefrontPath, translatedPath } from '../features/i18n/locale';
+import { display, isIndexableStorefrontLocale, languages, localizedHref, originalStorefrontPath, translatedPath } from '../features/i18n/locale';
 import { isTrafficPath } from '../features/analytics/events';
 import ContactPopup from '../features/popup/ContactPopup.astro';
 import { seoControls, verificationKeys, verificationTags } from '../features/seo/controls';
@@ -19,6 +19,8 @@ import { readSiteCopy, siteSections } from '../features/site-content/copy';
 import { validContactEmail } from '../features/site-content/inquiry';
 import { footerLinkKeys, readFooterSettings } from '../features/site-content/footerSettings';
 import { buildShellModel } from '../features/storefront/shell';
+import { listPublicCategories, childrenOf, collectionPath } from '../features/categories/db';
+import { translations } from '../features/i18n/db';
 import type { StorefrontShellModel } from '../features/storefront/models';
 import StoreHeader from '#theme/Header.astro';
 import StoreFooter from '#theme/Footer.astro';
@@ -39,10 +41,11 @@ interface Props {
   /** Override the canonical URL. Used where two routes render the same content
    *  — the catalog is at both / and /products — so only one is indexable. */
   canonical?: string;
+  robots?: string;
   productLanguagePaths?: Partial<Record<keyof typeof languages, string>>;
 }
 
-const { title, description, image, imageAlt, ogTitle, ogDescription, ogType = 'website', exactTitle, exactDescription, hasInlineCases, productLanguagePaths, canonical: canonicalOverride } = Astro.props;
+const { title, description, image, imageAlt, ogTitle, ogDescription, ogType = 'website', exactTitle, exactDescription, hasInlineCases, productLanguagePaths, canonical: canonicalOverride, robots } = Astro.props;
 const config = getConfig();
 const locale = Astro.locals.storeLocale ?? (Astro.url.pathname.startsWith('/admin/') ? 'zh-CN' : 'en');
 const indexable = Astro.locals.storeLocale === undefined || isIndexableStorefrontLocale(locale);
@@ -51,6 +54,15 @@ const basePath = originalStorefrontPath(Astro.originPathname);
 const showLanguages = isTrafficPath(basePath);
 const otherLocale = locale === 'en' ? 'zh-CN' : 'en';
 const teal = import.meta.env.MINSHOP_THEME === 'teal';
+const catalogCategories = teal && isTrafficPath(basePath) ? await listPublicCategories(env.DB) : [];
+const categoryCopy = await translations(env.DB, locale, 'category', catalogCategories.map((category) => category.public_id));
+const categoryLink = (category: typeof catalogCategories[number]) => ({
+  text: categoryCopy.get(category.public_id ?? '')?.title ?? category.name,
+  href: localizedHref(collectionPath(category.slug), locale),
+});
+const productCollections = childrenOf(catalogCategories, null).map((parent) => ({
+  ...categoryLink(parent), children: childrenOf(catalogCategories, parent.id).map(categoryLink),
+}));
 const switchPath = productLanguagePaths ? productLanguagePaths[otherLocale] : translatedPath(basePath, otherLocale);
 const languageSwitch: StorefrontShellModel['languageSwitch'] = showLanguages ? {
   locale: otherLocale,
@@ -153,7 +165,8 @@ const footerDefaults = footerLinkKeys.flatMap(key => footerOptions?.hidden.inclu
   ? [] : [{ ...primaryLinks[key], text: footerLabels[key] ?? primaryLinks[key].text }]);
 const themedMenu = teal ? {
   headerLinks: mainLinks.map(link => ({ ...link, current: link.href === '/' ? basePath === '/' :
-    basePath.replace(/\/$/, '') === link.href || (link.href === '/products' && /^\/(products|categories)\//.test(basePath)) })),
+    basePath.replace(/\/$/, '') === link.href || (link.href === '/products' && /^\/(products|categories|collections)\//.test(basePath)) })),
+  productCollections,
   footerCopy: copy.footer,
   footerTitles: { products: footerLabels.productsTitle, quick: footerLabels.quickTitle, contact: footerLabels.contactTitle },
   footerLinks: uniqueLinks([...footerDefaults, ...shellModel.footerLinks]),
@@ -187,6 +200,7 @@ const shell = {
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <title>{pageTitle}</title>
     {indexable ? <>
+      {robots && <meta name="robots" content={robots} />}
       <meta name="description" content={desc} />
       <link rel="canonical" href={canonical} />
       {showLanguages && Object.entries(alternates).map(([code, path]) => path && isIndexableStorefrontLocale(code) && (
@@ -206,7 +220,7 @@ const shell = {
       <meta name="twitter:description" content={desc} />
       {ogImage && <meta name="twitter:image" content={ogImage} />}
       {ogImage && imageAlt && <meta name="twitter:image:alt" content={imageAlt} />}
-    </> : <meta name="robots" content="noindex" />}
+    </> : <meta name="robots" content={robots?.includes('nofollow') ? 'noindex, nofollow' : 'noindex'} />}
 
     {/* Progressive image reveal, site-wide. The marker class is added in <head>,
         before any image markup is parsed, so incomplete images start on their
