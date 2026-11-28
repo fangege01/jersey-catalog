@@ -30,13 +30,32 @@ Windows 随后在该运行模式下完整执行 `npm run verify`，退出码为 
 
 ## Cloudflare 边缘缓存
 
-本地集成覆盖分类新增、编辑、停用 404、商品换分类、商品更新、Sitemap、301、筛选 `private, no-store`、Cache-Tag 和清理逻辑。真实 CDN 命中和边缘传播需使用独立 Worker。Cloudflare 当前连接未授权 `FXFSource Test Isolated`，定向读取该账户 D1 返回 401。自动审批另拦截了跨账户枚举，原因是范围超出本轮明确的测试权限。线上预发未部署，暂无 CDN HIT 和清理传播的响应头证据。恢复测试账户授权后，应使用独立 Worker、D1、R2 和 KV，并记录测试时间、HTTP 状态、Location、Cache-Control、Cache-Tag 及 Cf-Cache-Status。
+真实 CDN 边缘验收已通过。Worker 部署在 `FXFSource Test Isolated` 的独立 `workers.dev` 地址 [fxf-release-candidate-phase3](https://fxf-release-candidate-phase3.fxf-isolated-edge-20261129.workers.dev/)，版本 ID 为 `0561a9da-adf5-4896-9719-021058b92a54`。上线产物对应候选验证提交 `bb773872be55ee5dd3f35a8111dc9d3b5981cab4` 的业务代码。远端读取部署版本并逐一核对以下绑定。D1 使用空白测试库，已应用 62 个迁移，只写入模拟数据。Worker 没有绑定正式站路由或 DNS。
 
-预发使用测试 Worker 的独立访问地址和规范域名配置。迁移空白测试库，仅写入模拟商品和分类。在同一边缘节点重复请求直到观察到缓存命中，再执行分类编辑、商品换分类或商品更新。保存后重新请求旧 URL、详情、分类和 Sitemap，记录命中状态、Cloudflare Ray ID 和新内容出现时间。停用分类后的 404 与各筛选组合另外记录响应头。这样可区分源站数据已更新与边缘旧缓存已清除。
+| 绑定 | 测试资源 |
+| --- | --- |
+| DB | `fxf-release-candidate-phase3-db` |
+| BUCKET | `fxf-release-candidate-phase3-images` |
+| FILES | `fxf-release-candidate-phase3-files` |
+| SESSION | `fxf-release-candidate-phase3-kv` |
+
+63 次 Worker HTTP 请求的 Cloudflare Ray ID 均带 `LAX` 节点后缀。测试先确认页面已从该节点返回 `HIT`，再执行后台写入并核对测试 D1，随后向同一节点请求未加绕缓存参数的原 URL。下表耗时为第一次观察到更新的时间上界，从保存成功响应起算，Sitemap 新增一项从创建请求开始计时。结果只覆盖本次观测节点。
+
+| 验收项 | 同一节点观测 | 首个正确响应 Ray ID |
+| --- | --- | --- |
+| 分类新增与名称、介绍更新 | 已缓存的分类更改后，755 ms 返回 `200 MISS` 和新名称、介绍 | `a61b7412dcf3a5d1-LAX` |
+| 商品从分类 A 换到 B | A 在 745 ms 移除，B 在 1,202 ms 显示，两页均为 `200 MISS` | `a61b7423bbefa5d1-LAX`、`a61b7426fd6da5d1-LAX` |
+| 商品详情更新 | 599 ms 返回 `200 MISS` 和新描述，新版随后进入 CDN 缓存 | `a61b74356ee5a5d1-LAX`，新版 `HIT` 为 `a61b77f1ad9b2ab4-LAX` |
+| 分类停用 | 567 ms 返回 `404 BYPASS`，`Cache-Control: private, no-store` | `a61b7441f941a5d1-LAX` |
+| Sitemap 新增与停用 | 834 ms 出现分类，357 ms 移除，两次首次观测均为 `200 MISS` | `a61b744fd89aa5d1-LAX`、`a61b7454a9cb0145-LAX` |
+| 筛选、排序、分页 | team、year、type、sleeve、tag、组合、筛选分页和正反排序均返回正确结果。两个访客上下文交替请求均为 `BYPASS`、`private, no-store`。有效筛选分页分别返回 24 和 2 项，普通无筛选分页按现行策略可公开缓存 | `a61b77dd48fa2ab4-LAX`、`a61b74979c52a5d1-LAX` |
+| 历史网址 | 旧分类和旧商品地址均返回 `301` 与正确的 `Location` | `a61b74a2e91c2b83-LAX`、`a61b74a5eb55a5d1-LAX` |
+
+原始证据为 `fxf-phase3-edge-http.jsonl`、`fxf-phase3-edge-cases.json` 和 `fxf-phase3-edge-isolation.json`，包含 UTC 时间、完整 URL、响应选定头、正文 SHA-256、内容标记、边缘节点和传播观测。浏览器侧的 `Cache-Tag` 记录为空。Cloudflare 在下发给客户端前消耗并剥除该头，因此外部 HTTP 证据确认了缓存失效结果，无法单独区分应用使用标签清理还是触发了兜底清理。所有线上验收用例通过，无需修复业务代码。[Cloudflare Workers Cache 配置](https://developers.cloudflare.com/workers/cache/configuration/#cache-tag)
 
 ## 正式部署与回滚
 
-1. 等待 Linux 验证和隔离 Cloudflare 边缘验收。收到正式发布确认后，核对候选 SHA、正式 Worker 版本、绑定和当前 D1 迁移版本。
+1. Linux 验证和隔离 Cloudflare 边缘验收已通过。收到正式发布确认后，核对候选 SHA、正式 Worker 版本、绑定和当前 D1 迁移版本。
 2. 记录正式 D1 Time Travel 恢复点及商品、分类、关联、上架、主图和相册数据基线。执行唯一的增量迁移 `0061`，重新核对计数与代表商品。遇到差异先暂停发布。
 3. 发布核对后的 Worker 版本。验证正式域名、商品旧链接、英中页面、图片、后台保存、Sitemap、Cache-Control 和 Cache-Tag。
 4. 应用回归时优先回滚到已记录的上一个 Worker 版本，再核对缓存。增量 D1 结构本身可保留。若确认迁移造成数据异常，先评估并保全上线后的写入，再经单独确认执行 D1 恢复。历史 R2 对象和图片链接原位保留。
