@@ -312,6 +312,21 @@ try {
   const createdLocation = (await createComplete.json()).location;
   const current = await db.prepare("SELECT * FROM products WHERE slug='editor-showcase'").first();
   assert.match(createdLocation, new RegExp(current.public_id + '/edit\\?created=1'));
+  const savedEditor = await read(createdLocation, { cookie });
+  assert.equal(savedEditor.status, 200);
+  const editorHtml = await savedEditor.text();
+  for (const field of ['name', 'description', 'primary_category', 'subcategory', 'team', 'product_type',
+    'sleeve_type', 'product_tags', 'release_year', 'price', 'wholesale_10', 'wholesale_50', 'wholesale_200',
+    'quoteNote', 'specifications', 'shippingPayment', 'seo_title', 'meta_description', 'slug', 'active',
+    'variant_group_label', 'v_label', 'e_label']) {
+    assert.ok(newForm.includes(`name="${field}"`), `Create: ${field}`);
+    assert.ok(editorHtml.includes(`name="${field}"`), `Edit: ${field}`);
+  }
+  for (const content of ['Editor Showcase Jersey', 'Soft knit', 'Argentina', 'Player Jersey', 'Short Sleeve',
+    'Customize with a name', 'Breathable fabric', 'Tracked delivery', 'Showcase jersey front',
+    'Showcase jersey back', 'Adult M', 'Printed name']) {
+    assert.ok(editorHtml.includes(content), `Reopened product: ${content}`);
+  }
   assert.deepEqual([current.active, current.catalog_category_id, current.release_year, current.team, current.product_type, current.sleeve_type],
     [1, child.id, 2026, 'Argentina', 'Player Jersey', 'Short Sleeve']);
   assert.deepEqual(JSON.parse(current.product_tags), ['Home', 'Match']);
@@ -327,7 +342,11 @@ try {
   assert.deepEqual([extra.label, extra.price_delta_cents], ['Printed name', 125]);
   const repeat = await editorPost('/api/admin/products', complete);
   assert.equal(repeat.status, 422);
-  const completeHtml = await (await read('/products/editor-showcase')).text();
+  const productBefore = await read('/products/editor-showcase');
+  assert.equal(productBefore.status, 200);
+  assert.equal(productBefore.headers.get('cache-control'), 'public, max-age=0, s-maxage=600');
+  assert.ok(productBefore.headers.get('cache-tag')?.split(',').includes('product:' + current.public_id));
+  const completeHtml = await productBefore.text();
   assert.match(completeHtml, /Showcase jersey front/);
   assert.match(completeHtml, /Soft knit/);
   assert.match(completeHtml, /Customize with a name/);
@@ -346,9 +365,22 @@ try {
   const after = await db.prepare('SELECT * FROM products WHERE id=?').bind(current.id).first();
   assert.deepEqual([after.description, after.price_cents, after.seo_title, after.catalog_category_id, after.image_key],
     ['Updated product copy.', 1500, 'Updated SEO Title', other.id, current.image_key]);
-  assert.equal(after.product_tags, current.product_tags);
-  assert.equal((await db.prepare('SELECT image_id FROM product_variants WHERE id=?').bind(variant.id).first()).image_id, stored[1].id);
-  assert.equal((await db.prepare('SELECT label FROM product_extras WHERE id=?').bind(extra.id).first()).label, extra.label);
+  for (const field of ['name', 'slug', 'active', 'release_year', 'team', 'product_type', 'sleeve_type',
+    'product_tags', 'wholesale_prices', 'detail_sections', 'meta_description', 'variant_group_label']) {
+    assert.deepEqual(after[field], current[field], `Preserved product field: ${field}`);
+  }
+  assert.deepEqual((await db.prepare('SELECT * FROM product_images WHERE product_id=? ORDER BY position')
+    .bind(current.id).all()).results, stored);
+  assert.deepEqual(await db.prepare('SELECT * FROM product_variants WHERE id=?').bind(variant.id).first(), variant);
+  assert.deepEqual(await db.prepare('SELECT * FROM product_extras WHERE id=?').bind(extra.id).first(), extra);
+  const productAfter = await read('/products/editor-showcase');
+  assert.equal(productAfter.status, 200);
+  assert.equal(productAfter.headers.get('cache-tag'), productBefore.headers.get('cache-tag'));
+  const afterHtml = await productAfter.text();
+  assert.match(afterHtml, /<title>Updated SEO Title<\/title>/);
+  assert.match(afterHtml, /Updated product copy\./);
+  assert.match(afterHtml, /BreadcrumbList.+Featured/s);
+  assert.doesNotMatch(await (await read('/collections/argentina/')).text(), /href="\/products\/editor-showcase"/);
   assert.match(await (await read('/collections/featured/')).text(), /Editor Showcase Jersey/);
   const bucket = await mf.getR2Bucket('BUCKET');
   const mediaBefore = (await db.prepare('SELECT COUNT(*) AS count FROM media').first()).count;

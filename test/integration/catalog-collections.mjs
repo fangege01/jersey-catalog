@@ -89,7 +89,12 @@ try {
     cover_media_id: cover.id, seo_title: 'National Team Jerseys | FXF', meta_description: 'Browse real team jersey collections.',
     enabled: '1', sort_order: '2', robots_index: '1', robots_follow: '1',
   };
+  const sitemapBefore = await html('/sitemap.xml');
+  assert.doesNotMatch(sitemapBefore, /collections\/national-teams\//);
+  await html('/collections/national-teams/', 404);
   const root = await create(rootFields);
+  assert.match(await html('/collections/national-teams/'), /National soccer jerseys/);
+  assert.match(await html('/sitemap.xml'), /collections\/national-teams\//);
   const clubs = await create({ name: 'Club Jerseys', slug: 'clubs', sort_order: '1' });
   const child = await create({ name: 'Argentina', slug: 'argentina', parent_id: root.public_id });
   const staleChild = await resultLocation('/api/admin/categories', { name: 'A third level', slug: 'third-level', parent_id: child.public_id });
@@ -139,6 +144,9 @@ try {
   const cachedCollection = await read('/collections/national-teams/');
   assert.equal(cachedCollection.headers.get('cache-control'), 'public, max-age=0, s-maxage=600');
   assert.match(cachedCollection.headers.get('cache-tag') ?? '', /catalog,product:prod_aaaaaaaaaa,shell/);
+  const cachedSitemap = await read('/sitemap.xml');
+  assert.equal(cachedSitemap.headers.get('cache-control'), 'public, max-age=0, s-maxage=600');
+  assert.ok(cachedSitemap.headers.get('cache-tag')?.split(',').includes('catalog'));
   const oldProduct = await read('/product/argentina-fixture');
   assert.equal(oldProduct.status, 301);
   assert.equal(oldProduct.headers.get('location'), '/products/argentina-fixture');
@@ -174,6 +182,10 @@ try {
   assert.deepEqual(await old('/category/legacy-football?year=2026'), [301, '/collections/legacy-football/?year=2026']);
   assert.deepEqual(await old('/zh/categories/argentina?tag=Home'), [301, '/zh/collections/argentina/?tag=Home']);
   assert.deepEqual(await old('/collections/argentina'), [301, '/collections/argentina/']);
+  assert.equal(await edit(root, { ...rootFields, description: 'Updated national team collection.' }), '/admin/categories');
+  const editedCollection = await html('/collections/national-teams/');
+  assert.match(editedCollection, /Updated national team collection\./);
+  assert.doesNotMatch(editedCollection, /<strong>National soccer jerseys<\/strong>/);
   assert.equal(await edit(root, { ...rootFields, slug: 'national-jerseys' }), '/admin/categories');
   assert.equal(await edit(root, { ...rootFields, slug: 'national-kits' }), '/admin/categories');
   assert.deepEqual(await old('/categories/national-teams?sort=price&dir=asc&team=Argentina&utm_campaign=test'),
@@ -182,6 +194,7 @@ try {
   assert.match(await html('/sitemap.xml'), /collections\/national-kits\//);
   assert.doesNotMatch(await html('/sitemap.xml'), /collections\/national-teams\/|\/zh\/collections\//);
   assert.equal(await edit(root, { _action: 'visibility', value: '0' }), '/admin/categories');
+  assert.equal((await read('/collections/national-kits/')).headers.get('cache-control'), 'private, no-store');
   await html('/collections/national-kits/', 404);
   await html('/collections/argentina/', 404);
   await html('/category/national-teams', 404);
