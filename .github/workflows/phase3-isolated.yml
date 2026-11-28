@@ -1,0 +1,63 @@
+name: Phase 3 isolated verification
+
+on:
+  push:
+    branches: [phase3-verify]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'fangege01/fxfsource-phase3-ci'
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    env:
+      CI: 'true'
+      ASTRO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      VITEST_MAX_WORKERS: '4'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mcp/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          npm ci
+          npm ci --prefix mcp
+      - name: Generate local-only test bindings
+        run: |
+          sed -e 's/__NAME__/fxf-phase3-ci/g' \
+            -e 's/__DB_NAME__/fxf-phase3-ci-db/g' \
+            -e 's/__DB_ID__/00000000-0000-0000-0000-000000000000/g' \
+            -e 's/__BUCKET__/fxf-phase3-ci-images/g' \
+            -e 's/__FILES_BUCKET__/fxf-phase3-ci-files/g' \
+            wrangler.template.jsonc > wrangler.jsonc
+          printf '%s\n' "WRANGLER_LOG_PATH=$RUNNER_TEMP/phase3-wrangler.log" >> "$GITHUB_ENV"
+      - name: Run all repository verification gates
+        run: npm run verify
+      - name: Verify local deployment configuration
+        if: "!cancelled()"
+        run: npm run deploy -- --skip-build --preflight-only
+      - name: Check MCP and scaffold even if an earlier gate failed
+        if: failure()
+        run: |
+          status=0
+          npm run mcp:check || status=1
+          npm run scaffold:check || status=1
+          exit "$status"
+      - name: Retain Wrangler diagnostics
+        if: "!cancelled()"
+        uses: actions/upload-artifact@v6
+        with:
+          name: isolated-wrangler-diagnostics
+          path: ${{ runner.temp }}/phase3-wrangler.log
+          if-no-files-found: ignore
