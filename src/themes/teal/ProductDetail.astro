@@ -97,8 +97,8 @@ const zh = model.locale === 'zh-CN';
           <tbody class="divide-y divide-line bg-surface">
             {model.wholesale.tiers.map((tier) => (
               <tr class="even:bg-paper">
-                <th scope="row" class="px-4 py-3.5 text-left font-medium">{tier.range} {zh ? '件' : 'pcs'}</th>
-                <td class:list={['px-4 py-3.5 text-right tabular-nums', tier.price ? 'font-bold text-brand' : 'text-muted']}>
+                <th scope="row" class="px-4 py-3.5 text-left text-[16px] leading-5 font-semibold">{tier.range} {zh ? '件' : 'pcs'}</th>
+                <td class:list={['px-4 py-3.5 text-right tabular-nums', tier.price ? 'text-[18px] leading-5 font-bold text-brand' : 'text-muted']}>
                   {tier.price ?? (zh ? '询价' : 'On request')}
                 </td>
               </tr>
