@@ -308,7 +308,27 @@ try {
   const freeChild = await create({ name: 'Unassigned Training', slug: 'free-child', parent_id: training.public_id });
   assert.equal(await edit(freeChild, { _action: 'delete' }), '/admin/categories');
   assert.equal(await collection('free-child'), null);
-  console.log('Collection integration passed: migration baseline, permissions, category admin, media, primary review, legacy links, all facets, pagination, bilingual storefront, SEO, redirects and invalidation.');
+  const insertPageProducts = (first, last) => db.batch(Array.from({ length: last - first + 1 }, (_, i) => {
+    const number = String(first + i).padStart(2, '0');
+    return db.prepare('INSERT INTO products (name, slug, price_cents, active, public_id) VALUES (?, ?, 1000, ?, ?)')
+      .bind('Paging fixture ' + number, 'paging-fixture-' + number, number === '42' ? 0 : 1, 'prod_pgfixture' + number);
+  }));
+  const pagingUrl = '/admin/products?status=active&q=Paging+fixture&sort=name&dir=asc';
+  const pagingNames = (page) => [...page.matchAll(/>Paging fixture (\d{2})<\/span>/g)].map((match) => Number(match[1]));
+  await insertPageProducts(1, 20);
+  const singlePage = await html(pagingUrl);
+  assert.equal(pagingNames(singlePage).length, 20);
+  assert.doesNotMatch(singlePage, /rel="next"/);
+  await insertPageProducts(21, 42);
+  const firstPage = await html(pagingUrl);
+  const secondPage = await html(pagingUrl + '&page=2');
+  const thirdPage = await html(pagingUrl + '&page=3');
+  assert.match(firstPage, /href="\/admin\/products\?status=active&amp;q=Paging\+fixture&amp;sort=name&amp;dir=asc&amp;page=2"[^>]*rel="next"/);
+  assert.deepEqual(pagingNames(firstPage), Array.from({ length: 20 }, (_, i) => i + 1));
+  assert.deepEqual(pagingNames(secondPage), Array.from({ length: 20 }, (_, i) => i + 21));
+  assert.deepEqual(pagingNames(thirdPage), [41]);
+
+  console.log('Collection integration passed: migration baseline, permissions, category admin, product admin pagination, media, primary review, legacy links, all facets, pagination, bilingual storefront, SEO, redirects and invalidation.');
 } finally {
   await mf.dispose();
 }

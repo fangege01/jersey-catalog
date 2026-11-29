@@ -37,7 +37,7 @@ const filters = parseProductFilters(searchParams);
 const filterClause = productFilterClause(filters);
 const filtered = hasProductFilters(filters);
 
-const PAGE_SIZE = 30;
+const PAGE_SIZE = 20;
 const [matchCount, firstProducts] = await Promise.all([
   countAllProducts(env.DB, filterClause),
   requestedPage(Astro.url.searchParams) === 1 ? listAllProducts(env.DB, PAGE_SIZE, 0, order, filterClause) : null,
