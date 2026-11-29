@@ -3,6 +3,7 @@ import Image from '@tiptap/extension-image';
 import StarterKit from '@tiptap/starter-kit';
 import { TableKit } from '@tiptap/extension-table';
 import { DOMSerializer } from '@tiptap/pm/model';
+import type { EditorView } from '@tiptap/pm/view';
 import { MarkdownSerializer, defaultMarkdownSerializer } from 'prosemirror-markdown';
 import { richProductValue, safeProductLink } from './richFormat';
 import { Checklist, toggleChecklist } from './richChecklist';
@@ -38,6 +39,28 @@ const toMarkdown = new MarkdownSerializer({
   underline: { open: '++', close: '++', mixable: true, expelEnclosingWhitespace: true },
 }, { escapeExtraCharacters: /[+~]/gu });
 
+function replaceSelectedText(view: EditorView, event: InputEvent): boolean {
+  if (!view.editable || view.composing || event.isComposing || !event.cancelable ||
+      event.inputType !== 'insertText' ||
+      !event.data || /[\r\n]/u.test(event.data)) return false;
+
+  // Read the visible selection before native input changes the DOM. A fresh mouse
+  // selection may not have reached ProseMirror's selection observer yet.
+  const selection = view.dom.ownerDocument.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return false;
+  const range = selection.getRangeAt(0);
+  if (!view.dom.contains(range.startContainer) || !view.dom.contains(range.endContainer)) return false;
+
+  const from = view.posAtDOM(range.startContainer, range.startOffset, 1);
+  const to = view.posAtDOM(range.endContainer, range.endOffset, -1);
+  if (from >= to || !view.state.doc.resolve(from).parent.inlineContent ||
+      !view.state.doc.resolve(to).parent.inlineContent) return false;
+
+  event.preventDefault();
+  view.dispatch(view.state.tr.insertText(event.data, from, to).scrollIntoView());
+  return true;
+}
+
 function connect(root: HTMLElement) {
   const source = root.querySelector('textarea');
   const initial = root.querySelector('template');
@@ -61,6 +84,7 @@ function connect(root: HTMLElement) {
     ],
     editorProps: {
       attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': root.dataset.richLabel ?? '' },
+      handleDOMEvents: { beforeinput: replaceSelectedText },
       transformPastedHTML: cleanClipboard,
       handlePaste: (view, event) => {
         if (!event.clipboardData) return false;
