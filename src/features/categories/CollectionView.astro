@@ -99,7 +99,7 @@ const itemList = JSON.stringify({
       </header>
       {cards.length === 0 && <p class="rounded-lg border border-line bg-surface p-5" role="status">{!query.facetView && emptyText ? emptyText : t('No products match these filters.', '没有符合条件的商品。')}</p>}
       <ul class="collection-grid">
-        {cards.map((card, i) => <ProductCard card={card} index={i} />)}
+        {cards.map((card, i) => <ProductCard card={card} index={i} locale={locale} />)}
       </ul>
       <CatalogPagination locale={locale} model={pagination} />
     </section>

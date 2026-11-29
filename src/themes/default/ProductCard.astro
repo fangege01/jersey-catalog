@@ -17,6 +17,7 @@ import StoreImage from '../../features/storefront/controls/StoreImage.astro';
  * See CUSTOMIZING.md for the full store-owned surface.
  */
 interface Props {
+  locale?: 'en' | 'zh-CN';
   card: ProductCardModel;
   /** Stagger index for the page-load reveal (capped at 8 steps). */
   index?: number;

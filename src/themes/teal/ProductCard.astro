@@ -2,7 +2,7 @@
 import type { ProductCardModel } from '../../features/storefront/models';
 import StoreImage from '../../features/storefront/controls/StoreImage.astro';
 interface Props { card: ProductCardModel; index?: number; headingLevel?: 'h2' | 'h3'; locale?: 'en' | 'zh-CN'; }
-const { card, headingLevel: Heading = 'h2', locale = Astro.locals.storeLocale } = Astro.props;
+const { card, headingLevel: Heading = 'h2', locale } = Astro.props;
 const zh = locale === 'zh-CN';
 ---
 <li class="card group">
