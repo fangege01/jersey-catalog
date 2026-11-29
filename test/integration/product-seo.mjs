@@ -466,6 +466,36 @@ try {
   assert.match((await post(batchApi, new URLSearchParams({ _action: 'delete', image_id: moved.public_id }), cookie)).headers.get('location'), /\/edit#gallery$/);
   assert.equal((await batchGallery()).length, 30);
   assert.equal((await read(oldImage)).status, 200);
+
+  // Defaults are editable form contents, and a cleared editor must stay empty after saving.
+  assert.match(newForm, /name="quoteNote"[^>]*>[^]*?Add player names and numbers/);
+  assert.match(newForm, /<ul class="fxf-checklist">\s*<li>AAA-grade fan replica/);
+  assert.match(newForm, /<ul class="fxf-checklist">\s*<li>Worldwide DHL \/ FedEx/);
+  assert.doesNotMatch(editorHtml, /AAA-grade fan replica|Worldwide DHL \/ FedEx/);
+  const defaultProductDetailCopy = Object.fromEntries(['quoteNote', 'specifications', 'shippingPayment'].map(field => {
+    const match = newForm.match(new RegExp('<textarea[^>]*name="' + field + '"[^>]*>([^]*?)</textarea>'));
+    assert.ok(match, field);
+    return [field, match[1].replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')];
+  }));
+  const defaultFields = { name: 'Default copy fixture', slug: 'default-copy-fixture', ...defaultProductDetailCopy };
+  const defaultCreated = await editorPost('/api/admin/products', form(defaultFields));
+  assert.equal(defaultCreated.status, 200, await defaultCreated.clone().text());
+  const defaultProduct = await db.prepare("SELECT public_id, detail_sections FROM products WHERE slug='default-copy-fixture'").first();
+  assert.deepEqual(JSON.parse(defaultProduct.detail_sections).source, defaultProductDetailCopy);
+  const defaultPublic = '/products/default-copy-fixture';
+  assert.match(await (await read(defaultPublic)).text(), /AAA-grade fan replica/);
+
+  const editedCopy = { quoteNote: richProductValue(''), specifications: richProductValue('Revised fabric notes.'), shippingPayment: '' };
+  const defaultUpdated = await editorPost('/api/admin/products/' + defaultProduct.public_id, form({ ...defaultFields, ...editedCopy }));
+  assert.equal(defaultUpdated.status, 200, await defaultUpdated.clone().text());
+  const savedCopy = await db.prepare('SELECT detail_sections FROM products WHERE public_id=?').bind(defaultProduct.public_id).first();
+  const expectedCopy = { quoteNote: '', specifications: editedCopy.specifications, shippingPayment: '' };
+  assert.deepEqual(JSON.parse(savedCopy.detail_sections), { source: expectedCopy, english: expectedCopy });
+  for (const url of [defaultPublic, '/admin/products/' + defaultProduct.public_id + '/edit']) {
+    const html = await (await read(url, { cookie })).text();
+    assert.match(html, /Revised fabric notes\./);
+    assert.doesNotMatch(html, /Add player names and numbers|AAA-grade fan replica|Worldwide DHL \/ FedEx/);
+  }
   console.log('Product SEO integration passed: legacy migration, admin forms, D1 writes, metadata, image, schema, slug conflicts, 301 and sitemap.');
 } finally {
   await mf.dispose();

@@ -13,6 +13,21 @@ export const detailSectionFields = {
 } as const;
 type Key = keyof typeof detailSectionFields;
 type Fields = Record<Key, string>;
+export const defaultProductDetailCopy: Fields = {
+  quoteNote: richProductValue('**Customization:** Add player names and numbers for +$1/pc; sponsor logo printing costs +$1–$2/pc. Most US/EU orders are shipped DDP, with duties prepaid and no unexpected customs charges.'),
+  specifications: richProductValue(`## Product Specifications
+
+- [x] AAA-grade fan replica · Breathable polyester fabric
+- [x] Available sizes: Adult XS–4XL · Youth sizes 16–28
+- [x] Heat-transfer printing available for player names and numbers
+- [x] Sponsor and league badges available
+- [x] Sample orders accepted · Minimum order: 1 piece`),
+  shippingPayment: richProductValue(`## Shipping & Payment
+
+- [x] Worldwide DHL / FedEx shipping with tracking · 5–12 days door to door
+- [x] Payment via bank transfer, PayPal, Alipay, USDT, etc., is supported.
+- [x] Production time: 7–10 days for blank jerseys · 10–15 days for customized printing`),
+};
 export const detailSectionKeys = Object.keys(detailSectionFields) as Key[];
 export const DETAIL_SECTION_LIMIT = 1800;
 const MAX_RICH_SECTION_STORAGE = 24000;
@@ -54,7 +69,8 @@ export function parseProductDetailSections(form: FormData): { source?: Fields } 
       return { error: label + '最多可填写 ' + DETAIL_SECTION_LIMIT + ' 个字符。' };
     }
     if (rich) {
-      source[key] = richProductValue(productMarkdownSource(value));
+      const markdown = productMarkdownSource(value).trim();
+      source[key] = markdown ? richProductValue(markdown) : '';
       continue;
     }
     const lines = detailSectionLines(value);

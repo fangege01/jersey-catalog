@@ -5,7 +5,7 @@ import { getConfig, toMajorUnits, currencyDecimals } from '../../config';
 import { formatWeightValue, type WeightUnit } from '../shipping/weight';
 import { attachmentActive, productAttachmentsEnabled } from '../digitalDelivery/rollout.ts';
 import { readWholesalePrices, wholesaleFields, wholesaleRanges } from './wholesale';
-import { DETAIL_SECTION_LIMIT, detailSectionFields, detailSectionKeys, readProductDetailSections } from './detailSections';
+import { DETAIL_SECTION_LIMIT, defaultProductDetailCopy, detailSectionFields, detailSectionKeys, readProductDetailSections } from './detailSections';
 import { MIN_RELEASE_YEAR, MAX_RELEASE_YEAR, releaseYearFromTitle } from './releaseYear';
 import { defaultProductMeta, importedProductSeo } from './seo';
 import { readProductTags } from '../categories/productTaxonomy';
@@ -56,7 +56,7 @@ const price = product && (!catalogOnly || product.price_cents > 0)
   ? toMajorUnits(product.price_cents, product.currency).toFixed(currencyDecimals(product.currency))
   : '';
 const wholesale = readWholesalePrices(product?.wholesale_prices);
-const detailSections = readProductDetailSections(product?.detail_sections).source;
+const detailSections = product ? readProductDetailSections(product.detail_sections).source : defaultProductDetailCopy;
 const importedSeo = product ? importedProductSeo(product) : null;
 const defaultDescription = defaultProductMeta(
   [importedSeo?.intro, importedSeo?.description].filter(Boolean).join('\n\n') || product?.description || null,
