@@ -8,7 +8,7 @@ import { buildProductCard } from '../features/storefront/productCard';
 import { display } from '../features/i18n/locale';
 import { localizedProduct, searchChineseProducts, translations } from '../features/i18n/db';
 import { getConfig } from '../config';
-import { MAX_PUBLIC_PAGE, paginate, queryHref, requestedPage } from '../pagination';
+import { MAX_PUBLIC_PAGE, PUBLIC_PRODUCT_PAGE_SIZE, paginate, queryHref, requestedPage } from '../pagination';
 import Pagination from '../components/Pagination.astro';
 import { normalizeSearchQuery } from '../features/search/query';
 import { addCacheTags, productCacheTags } from '../features/cache/tags';
@@ -16,21 +16,20 @@ import { addCacheTags, productCacheTags } from '../features/cache/tags';
 const locale = Astro.locals.storeLocale;
 const t = (en: string, zh: string) => display(locale, en, zh);
 const q = normalizeSearchQuery(Astro.url.searchParams.get('q') ?? '');
-const PAGE_SIZE = 24;
 const requested = requestedPage(Astro.url.searchParams, MAX_PUBLIC_PAGE);
-const requestedOffset = (requested - 1) * PAGE_SIZE;
+const requestedOffset = (requested - 1) * PUBLIC_PRODUCT_PAGE_SIZE;
 
 // The active backend (FTS5 keyword by default, or semantic Vectorize when
 // configured) decides how to match — and whether it auto-corrected a typo.
 const chineseSearch = locale === 'zh-CN' && /\p{Script=Han}/u.test(q);
 const provider = !chineseSearch && q ? await getSearchProvider() : null;
 const search = (offset: number) => chineseSearch
-  ? searchChineseProducts(env.DB, q, PAGE_SIZE, offset)
-  : provider!.search(q, { limit: PAGE_SIZE, offset });
+  ? searchChineseProducts(env.DB, q, PUBLIC_PRODUCT_PAGE_SIZE, offset)
+  : provider!.search(q, { limit: PUBLIC_PRODUCT_PAGE_SIZE, offset });
 let result = q
   ? await search(requestedOffset)
   : { products: [], total: 0, correctedTo: null };
-const pageInfo = paginate(Astro.url.searchParams, result.total, PAGE_SIZE, MAX_PUBLIC_PAGE);
+const pageInfo = paginate(Astro.url.searchParams, result.total, PUBLIC_PRODUCT_PAGE_SIZE, MAX_PUBLIC_PAGE);
 if (q && pageInfo.offset !== requestedOffset) {
   result = await search(pageInfo.offset);
 }

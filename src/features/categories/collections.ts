@@ -2,7 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { collectionPath, type Category } from './db';
 import { orderByClause, parseStoreSortQuery } from '../products/sort';
 import type { Product } from '../products/db';
-import { MAX_PUBLIC_PAGE, queryHref, requestedPage } from '../../pagination';
+import { MAX_PUBLIC_PAGE, PUBLIC_PRODUCT_PAGE_SIZE, queryHref, requestedPage } from '../../pagination';
 import { translatedPath, type StoreLocale } from '../i18n/locale';
 
 const columns = { team: 'team', year: 'release_year', type: 'product_type', sleeve: 'sleeve_type', tag: 'product_tags' } as const;
@@ -88,8 +88,9 @@ function scope(categoryId: number | null, filters: Filters = {}) {
 }
 
 export async function loadCollectionProducts(
-  db: D1Database, categoryId: number | null, query: ReturnType<typeof collectionQuery>, limit = 24,
+  db: D1Database, categoryId: number | null, query: ReturnType<typeof collectionQuery>,
 ) {
+  const limit = PUBLIC_PRODUCT_PAGE_SIZE;
   const { prefix, where, values } = scope(categoryId, query.filters);
   const choices = scope(categoryId);
   const countStmt = db.prepare(`${prefix} SELECT COUNT(*) AS total FROM products p WHERE ${where}`).bind(...values);

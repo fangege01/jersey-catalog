@@ -184,10 +184,36 @@ try {
   assert.match(await html('/products?tag=Home'), /Argentina Fixture Jersey/);
   assert.doesNotMatch(await html('/products?sleeve=Long+sleeve'), /href="\/products\/argentina-fixture"/);
 
-  for (let i = 0; i < 25; i++) {
-    await db.prepare(`INSERT INTO products(name,slug,price_cents,active,public_id,catalog_category_id)
-      VALUES (?,?,?,1,?,?)`).bind('Extra Shirt ' + i, 'extra-shirt-' + i, 1000 + i, 'prod_b' + String(i).padStart(9, '0'), child.id).run();
+  const addShirts = (start, count) => db.batch(Array.from({ length: count }, (_, index) => {
+    const i = start + index;
+    return db.prepare(`INSERT INTO products(name,slug,price_cents,active,public_id,catalog_category_id,team)
+      VALUES (?,?,?,1,?,?,'Paging Team')`).bind('Extra Shirt ' + i, 'extra-shirt-' + i, 1000 + i, 'prod_b' + String(i).padStart(9, '0'), child.id);
+  }));
+  const productLinks = (page) => new Set([...page.matchAll(/href="(?:\/zh)?\/products\/((?:extra-shirt-\d+)|argentina-fixture)"/g)].map(match => match[1]));
+  await addShirts(0, 20);
+  for (const path of ['/products', '/zh/products', '/collections/argentina/', '/zh/collections/argentina/']) {
+    const first = await html(path);
+    assert.equal(productLinks(first).size, 21, path);
+    assert.doesNotMatch(first, /rel="next"/);
+    await html(path + '?page=2', 404);
   }
+  await addShirts(20, 1);
+  assert.equal(productLinks(await html('/products?page=2')).size, 1);
+  await addShirts(21, 4);
+  for (const path of ['/products', '/zh/products', '/collections/argentina/', '/zh/collections/argentina/']) {
+    const first = productLinks(await html(path));
+    const next = productLinks(await html(path + '?page=2'));
+    assert.equal(first.size, 21, path);
+    assert.equal(next.size, 5, path);
+    assert.equal(new Set([...first, ...next]).size, 26, path);
+  }
+  const filteredPage = '/zh/products?team=Paging+Team&sort=price&dir=asc';
+  const filteredFirst = await html(filteredPage);
+  assert.match(filteredFirst, /href="\/zh\/products\?team=Paging\+Team&amp;sort=price&amp;dir=asc&amp;page=2"[^>]*rel="next"/);
+  assert.equal(productLinks(filteredFirst).size, 21);
+  assert.deepEqual([...productLinks(await html(filteredPage + '&page=2'))], ['extra-shirt-21', 'extra-shirt-22', 'extra-shirt-23', 'extra-shirt-24']);
+  assert.equal(productLinks(await html('/search?q=Extra+Shirt')).size, 21);
+  assert.equal(productLinks(await html('/search?q=Extra+Shirt&page=2')).size, 4);
   const page2 = await html('/collections/argentina/?page=2');
   assert.match(page2, /26 products/);
   assert.match(page2, /canonical[^>]+\/collections\/argentina\/\?page=2/);

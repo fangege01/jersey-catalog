@@ -8,6 +8,7 @@ export interface PageInfo {
 
 /** High enough for large catalogs while bounding public cache-key cardinality. */
 export const MAX_PUBLIC_PAGE = 10_000;
+export const PUBLIC_PRODUCT_PAGE_SIZE = 21;
 
 /** Parse a requested page once so cache keys and database offsets cannot drift. */
 export function requestedPage(

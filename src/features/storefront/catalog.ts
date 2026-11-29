@@ -2,7 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { listProducts, countProducts } from '../products/db';
 import { listPublicCategories, childrenOf, collectionPath } from '../categories/db';
 import { orderByClause, parseStoreSortQuery, STORE_SORTS } from '../products/sort';
-import { MAX_PUBLIC_PAGE, paginate, queryHref, requestedPage } from '../../pagination';
+import { MAX_PUBLIC_PAGE, PUBLIC_PRODUCT_PAGE_SIZE, paginate, queryHref, requestedPage } from '../../pagination';
 import { addCacheTags, productCacheTags } from '../cache/tags';
 import type { ImageDelivery } from '../products/image';
 import { localizedProduct, translations } from '../i18n/db';
@@ -23,8 +23,6 @@ import type {
  * constructing URLs that keep the catalog's query semantics intact. The template
  * receives a finished model and decides only how it looks.
  */
-
-const PAGE_SIZE = 24;
 
 /** Matches the card slot in the default three-column grid. */
 const CARD_SIZES = '(min-width: 1024px) 352px, calc(50vw - 36px)';
@@ -135,7 +133,7 @@ export async function loadCatalogPage(
   );
   const order = orderByClause(sort, dir);
 
-  const pageSize = options.landing ? 8 : PAGE_SIZE;
+  const pageSize = options.landing ? 8 : PUBLIC_PRODUCT_PAGE_SIZE;
   const firstPage = !!options.landing || requestedPage(options.searchParams, MAX_PUBLIC_PAGE) === 1;
   const [total, categories, firstProducts] = await Promise.all([
     options.landing ? 0 : countProducts(db),
