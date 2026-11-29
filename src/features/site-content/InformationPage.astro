@@ -28,14 +28,18 @@ const points = [[copy.point1Title, copy.point1Text], [copy.point2Title, copy.poi
 ---
 <Layout title={copy.seoTitle} exactTitle description={copy.seoDescription} image={image?.src} imageAlt={image?.alt}>
   <article class="space-y-10">
-    <section class="rounded-xl bg-linear-to-br from-teal-deep via-brand to-accent px-5 py-9 text-white sm:px-10 sm:py-14">
-      <nav aria-label={zh ? '当前位置' : 'Breadcrumb'} class="mb-4 flex flex-wrap gap-2 text-sm text-teal-100">
+    <section class:list={[
+      'rounded-xl bg-linear-to-br from-teal-deep via-brand to-accent text-white',
+      contactCopy ? 'contact-banner' : 'px-5 py-9 sm:px-10 sm:py-14',
+    ]}>
+      <nav aria-label={zh ? '当前位置' : 'Breadcrumb'}
+        class:list={['flex flex-wrap gap-2 text-teal-100', !contactCopy && 'mb-4 text-sm']}>
         <a class="hover:underline" href="/">{zh ? '首页' : 'Home'}</a>
         <span aria-hidden="true">/</span><span aria-current="page">{copy.title}</span>
       </nav>
-      {contactCopy && <p class="mb-3 text-sm font-semibold tracking-wider text-teal-100 uppercase">{contactCopy.kicker}</p>}
-      <h1 class="break-words text-4xl font-bold tracking-tight sm:text-5xl">{copy.title}</h1>
-      <p class="mt-4 max-w-2xl whitespace-pre-wrap text-teal-50">{copy.intro}</p>
+      {contactCopy && <p class="contact-kicker text-teal-100">{contactCopy.kicker}</p>}
+      <h1 class:list={['font-bold tracking-tight', !contactCopy && 'break-words text-4xl sm:text-5xl']}>{copy.title}</h1>
+      <p class:list={['whitespace-pre-wrap text-teal-50', contactCopy ? 'contact-intro' : 'mt-4 max-w-2xl']}>{copy.intro}</p>
       {section !== 'contact' && number && <a href={number} data-whatsapp-inquiry class="mt-5 inline-flex min-h-11 items-center rounded-md bg-sky-200 px-4 font-semibold text-ink">{copy.cta}</a>}
     </section>
     {contactCopy ? <ContactInquiry copy={contactCopy} number={number} zh={zh} /> : <>
@@ -60,3 +64,34 @@ const points = [[copy.point1Title, copy.point1Text], [copy.point2Title, copy.poi
     </>}
   </article>
 </Layout>
+
+<style>
+  .contact-banner {
+    padding: clamp(2rem, 1.15rem + 2.4vw, 3.5rem) clamp(1.25rem, 0.65rem + 2.6vw, 3rem);
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .contact-banner nav {
+    margin-block-end: clamp(1rem, 0.7rem + 0.7vw, 1.375rem);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+  .contact-kicker {
+    margin-block-end: 0.625rem;
+    font-size: clamp(0.875rem, 0.84rem + 0.12vw, 0.9375rem);
+    font-weight: 600;
+    line-height: 1.5;
+    letter-spacing: 0.02em;
+  }
+  .contact-banner h1 {
+    font-size: clamp(2.25rem, 1.75rem + 2.1vw, 3.25rem);
+    line-height: 1.15;
+  }
+  .contact-intro {
+    max-inline-size: 40.625rem;
+    margin-block-start: 0.625rem;
+    font-size: clamp(0.9375rem, 0.9rem + 0.16vw, 1rem);
+    line-height: 1.7;
+    text-wrap: pretty;
+  }
+</style>
