@@ -48,6 +48,9 @@ jobs:
             wrangler.template.jsonc > wrangler.jsonc
 
       - name: Run complete verification
+        env:
+          # Run the same HTTP assertions against the built Worker without the Wrangler dev proxy.
+          D1_TEST_RUNTIME: miniflare
         run: npm run verify
 
   # Which themes exist is a property of the TREE, not of this file: a generated
