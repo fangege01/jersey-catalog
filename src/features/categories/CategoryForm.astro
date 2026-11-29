@@ -8,7 +8,7 @@ import { getConfig } from '../../config';
 import { publicOrigin } from '../http/origin';
 import { collectionPath } from './db';
 import { localizedHref } from '../i18n/locale';
-import type { Translation } from '../i18n/db';
+import { translations, type Translation } from '../i18n/db';
 
 interface Props {
   action: string;
@@ -22,14 +22,13 @@ interface Props {
 }
 
 const { action, submitLabel, category = null, chinese, publiclyVisible, parentOptions, error = null } = Astro.props;
-const cover = category?.cover_media_id ? await getMedia(env.DB, category.cover_media_id) : null;
+const [cover, parentCopy] = await Promise.all([
+  category?.cover_media_id ? getMedia(env.DB, category.cover_media_id) : null,
+  translations(env.DB, 'zh-CN', 'category', parentOptions.map((parent) => parent.public_id)),
+]);
 const origin = publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
 const savedPath = category ? collectionPath(category.slug) : null;
 const canonical = savedPath ? new URL(savedPath, origin).href : null;
-const content = [
-  { language: '英文', suffix: '', name: category?.name, description: category?.description, title: category?.seo_title, meta: category?.meta_description },
-  { language: '简体中文', suffix: '_zh', name: chinese?.title, description: chinese?.body, title: chinese?.seoTitle, meta: chinese?.metaDescription },
-];
 const inputClass =
   'mt-1 w-full rounded-md border border-line px-3 py-2 focus:border-brand focus:outline-none';
 ---
@@ -49,7 +48,7 @@ const inputClass =
       网址别名（Slug）
     </label>
     <input id="slug" name="slug" type="text" value={category?.slug ?? ''} placeholder="例如 premier-league" class={inputClass} aria-describedby="category-slug-help" />
-    <p id="category-slug-help" class="mt-1 text-xs text-muted">使用小写英文字母、数字和连字符。新分类留空时根据英文名称生成，已保存分类留空时沿用原 Slug。</p>
+    <p id="category-slug-help" class="mt-1 text-xs text-muted">使用小写英文字母、数字和连字符。新分类留空时自动生成，已保存分类留空时沿用原网址别名。</p>
   </div>
 
   <div>
@@ -60,7 +59,7 @@ const inputClass =
         // Values are cat_ public IDs — resolved back to row ids server-side.
         parentOptions.map((o) => (
           <option value={o.public_id} selected={category?.parent_id === o.id}>
-            {'  '.repeat(o.depth) + o.name}
+            {'  '.repeat(o.depth) + (parentCopy.get(o.public_id ?? '')?.title || o.name)}
           </option>
         ))
       }
@@ -68,32 +67,25 @@ const inputClass =
   </div>
   </div>
 
-  <div class="grid gap-4 lg:grid-cols-2">
-    {content.map(({ language, suffix, name, description, title, meta }) => (
-      <fieldset class="min-w-0 space-y-4 rounded-lg border border-line bg-paper p-4">
-        <legend class="px-2 text-sm font-semibold">{language}内容</legend>
-        <label class="block text-sm font-medium" for={'name' + suffix}>{language}名称</label>
-        <input id={'name' + suffix} name={'name' + suffix} type="text" maxlength="150" required={!suffix}
-          value={name ?? ''} class={inputClass} placeholder={suffix ? '留空时前台显示英文名称' : undefined} />
-        <label class="block text-sm">分类介绍
-          <textarea class={inputClass} name={'description' + suffix} rows="4" maxlength="4000">{description ?? ''}</textarea>
-        </label>
-        <label class="block text-sm">SEO Title
-          <input class={inputClass} name={'seo_title' + suffix} maxlength="200" value={title ?? ''} aria-describedby={'category-title-help' + suffix} />
-          <span id={'category-title-help' + suffix} class="mt-1 block text-xs text-muted">
-            {suffix ? '简明写出分类主题，建议约 25–32 个汉字。' : '建议约 50–60 个英文字符。'} 留空时使用分类名称。
-          </span>
-        </label>
-        <label class="block text-sm">Meta Description
-          <textarea class={inputClass} name={'meta_description' + suffix} rows="3" maxlength="500"
-            aria-describedby={'category-meta-help' + suffix}>{meta ?? ''}</textarea>
-          <span id={'category-meta-help' + suffix} class="mt-1 block text-xs text-muted">
-            {suffix ? '建议约 70–80 个汉字。' : '建议约 140–160 个英文字符。'} 留空时从分类介绍生成。
-          </span>
-        </label>
-      </fieldset>
-    ))}
-  </div>
+  <fieldset class="min-w-0 space-y-4 rounded-lg border border-line bg-paper p-4">
+    <legend class="px-2 text-sm font-semibold">分类内容</legend>
+    <label class="block text-sm font-medium">中文名称
+      <input id="name_zh" name="name_zh" type="text" maxlength="150" required
+        value={chinese?.title || category?.name || ''} class={inputClass} />
+    </label>
+    <label class="block text-sm">分类介绍
+      <textarea class={inputClass} name="description_zh" rows="4" maxlength="4000">{chinese ? chinese.body ?? '' : category?.description ?? ''}</textarea>
+    </label>
+    <label class="block text-sm">SEO 标题
+      <input class={inputClass} name="seo_title_zh" maxlength="200" value={chinese?.seoTitle ?? ''} aria-describedby="category-title-help" />
+      <span id="category-title-help" class="mt-1 block text-xs text-muted">建议约 25–32 个汉字。留空时使用分类名称。</span>
+    </label>
+    <label class="block text-sm">SEO 描述
+      <textarea class={inputClass} name="meta_description_zh" rows="3" maxlength="500"
+        aria-describedby="category-meta-help">{chinese?.metaDescription ?? ''}</textarea>
+      <span id="category-meta-help" class="mt-1 block text-xs text-muted">建议约 70–80 个汉字。留空时从分类介绍生成。</span>
+    </label>
+  </fieldset>
 
   <fieldset class="min-w-0 space-y-4 rounded-lg border border-line bg-paper p-4">
       <legend class="px-2 text-sm font-semibold">分类展示和收录</legend>
@@ -107,11 +99,10 @@ const inputClass =
       </div>
       <label class="block text-sm">Canonical（只读预览）
         <input type="url" readonly data-category-canonical data-base={new URL('/collections/', origin).href}
-          data-saved-slug={category?.slug} value={canonical ?? ''} placeholder="填写 Slug 或英文名称后预览" class={inputClass} />
+          data-saved-slug={category?.slug} value={canonical ?? ''} placeholder="填写网址别名或分类名称后预览" class={inputClass} />
       </label>
-      <p class="text-xs text-muted">最终地址以保存结果为准。中英文分类沿用现有 Canonical 规则。</p>
+      <p class="text-xs text-muted">最终规范网址以保存结果为准。</p>
       {savedPath && publiclyVisible && <div class="flex flex-wrap gap-4 text-sm text-brand">
-        <a href={savedPath} target="_blank" rel="noopener">预览已保存的英文页 ↗</a>
         <a href={localizedHref(savedPath, 'zh-CN')} target="_blank" rel="noopener">预览已保存的中文页 ↗</a>
       </div>}
       <div class="grid grid-cols-2 gap-4">
@@ -150,17 +141,17 @@ const inputClass =
 </form>
 
 <script>
-  import { slugify } from '../products/slug';
+  import { categorySlugBase } from './slug';
 
   const categoryForm = document.querySelector('[data-category-form]');
   const canonical = categoryForm?.querySelector<HTMLInputElement>('[data-category-canonical]');
   const slug = categoryForm?.querySelector<HTMLInputElement>('#slug');
-  const name = categoryForm?.querySelector<HTMLInputElement>('#name');
+  const name = categoryForm?.querySelector<HTMLInputElement>('#name_zh');
   if (canonical && slug && name) {
     const preview = () => {
       const saved = canonical.dataset.savedSlug;
       const manual = slug.value.trim();
-      const proposed = manual === saved ? saved : manual ? slugify(manual) : saved || (name.value.trim() && slugify(name.value));
+      const proposed = manual === saved ? saved : manual ? categorySlugBase(manual) : saved || (name.value.trim() && categorySlugBase(name.value));
       canonical.value = proposed ? canonical.dataset.base + proposed + '/' : '';
     };
     slug.addEventListener('input', preview);

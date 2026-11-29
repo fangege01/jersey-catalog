@@ -33,7 +33,9 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
   const title = legacy?.title ?? parsed.data.name;
   const slug = await uniqueCategorySlug(env.DB, parsed.data.slugInput || title);
   const id = await createCategory(env.DB, {
-    ...parsed.data, name: title, description: legacy ? legacy.body : parsed.data.description, cover_media_id: cover.id,
+    ...parsed.data, name: title,
+    description: parsed.data.chineseOnly ? parsed.data.chinese?.body : legacy ? legacy.body : parsed.data.description,
+    cover_media_id: cover.id,
     slug,
     parent_id: parentId,
   }, parsed.data.chinese ?? legacy?.source);

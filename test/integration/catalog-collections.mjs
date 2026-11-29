@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Miniflare } from 'miniflare';
 import { unstable_splitSqlQuery } from 'wrangler';
 import { hashPassword } from '../../src/features/auth/password.ts';
 
 const path = (name) => fileURLToPath(new URL('../../' + name, import.meta.url));
+const dist = process.env.CATALOG_TEST_DIST || path('dist');
 const site = 'https://www.fxfsource.com';
 const mf = new Miniflare({
   host: '127.0.0.1', port: 0, modules: true,
-  scriptPath: path('dist/server/entry.mjs'), modulesRoot: path('dist/server'),
-  assets: { directory: path('dist/client'), binding: 'ASSETS', routerConfig: { has_user_worker: true } },
+  scriptPath: resolve(dist, 'server/entry.mjs'), modulesRoot: resolve(dist, 'server'),
+  assets: { directory: resolve(dist, 'client'), binding: 'ASSETS', routerConfig: { has_user_worker: true } },
   compatibilityDate: '2026-07-20', compatibilityFlags: ['nodejs_compat'],
   d1Databases: ['DB'], r2Buckets: ['BUCKET', 'FILES'], kvNamespaces: ['SESSION'],
   bindings: { AUTH_SECRET: randomUUID(), CANONICAL_ORIGIN: site },
@@ -133,6 +135,16 @@ try {
   const saved = await db.prepare("SELECT * FROM products WHERE slug='argentina-fixture'").first();
   assert.equal(saved.catalog_category_id, child.id);
   assert.deepEqual([saved.team, saved.release_year, saved.product_type, saved.sleeve_type], ['Argentina', 2026, 'Player', 'Short sleeve']);
+  const styleSelect = (page) => page.match(/<select[^>]*name="sleeve_type"[^>]*>[\s\S]*?<\/select>/)?.[0] ?? '';
+  const newStyles = styleSelect(await html('/admin/products/new'));
+  for (const label of ['长袖', '短袖', '长裤', '短裤', '套装']) assert.ok(newStyles.includes(label));
+  const styleEditor = '/admin/products/prod_aaaaaaaaaa/edit';
+  assert.match(styleSelect(await html(styleEditor)), /value="Short sleeve" selected>短袖/);
+  assert.equal(await resultLocation(api, { ...data, sleeve_type: 'Set' }), '/admin/products');
+  assert.match(styleSelect(await html(styleEditor)), /value="Set" selected>套装/);
+  await db.prepare("UPDATE products SET sleeve_type='Legacy style' WHERE id=?").bind(saved.id).run();
+  assert.match(styleSelect(await html(styleEditor)), /value="Legacy style" selected>Legacy style（原有值）/);
+  assert.equal(await resultLocation(api, data), '/admin/products');
   const links = (await db.prepare('SELECT category_id FROM product_categories WHERE product_id=? ORDER BY category_id').bind(saved.id).all()).results;
   assert.equal(links.length, 3);
   assert.doesNotMatch(await html('/admin/products?categoryReview=1'), /Argentina Fixture Jersey/);
@@ -245,6 +257,7 @@ try {
   assert.match(youthRow, /data-label="直接关联商品数"[^>]*>2<\/td>/);
   assert.match(youthRow, /data-label="已上架商品数"[^>]*>1<\/td>/);
   const bilingualForm = await html('/admin/categories/' + training.public_id + '/edit');
+  assert.doesNotMatch(bilingualForm, /name="(?:name|description|seo_title|meta_description)"|英文内容|预览已保存的英文页/);
   assert.match(bilingualForm, /name="name_zh"[^>]*value="训练服"/);
   assert.match(bilingualForm, /name="seo_title_zh"[^>]*value="足球训练服系列"/);
   assert.match(bilingualForm, /type="url" readonly[^>]*data-category-canonical/);
@@ -255,6 +268,25 @@ try {
   assert.match(localizedTraining, /name="description" content="查看适合球队的足球训练服。"/);
   assert.match(localizedTraining, /查看训练服系列。/);
   assert.match(await html('/zh'), /href="\/zh\/collections\/training-wear\/"[^>]*>训练服/);
+  assert.equal(await edit(training, { name_zh: '足球训练服', description_zh: '更新后的介绍。', seo_title_zh: '训练服新品' }), '/admin/categories');
+  assert.match(await html('/zh/collections/training-wear/'), /<title>训练服新品<\/title>/);
+  assert.match(await html('/collections/training-wear/'), /<title>Soccer Training Wear<\/title>/);
+  assert.equal((await collection('training-wear')).description, bilingual.description);
+
+  const newForm = await html('/admin/categories/new');
+  assert.match(newForm, /name="name_zh"[^>]*required/);
+  assert.doesNotMatch(newForm, /name="(?:name|description|seo_title|meta_description)"|英文内容/);
+  assert.match(await resultLocation('/api/admin/categories', { name_zh: ' ' }), /error=/);
+  assert.equal(await resultLocation('/api/admin/categories', {
+    name_zh: '国家队训练服', description_zh: '训练款分类。',
+    seo_title_zh: '国家队训练服系列', meta_description_zh: '浏览国家队训练服。',
+  }), '/admin/categories');
+  const chineseCategory = await collection('category');
+  assert.equal(chineseCategory.name, '国家队训练服');
+  assert.match(await html('/zh/collections/category/'), /<title>国家队训练服系列<\/title>/);
+  assert.equal(await edit(chineseCategory, { name_zh: '国家队训练球衣', description_zh: '' }), '/admin/categories');
+  assert.equal((await collection('category')).name, '国家队训练球衣');
+  assert.equal((await collection('category')).description, null);
   assert.equal(await edit(training, { ...bilingual, name_zh: '', seo_title_zh: '', meta_description_zh: '' }), '/admin/categories');
   const clearedTraining = await html('/zh/collections/training-wear/');
   assert.match(clearedTraining, /Training Wear/);

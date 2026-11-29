@@ -3,8 +3,8 @@ import type { D1Database } from '@cloudflare/workers-types';
 const DIACRITICS = /[̀-ͯ]/g;
 
 /** Turn arbitrary text into a URL-safe slug. */
-export function slugify(input: string): string {
-  return normalizeSlug(input) || 'product';
+export function slugify(input: string, fallback = 'product'): string {
+  return normalizeSlug(input) || fallback;
 }
 
 function normalizeSlug(input: string): string {

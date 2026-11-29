@@ -12,6 +12,7 @@ import { parsePublicId } from '../../../../features/ids/publicId';
 import { CACHE_TAG } from '../../../../features/cache/tags';
 import { purgeCacheTags } from '../../../../features/cache/purge';
 import { saveCopyInEnglish } from '../../../../features/i18n/adminCopy';
+import { translations } from '../../../../features/i18n/db';
 
 export const prerender = false;
 
@@ -71,11 +72,20 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   const legacy = parsed.data.chinese ? undefined : await saveCopyInEnglish(env.DB, env.AI, 'category',
       { title: parsed.data.name, body },
       { title: category.name, body: category.description ?? null, publicId });
-  const title = legacy?.title ?? parsed.data.name;
-  const slug = await uniqueCategorySlug(env.DB, parsed.data.slugInput || category.slug || title, id);
+  const prior = parsed.data.chineseOnly
+    ? (await translations(env.DB, 'zh-CN', 'category', [publicId])).get(publicId)
+    : undefined;
+  // Keep existing storefront text if it was authored separately from the Chinese copy.
+  const title = parsed.data.chineseOnly && category.name !== prior?.title
+    ? category.name : legacy?.title ?? parsed.data.name;
+  const description = parsed.data.chineseOnly && prior && (category.description ?? null) === prior.body
+    ? parsed.data.chinese?.body : legacy ? legacy.body : body;
+  const requestedSlug = parsed.data.slugInput;
+  const slug = category.slug && (!requestedSlug || requestedSlug === category.slug)
+    ? category.slug : await uniqueCategorySlug(env.DB, requestedSlug || title, id);
   const source = parsed.data.chinese ?? legacy?.source;
   await updateCategory(env.DB, id, {
-    ...parsed.data, name: title, description: legacy ? legacy.body : body,
+    ...parsed.data, name: title, description,
     cover_media_id: cover.id === undefined ? category.cover_media_id : cover.id,
     seo_title: form.has('seo_title') ? parsed.data.seo_title : category.seo_title,
     meta_description: form.has('meta_description') ? parsed.data.meta_description : category.meta_description,

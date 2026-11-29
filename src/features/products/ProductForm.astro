@@ -60,6 +60,15 @@ const price = product && (!catalogOnly || product.price_cents > 0)
 const wholesale = readWholesalePrices(product?.wholesale_prices);
 const detailSections = product ? readProductDetailSections(product.detail_sections).source : defaultProductDetailCopy;
 const importedSeo = product ? importedProductSeo(product) : null;
+const garmentStyles = [
+  { value: 'Long sleeve', label: '长袖' },
+  { value: 'Short sleeve', label: '短袖' },
+  { value: 'Pants', label: '长裤' },
+  { value: 'Shorts', label: '短裤' },
+  { value: 'Set', label: '套装' },
+];
+const savedStyle = product?.sleeve_type ?? '';
+const legacyStyle = savedStyle && !garmentStyles.some(({ value }) => value === savedStyle);
 const defaultDescription = defaultProductMeta(
   [importedSeo?.intro, importedSeo?.description].filter(Boolean).join('\n\n') || product?.description || null,
 );
@@ -260,13 +269,23 @@ const inputClass =
         {[
           ['team', '球队 / 俱乐部（Team / Club）', product?.team],
           ['product_type', '商品类型（Product Type）', product?.product_type],
-          ['sleeve_type', '袖型（Sleeve Type）', product?.sleeve_type],
-          ['product_tags', '商品标签（用逗号分隔）', readProductTags(product?.product_tags).join(', ')],
         ].map(([name, label, value]) => (
           <label class="text-sm">{label}
-            <input name={name} value={value ?? ''} maxlength={name === 'product_tags' ? 1220 : 80} class={inputClass} />
+            <input name={name} value={value ?? ''} maxlength="80" class={inputClass} />
           </label>
         ))}
+        <label class="text-sm">袖型 / 款式
+          <select name="sleeve_type" class={inputClass}>
+            <option value="" selected={!savedStyle}>未设置</option>
+            {garmentStyles.map(({ value, label }) => (
+              <option value={value} selected={value === savedStyle}>{label}</option>
+            ))}
+            {legacyStyle && <option value={savedStyle} selected>{savedStyle}（原有值）</option>}
+          </select>
+        </label>
+        <label class="text-sm">商品标签（用逗号分隔）
+          <input name="product_tags" value={readProductTags(product?.product_tags).join(', ')} maxlength="1220" class={inputClass} />
+        </label>
       </div>
   </fieldset>
 

@@ -6,6 +6,7 @@ import type { ChineseCategoryCopy } from './db';
 /** Parsed category form fields (slug + parent resolved by the endpoint). */
 export interface ParsedCategoryForm {
   name: string;
+  chineseOnly: boolean;
   slugInput: string;
   /** cat_ public ID from the parent selector; resolved to a row id at the boundary. */
   parentPublicId: string | null;
@@ -22,7 +23,8 @@ export interface ParsedCategoryForm {
 export function parseCategoryForm(
   form: FormData,
 ): { data: ParsedCategoryForm } | { error: string } {
-  const name = String(form.get('name') ?? '').trim();
+  const chineseOnly = !form.has('name') && form.has('name_zh');
+  const name = String(form.get(chineseOnly ? 'name_zh' : 'name') ?? '').trim();
   if (!name) return { error: '请填写分类名称。' };
 
   const slugInput = String(form.get('slug') ?? '').trim();
@@ -57,7 +59,7 @@ export function parseCategoryForm(
         (chinese.seoTitle?.length ?? 0) > 200 || (chinese.metaDescription?.length ?? 0) > 500))) {
     return { error: '分类名称、介绍或 SEO 文案超出长度限制。' };
   }
-  return { data: { name, slugInput, parentPublicId, description, seo_title, meta_description, chinese, enabled, sort_order, robots_index, robots_follow } };
+  return { data: { name, chineseOnly, slugInput, parentPublicId, description, seo_title, meta_description, chinese, enabled, sort_order, robots_index, robots_follow } };
 }
 
 export async function categoryCover(db: D1Database, form: FormData) {
