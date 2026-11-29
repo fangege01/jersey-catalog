@@ -122,19 +122,29 @@ export const siteSections = {
     },
   },
   about: {
-    label: "关于我们", url: "/about", image: "关于我们页配图",
+    label: "关于我们", url: "/about", image: "公司介绍 · 工厂图片",
     fields: {
-      title: { label: "页面标题", en: "About Us", zh: "关于我们", max: 120 },
-      intro: { label: "首屏介绍", en: "A football jersey catalog for individual buyers, teams, and wholesale inquiries.", zh: "面向个人买家、球队和批量采购客户的足球球衣目录。", max: 600 },
-      body: { label: "页面正文", en: "Use the catalog to compare styles and share your requirements with us. We can then discuss which options are available for your order.", zh: "你可以先在目录中对比款式，再把采购要求发给我们，一起确认可选方案。", max: 1600 },
+      kicker: { label: "公司介绍小标题", en: "ABOUT FXFSOURCE", zh: "ABOUT FXFSOURCE", max: 80 },
+      title: { label: "公司介绍主标题", en: "About FXFSource", zh: "关于 FXFSource", max: 120,
+        legacyDefault: { en: "About Us", "zh-CN": "关于我们" } },
+      intro: { label: "公司介绍副标题", en: "A sportswear supplier with our own factory", zh: "拥有自有生产工厂的专业运动服饰供应商", max: 600,
+        legacyDefault: { en: "A football jersey catalog for individual buyers, teams, and wholesale inquiries.", "zh-CN": "面向个人买家、球队和批量采购客户的足球球衣目录。" } },
+      body: { label: "公司介绍正文", en: "FXFSource supplies football jerseys and teamwear to individual buyers, clubs, teams, wholesalers, and retailers. Our own factory supports teamwear customization, including names, numbers, and team logos.\n\nShare your preferred styles, quantities, and customization needs so we can discuss production and supply options for your order.", zh: "FXFSource 为个人买家、俱乐部、球队、批发商和零售商供应足球球衣及运动服饰。我们拥有自有生产工厂，可按订单需求提供姓名、号码和球队标识等定制服务。\n\n欢迎提供所需款式、数量和定制要求，我们会与您确认适合的生产与供货方案。", max: 1600,
+        legacyDefault: { en: "Use the catalog to compare styles and share your requirements with us. We can then discuss which options are available for your order.", "zh-CN": "你可以先在目录中对比款式，再把采购要求发给我们，一起确认可选方案。" } },
       imageAlt: { label: "配图 Alt", en: "Football jersey collection", zh: "足球球衣款式展示", max: 120 },
-      panelTitle: { label: "说明区标题", en: "Who we work with", zh: "适合哪些客户", max: 120 },
+      panelTitle: { label: "客户类型标题", en: "Who We Serve", zh: "我们服务的客户", max: 120,
+        legacyDefault: { en: "Who we work with", "zh-CN": "适合哪些客户" } },
+      audienceIntro: { label: "客户类型副标题", en: "We supply sportswear and production services for a range of purchasing needs.", zh: "为不同采购需求的客户提供运动服饰产品与生产供应服务。", max: 600 },
       point1Title: { label: "卡片一标题", en: "Individual buyers", zh: "个人买家", max: 120 },
-      point1Text: { label: "卡片一说明", en: "Browse individual styles and ask about sizing.", zh: "浏览单件款式并询问尺码。", max: 600 },
+      point1Text: { label: "卡片一说明", en: "Browse styles for personal purchases or small orders and ask us about products and availability.", zh: "适合个人选购及小批量订单，支持产品咨询与采购需求沟通。", max: 600,
+        legacyDefault: { en: "Browse individual styles and ask about sizing.", "zh-CN": "浏览单件款式并询问尺码。" } },
       point2Title: { label: "卡片二标题", en: "Clubs and teams", zh: "俱乐部与球队", max: 120 },
-      point2Text: { label: "卡片二说明", en: "Discuss matching kits and printing requirements.", zh: "沟通成套球衣、混合尺码和印制需求。", max: 600 },
-      point3Title: { label: "卡片三标题", en: "Wholesale buyers", zh: "批量采购客户", max: 120 },
-      point3Text: { label: "卡片三说明", en: "Share your size mix and total quantities to request a quote.", zh: "提供尺码组合和总数量以获取报价。", max: 600 },
+      point2Text: { label: "卡片二说明", en: "Order custom jerseys and sportswear for your team, with options for names, numbers, and team logos.", zh: "提供球队球衣及运动服饰定制生产，支持姓名、号码和球队标识定制。", max: 600,
+        legacyDefault: { en: "Discuss matching kits and printing requirements.", "zh-CN": "沟通成套球衣、混合尺码和印制需求。" } },
+      point3Title: { label: "卡片三标题", en: "Wholesalers and retailers", zh: "批发与零售商", max: 120,
+        legacyDefault: { en: "Wholesale buyers", "zh-CN": "批量采购客户" } },
+      point3Text: { label: "卡片三说明", en: "Source sportswear from our factory and request quotes for bulk orders.", zh: "依托自有生产工厂，为批发商和零售商提供产品供应及批量采购报价。", max: 600,
+        legacyDefault: { en: "Share your size mix and total quantities to request a quote.", "zh-CN": "提供尺码组合和总数量以获取报价。" } },
       seoTitle: { label: "SEO 标题", en: "About FXF", zh: "关于我们的足球球衣目录", max: 120 },
       seoDescription: { label: "SEO 描述", en: "Explore how individual buyers, football teams, and wholesale customers can request jersey information.", zh: "了解个人买家、足球队和批量采购客户如何咨询球衣。", max: 160 },
       cta: { label: "WhatsApp 按钮", en: "Talk to us on WhatsApp", zh: "WhatsApp 联系我们", max: 120 },
@@ -219,11 +229,13 @@ export function readSiteCopy<T extends SiteSection>(
   } catch {
     // A legacy or invalid setting falls back to the theme defaults.
   }
-  const hasFourStepWorkflow = typeof saved.step4Title === 'string' && saved.step4Title.trim() !== '';
+  const hasUpdatedDefaults = section === 'about'
+    ? saved.aboutVersion === 1
+    : typeof saved.step4Title === 'string' && saved.step4Title.trim() !== '';
   return Object.fromEntries(Object.entries(siteSections[section].fields).map(([key, field]) => {
     const value = saved[key];
     return [key, typeof value === 'string' && value.trim() && value.length <= field.max &&
-        (hasFourStepWorkflow || !('legacyDefault' in field) || value !== field.legacyDefault[locale])
+        (hasUpdatedDefaults || !('legacyDefault' in field) || value !== field.legacyDefault[locale])
       ? value : locale === 'zh-CN' ? field.zh : field.en];
   })) as SiteCopy<T>;
 }

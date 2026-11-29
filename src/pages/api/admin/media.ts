@@ -6,6 +6,7 @@ import {
   countMedia,
   MEDIA_PAGE_SIZE,
   type Media,
+  type MediaFilters,
 } from '../../../features/media/db';
 import { mediaUsageForIds, isUnused } from '../../../features/media/usage';
 import { mediaUrl } from '../../../features/media/url';
@@ -55,8 +56,8 @@ export interface MediaListItem {
  * `paginate()` can clamp an out-of-range `?page=` to the last real page rather
  * than rendering an empty grid.
  */
-export async function loadMediaPage(limit: number, offset: number, category?: string | null) {
-  const items = await listMedia(env.DB, limit, offset, category);
+export async function loadMediaPage(limit: number, offset: number, category?: string | null, filters?: MediaFilters) {
+  const items = await listMedia(env.DB, limit, offset, category, filters);
   // One bulk resolve for the whole page — never one usage query per row.
   const usage = await mediaUsageForIds(
     env.DB,

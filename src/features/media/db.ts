@@ -14,6 +14,38 @@ export interface Media {
   height: number | null;
   created_at: string;
   category_id?: string | null;
+  origin?: 'unknown' | 'new_upload' | 'legacy_import' | 'catalog_import';
+}
+
+export interface MediaFilters {
+  usage?: 'used' | 'unused';
+  origin?: 'legacy_import' | 'catalog_import' | 'new_upload' | 'unknown';
+  mime?: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' | 'unknown';
+  recent?: boolean;
+}
+
+export function readMediaFilters(params: Pick<URLSearchParams, 'get'>): MediaFilters {
+  const usage = params.get('usage');
+  const origin = params.get('origin');
+  const mime = params.get('mime');
+  return {
+    usage: usage === 'used' || usage === 'unused' ? usage : undefined,
+    origin: origin === 'legacy_import' || origin === 'catalog_import' || origin === 'new_upload' || origin === 'unknown' ? origin : undefined,
+    mime: mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp' || mime === 'image/gif' || mime === 'unknown' ? mime : undefined,
+    recent: params.get('recent') === '1',
+  };
+}
+
+function mediaFilter(category: string | null | undefined, filters: MediaFilters = {}) {
+  const conditions: string[] = [];
+  const values: (string | null)[] = [];
+  if (category !== undefined) { conditions.push('category_id IS ?'); values.push(category); }
+  if (filters.origin) { conditions.push('origin=?'); values.push(filters.origin); }
+  if (filters.mime === 'unknown') conditions.push("COALESCE(mime_type,'')=''");
+  else if (filters.mime) { conditions.push('mime_type=?'); values.push(filters.mime); }
+  if (filters.recent) conditions.push("created_at >= datetime('now','-30 days')");
+  if (filters.usage) conditions.push(filters.usage === 'unused' ? UNREFERENCED_MEDIA : `NOT (${UNREFERENCED_MEDIA})`);
+  return { where: conditions.length ? 'WHERE ' + conditions.join(' AND ') : '', values };
 }
 
 /** Grid/picker page size. Bounds both the admin page and the JSON API. */
@@ -38,18 +70,19 @@ export async function listMedia(
   limit: number,
   offset: number,
   category?: string | null,
+  filters?: MediaFilters,
 ): Promise<Media[]> {
-  const filter = category === undefined ? '' : 'WHERE category_id IS ?';
+  const { where, values } = mediaFilter(category, filters);
   const { results } = await db
-    .prepare(`SELECT * FROM media ${filter} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
-    .bind(...(category === undefined ? [] : [category]), limit, offset)
+    .prepare(`SELECT * FROM media ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
+    .bind(...values, limit, offset)
     .all<Media>();
   return results ?? [];
 }
 
-export async function countMedia(db: D1Database, category?: string | null): Promise<number> {
-  const query = category === undefined ? db.prepare('SELECT COUNT(*) AS c FROM media')
-    : db.prepare('SELECT COUNT(*) AS c FROM media WHERE category_id IS ?').bind(category);
+export async function countMedia(db: D1Database, category?: string | null, filters?: MediaFilters): Promise<number> {
+  const {where, values} = mediaFilter(category, filters);
+  const query = db.prepare(`SELECT COUNT(*) AS c FROM media ${where}`).bind(...values);
   const row = await query.first<{ c: number }>();
   return row?.c ?? 0;
 }
@@ -91,8 +124,8 @@ export async function createMediaRecord(
   return withPublicId('media', async (publicId) => {
     const row = await db
       .prepare(
-        `INSERT INTO media (image_key, original_name, mime_type, size_bytes, width, height, public_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO media (image_key, original_name, mime_type, size_bytes, width, height, public_id, origin)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'new_upload')
          RETURNING *`,
       )
       .bind(
@@ -122,7 +155,7 @@ export async function createMediaRecord(
  * Returns the deleted key, or null when the row was referenced or already gone —
  * the caller resolves which for the error message.
  */
-const UNREFERENCED_MEDIA = `NOT EXISTS (
+export const UNREFERENCED_MEDIA = `NOT EXISTS (
             SELECT 1 FROM product_images WHERE product_images.image_key = media.image_key
           )
           AND NOT EXISTS (
@@ -133,15 +166,17 @@ const UNREFERENCED_MEDIA = `NOT EXISTS (
           )
           AND NOT EXISTS (
             SELECT 1 FROM storefront_translations t
-            WHERE instr(t.body, media.image_key) > 0
+            WHERE (instr(t.body, media.image_key) > 0 OR instr(t.publication_json, media.image_key) > 0)
               AND (
                 (t.entity = 'page' AND EXISTS (SELECT 1 FROM pages p WHERE p.public_id = t.public_id))
                 OR (t.entity = 'product' AND EXISTS (SELECT 1 FROM products p WHERE p.public_id = t.public_id))
               )
           )
           AND NOT EXISTS (
-            SELECT 1 FROM products p WHERE instr(p.description, media.image_key) > 0
+            SELECT 1 FROM products p WHERE instr(p.description, media.image_key) > 0 OR instr(p.detail_sections, media.image_key) > 0
           )
+          AND NOT EXISTS (SELECT 1 FROM pages p WHERE instr(p.body_markdown, media.image_key) > 0)
+          AND NOT EXISTS (SELECT 1 FROM product_image_url_aliases a WHERE a.image_key=media.image_key)
           AND NOT EXISTS (SELECT 1 FROM storefront_showcase_items WHERE image_id = media.id)
           AND NOT EXISTS (SELECT 1 FROM categories WHERE cover_media_id = media.id)
           AND NOT EXISTS (

@@ -5,7 +5,7 @@ import { isHomeSlideKey } from '../site-content/homeSlides.ts';
 
 /** Everywhere one media item is currently used. Empty everywhere = deletable. */
 export interface MediaUsage {
-  products: Array<{ id: number; public_id: string | null; name: string }>;
+  products: Array<{ id: number; public_id: string | null; name: string; places: string[] }>;
   pages: Array<{ id: number; public_id: string | null; title: string }>;
   showcases?: Array<{ section: 'cases' | 'factory'; title: string }>;
   testimonials?: Array<{ id: string; name: string }>;
@@ -13,6 +13,9 @@ export interface MediaUsage {
   siteImages?: ImageSection[];
   homeSlide?: boolean;
   categories?: Array<{ public_id: string; name: string }>;
+  otherSiteImageKeys?: string[];
+  aliases?: string[];
+  alts?: string[];
 }
 
 export function emptyUsage(): MediaUsage {
@@ -20,7 +23,9 @@ export function emptyUsage(): MediaUsage {
 }
 
 export function isUnused(usage: MediaUsage): boolean {
-  return usage.products.length === 0 && usage.pages.length === 0 && !usage.testimonials?.length && !usage.showcases?.length && !usage.logo && !usage.siteImages?.length && !usage.homeSlide && !usage.categories?.length;
+  return usage.products.length === 0 && usage.pages.length === 0 && !usage.testimonials?.length
+    && !usage.showcases?.length && !usage.logo && !usage.siteImages?.length && !usage.homeSlide
+    && !usage.categories?.length && !usage.otherSiteImageKeys?.length && !usage.aliases?.length;
 }
 
 /**
@@ -34,22 +39,23 @@ export function isUnused(usage: MediaUsage): boolean {
  * once per media item rather than once per row.
  */
 const PRODUCT_USAGE_SQL = `
-  SELECT DISTINCT m.id AS media_id, p.id AS product_id, p.public_id AS product_public_id, p.name AS product_name
+  SELECT DISTINCT m.id AS media_id, p.id AS product_id, p.public_id AS product_public_id, p.name AS product_name, refs.place
     FROM media m
     JOIN (
-      SELECT product_id, image_key FROM product_images
+      SELECT product_id, image_key, '相册' AS place FROM product_images
       UNION
-      SELECT id AS product_id, image_key FROM products WHERE image_key IS NOT NULL
+      SELECT id AS product_id, image_key, '主图' AS place FROM products WHERE image_key IS NOT NULL
     ) refs ON refs.image_key = m.image_key
     JOIN products p ON p.id = refs.product_id
    WHERE m.id IN (%IDS%)
    UNION
-   SELECT m.id, p.id, p.public_id, p.name
+   SELECT m.id, p.id, p.public_id, p.name, '商品文案'
     FROM media m CROSS JOIN products p
    WHERE m.id IN (%IDS%) AND (
-     instr(p.description, m.image_key) > 0 OR EXISTS (
+     instr(p.description, m.image_key) > 0 OR instr(p.detail_sections, m.image_key) > 0 OR EXISTS (
        SELECT 1 FROM storefront_translations t
-       WHERE t.entity = 'product' AND t.public_id = p.public_id AND instr(t.body, m.image_key) > 0
+       WHERE t.entity = 'product' AND t.public_id = p.public_id
+         AND (instr(t.body, m.image_key) > 0 OR instr(t.publication_json, m.image_key) > 0)
      )
    )
    ORDER BY product_name`;
@@ -60,9 +66,14 @@ const PAGE_USAGE_SQL = `
     JOIN pages pg ON pg.id = pm.page_id
    WHERE pm.media_id IN (%IDS%)
    UNION
+  SELECT m.id, pg.id, pg.public_id, pg.title
+    FROM media m CROSS JOIN pages pg
+   WHERE m.id IN (%IDS%) AND instr(pg.body_markdown,m.image_key)>0
+  UNION
    SELECT m.id, p.id, p.public_id, p.title
     FROM media m CROSS JOIN storefront_translations t JOIN pages p ON p.public_id = t.public_id
-   WHERE m.id IN (%IDS%) AND t.entity = 'page' AND instr(t.body, m.image_key) > 0
+   WHERE m.id IN (%IDS%) AND t.entity = 'page'
+     AND (instr(t.body, m.image_key) > 0 OR instr(t.publication_json, m.image_key) > 0)
    ORDER BY page_title`;
 
 /**
@@ -79,24 +90,44 @@ export async function mediaUsageForIds(
   if (ids.length === 0) return usage;
 
   const placeholders = ids.map((_, index) => '?' + (index + 1)).join(', ');
-  const [products, pages, logo, testimonials, showcases, categories] = await db.batch<Record<string, unknown>>([
+  const [products, pages, logo, testimonials, showcases, categories, aliases, alts] = await db.batch<Record<string, unknown>>([
     db.prepare(PRODUCT_USAGE_SQL.replaceAll('%IDS%', placeholders)).bind(...ids),
     db.prepare(PAGE_USAGE_SQL.replaceAll('%IDS%', placeholders)).bind(...ids),
     db.prepare(`SELECT s.key, m.id FROM settings s JOIN media m ON m.image_key = s.value
       WHERE (s.key = 'logo_image_key' OR s.key GLOB 'site_image:*')
         AND m.id IN (${placeholders})`).bind(...ids),
     db.prepare(`SELECT avatar_media_id AS media_id, id, name FROM customer_testimonials WHERE avatar_media_id IN (${placeholders}) ORDER BY name`).bind(...ids),
-    db.prepare(`SELECT image_id, section, title_zh FROM storefront_showcase_items WHERE image_id IN (${placeholders}) ORDER BY id`).bind(...ids),
+    db.prepare(`SELECT image_id, section, title_zh, alt_en, alt_zh FROM storefront_showcase_items WHERE image_id IN (${placeholders}) ORDER BY id`).bind(...ids),
     db.prepare(`SELECT cover_media_id, public_id, name FROM categories WHERE cover_media_id IN (${placeholders}) ORDER BY name`).bind(...ids),
+    db.prepare(`SELECT m.id,a.alias_key FROM media m JOIN product_image_url_aliases a ON a.image_key=m.image_key WHERE m.id IN (${placeholders})`).bind(...ids),
+    db.prepare(`SELECT m.id,i.alt FROM media m JOIN product_images i ON i.image_key=m.image_key
+      WHERE m.id IN (${placeholders}) AND i.alt IS NOT NULL
+      UNION SELECT m.id,t.alt_text FROM media m JOIN product_images i ON i.image_key=m.image_key
+        JOIN product_image_translations t ON t.image_id=i.id AND t.image_key=i.image_key WHERE m.id IN (${placeholders})`).bind(...ids),
   ]);
+  const addAlt = (entry: MediaUsage, alt: string) => {
+    if (alt?.trim() && !entry.alts?.includes(alt)) (entry.alts ??= []).push(alt);
+  };
+  for (const row of aliases.results as Array<{ id: number; alias_key: string }>) {
+    const entry = usage.get(row.id);
+    if (entry) (entry.aliases ??= []).push(row.alias_key);
+  }
+  for (const row of alts.results as Array<{ id: number; alt: string }>) {
+    const entry = usage.get(row.id);
+    if (entry) addAlt(entry, row.alt);
+  }
   for (const row of categories.results as Array<{ cover_media_id: number; public_id: string; name: string }>) {
     const entry = usage.get(row.cover_media_id);
     if (entry) (entry.categories ??= []).push({ public_id: row.public_id, name: row.name });
   }
 
-  for (const row of showcases.results as Array<{ image_id: number; section: 'cases' | 'factory'; title_zh: string }>) {
+  for (const row of showcases.results as Array<{ image_id: number; section: 'cases' | 'factory'; title_zh: string; alt_en: string; alt_zh: string }>) {
     const entry = usage.get(row.image_id);
-    if (entry) (entry.showcases ??= []).push({ section: row.section, title: row.title_zh });
+    if (entry) {
+      (entry.showcases ??= []).push({ section: row.section, title: row.title_zh });
+      addAlt(entry, row.alt_en);
+      addAlt(entry, row.alt_zh);
+    }
   }
 
   for (const row of (products.results ?? []) as Array<{
@@ -104,10 +135,12 @@ export async function mediaUsageForIds(
     product_id: number;
     product_public_id: string | null;
     product_name: string;
+    place: string;
   }>) {
-    usage
-      .get(row.media_id)
-      ?.products.push({ id: row.product_id, public_id: row.product_public_id, name: row.product_name });
+    const entry = usage.get(row.media_id);
+    const existing = entry?.products.find(product => product.id === row.product_id);
+    if (existing) existing.places.push(row.place);
+    else entry?.products.push({ id: row.product_id, public_id: row.product_public_id, name: row.product_name, places: [row.place] });
   }
   for (const row of (pages.results ?? []) as Array<{
     media_id: number;
@@ -132,6 +165,7 @@ export async function mediaUsageForIds(
     if (isHomeSlideKey(row.key)) entry.homeSlide = true;
     const section = imageSections.find(section => siteImageKey(section) === row.key);
     if (section) (entry.siteImages ??= []).push(section);
+    else if (row.key !== 'logo_image_key' && !isHomeSlideKey(row.key)) (entry.otherSiteImageKeys ??= []).push(row.key);
   }
 
   return usage;
@@ -146,7 +180,7 @@ export async function mediaUsage(db: D1Database, id: number): Promise<MediaUsage
 export interface UsageLink {
   href: string;
   label: string;
-  kind: 'product' | 'page' | 'logo' | 'testimonial' | 'site-image' | 'category';
+  kind: 'product' | 'page' | 'logo' | 'testimonial' | 'site-image' | 'category' | 'alias';
   /** Tooltip. Per-kind rather than templated: "the logo that uses this image"
    *  reads wrong, because the logo IS the use rather than a thing having one. */
   title: string;
@@ -164,7 +198,7 @@ export function usageLinks(usage: MediaUsage): UsageLink[] {
     })),
     ...usage.products.map((p) => ({
       href: `/admin/products/${p.public_id}/edit`,
-      label: p.name,
+      label: `${p.name} · ${p.places.join('、')}`,
       kind: 'product' as const,
       title: `编辑商品：${p.name}`,
     })),
@@ -181,7 +215,7 @@ export function usageLinks(usage: MediaUsage): UsageLink[] {
       title: '编辑客户好评',
     })),
     ...(usage.showcases ?? []).map(item => ({
-      href: '/admin/showcase?section=' + item.section, label: item.title,
+      href: '/admin/showcase?section=' + item.section, label: (item.section === 'cases' ? '客户案例 · ' : '工厂与定制展示 · ') + item.title,
       kind: 'site-image' as const, title: '编辑展示项',
     })),
     ...(usage.siteImages ?? []).map(section => ({
@@ -193,6 +227,13 @@ export function usageLinks(usage: MediaUsage): UsageLink[] {
     })),
     ...(usage.homeSlide ? [{ href: '/admin/home-slides', label: '首页首屏图',
       kind: 'site-image' as const, title: '管理首页首屏图' }] : []),
+    ...(usage.otherSiteImageKeys ?? []).map(key => ({
+      href: '/admin/site-content', label: '站点图片 · ' + key, kind: 'site-image' as const, title: '查看网站内容设置',
+    })),
+    ...(usage.aliases ?? []).map(alias => ({
+      href: '/images/' + alias, label: '历史 SEO 图片链接 · ' + alias.split('/').at(-1),
+      kind: 'alias' as const, title: '查看保留的图片链接',
+    })),
     // The logo is a setting, not a row, so it links to where it is chosen.
     ...(usage.logo
       ? [
@@ -229,5 +270,8 @@ export function describeUsage(usage: MediaUsage): string {
   for (const item of usage.showcases ?? []) parts.push(item.title);
   for (const section of usage.siteImages ?? []) parts.push(siteImageLabel(section));
   if (usage.logo) parts.push('网站标志');
+  if (usage.homeSlide) parts.push('首页首屏图');
+  if (usage.otherSiteImageKeys?.length) parts.push(...usage.otherSiteImageKeys);
+  if (usage.aliases?.length) parts.push('历史 SEO 图片链接');
   return parts.join('、');
 }

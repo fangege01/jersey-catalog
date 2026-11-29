@@ -2,7 +2,9 @@
 import { env } from 'cloudflare:workers';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import Pagination from '../../../components/Pagination.astro';
-import { MEDIA_PAGE_SIZE, countMedia } from '../../../features/media/db';
+import { MEDIA_PAGE_SIZE, countMedia, readMediaFilters, type Media } from '../../../features/media/db';
+import type { MediaRemoval } from '../../../features/media/removals';
+import { readSiteCopy } from '../../../features/site-content/copy';
 import { isUnused, usageLinks } from '../../../features/media/usage';
 import { mediaUrl } from '../../../features/media/url';
 import { storedSeoFilename } from '../../../features/media/seoName';
@@ -12,6 +14,8 @@ import { paginate, queryHref } from '../../../pagination';
 
 const error = Astro.url.searchParams.get('error');
 const success = Astro.url.searchParams.get('success');
+const warning = Astro.url.searchParams.get('warning');
+const filters = readMediaFilters(Astro.url.searchParams);
 const categories = await listMediaCategories(env.DB);
 const categoryNames = new Map(categories.map(category => [category.id, category.name]));
 const filter = Astro.url.searchParams.get('category');
@@ -20,16 +24,35 @@ const filterValue = selectedCategory === null ? 'uncategorized' : selectedCatego
 
 // Count first so paginate() clamps an out-of-range ?page= to the last real page
 // instead of querying past the end and rendering an empty grid.
-const total = await countMedia(env.DB, selectedCategory);
+const total = await countMedia(env.DB, selectedCategory, filters);
 const { page, offset, totalPages } = paginate(Astro.url.searchParams, total, MEDIA_PAGE_SIZE);
-const { items, usage, baseUrl } = await loadMediaPage(MEDIA_PAGE_SIZE, offset, selectedCategory);
-const hrefFor = (p: number) => queryHref('/admin/media', { category: filterValue, page: p > 1 ? p : undefined });
+const { items, usage, baseUrl } = await loadMediaPage(MEDIA_PAGE_SIZE, offset, selectedCategory, filters);
+const filterQuery = { category: filterValue, usage: filters.usage, origin: filters.origin, mime: filters.mime, recent: filters.recent ? '1' : undefined };
+const filterInputs = Object.entries(filterQuery).filter(([,value]) => value);
+const hrefFor = (p: number) => queryHref('/admin/media', { ...filterQuery, page: p > 1 ? p : undefined });
+const recycleCount = await env.DB.prepare('SELECT COUNT(*) AS count FROM media_removals').first<number>('count') ?? 0;
+const recyclePage = paginate(new URLSearchParams({page: Astro.url.searchParams.get('recycle') ?? '1'}), recycleCount, MEDIA_PAGE_SIZE);
+const removals = (await env.DB.prepare('SELECT * FROM media_removals ORDER BY created_at DESC,public_id LIMIT ? OFFSET ?')
+  .bind(MEDIA_PAGE_SIZE,recyclePage.offset).all<MediaRemoval>()).results;
+const recycleHref = (p: number) => queryHref('/admin/media', { ...filterQuery, page: page > 1 ? page : undefined, recycle: p }) + '#media-recycle';
+const states = {queued:'待清理',running:'清理中',archived:'已回收，可恢复',failed:'清理失败',missing:'R2 中原本无文件',restoring:'恢复中',restore_failed:'恢复失败'};
+const origins = {unknown:'来源未确认',new_upload:'手动上传',legacy_import:'旧站迁移（已确认）',catalog_import:'有采集导入记录'};
+const types = {'image/jpeg':'JPEG','image/png':'PNG','image/webp':'WebP','image/gif':'GIF',unknown:'格式未记录'};
+const storeCopy = Astro.locals.settings?.siteContent;
 const manageRoute = '/api/admin/media/manage';
 const field = 'rounded-md border border-line bg-surface px-3 py-2 text-sm';
 const secondary = 'rounded-md border border-line bg-surface px-3 py-2 text-sm hover:border-brand';
 
 const dateFmt = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
 const formatDate = (iso: string) => dateFmt.format(new Date(`${iso.replace(' ', 'T')}Z`));
+const siteAlts = (entry: ReturnType<typeof usage.get>) => {
+  const sections = new Set(entry?.siteImages ?? []);
+  if (entry?.homeSlide) sections.add('home');
+  return [...sections].flatMap(section => (['zh-CN','en'] as const).map(locale =>
+    section === 'home' ? readSiteCopy(storeCopy, 'home', locale).heroAlt :
+    section === 'factoryWarehouse' ? readSiteCopy(storeCopy, 'factory', locale).warehouseAlt :
+    readSiteCopy(storeCopy,section,locale).imageAlt));
+};
 
 /** Legacy rows backfilled from R2 have no size — show nothing, not "0 B". */
 function formatSize(bytes: number | null): string | null {
@@ -45,7 +68,7 @@ function formatSize(bytes: number | null): string | null {
     <div>
       <h1 class="font-serif text-3xl tracking-tight">素材库</h1>
       <p class="mt-1 text-sm text-gray-500">
-        {filterValue ? '当前分类' : '全部素材'}共 {total} 个文件，每页 {MEDIA_PAGE_SIZE} 张。引用中的图片需先解除引用。
+        当前共 {total} 个文件，每页 {MEDIA_PAGE_SIZE} 张。引用中的图片需先解除引用。
       </p>
     </div>
   </div>
@@ -55,7 +78,8 @@ function formatSize(bytes: number | null): string | null {
       <p role="alert" class="mb-6 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
         {error}
       </p>
-    ) : success && <p role="status" class="mb-6 rounded-md border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">{success}</p>
+    ) : warning ? <p role="status" class="mb-6 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{warning}</p>
+      : success && <p role="status" class="mb-6 rounded-md border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">{success}</p>
   }
 
   <section class="mb-5 space-y-4 rounded-xl border border-line bg-surface px-4 py-3">
@@ -67,7 +91,25 @@ function formatSize(bytes: number | null): string | null {
           <option value="uncategorized" selected={filterValue === 'uncategorized'}>未分类</option>
           {categories.map(category => <option value={category.id} selected={filterValue === category.id}>{category.name}</option>)}
         </select>
-        <button class={secondary} type="submit">查看分类</button>
+        <label class="text-sm font-medium" for="media-usage">引用状态</label>
+        <select class={field} id="media-usage" name="usage">
+          <option value="">全部</option>
+          <option value="used" selected={filters.usage === 'used'}>正在引用</option>
+          <option value="unused" selected={filters.usage === 'unused'}>未引用</option>
+        </select>
+        <label class="text-sm font-medium" for="media-origin">来源</label>
+        <select class={field} id="media-origin" name="origin">
+          <option value="">全部</option>
+          {Object.entries(origins).map(([value,label])=><option value={value} selected={value===filters.origin}>{label}</option>)}
+        </select>
+        <label class="text-sm font-medium" for="media-type">格式</label>
+        <select class={field} id="media-type" name="mime">
+          <option value="">全部类型</option>
+          {Object.entries(types).map(([value,label])=><option value={value} selected={value===filters.mime}>{label}</option>)}
+        </select>
+        <label class="flex items-center gap-1 text-sm"><input type="checkbox" name="recent" value="1" checked={filters.recent} /> 最近 30 天</label>
+        <button class={secondary} type="submit">应用筛选</button>
+        <a class="text-sm underline" href="/admin/media">清除筛选</a>
       </form>
     </div>
     <details>
@@ -101,7 +143,7 @@ function formatSize(bytes: number | null): string | null {
     enctype="multipart/form-data"
     class="mb-8 flex flex-wrap items-center gap-3 rounded-md border border-line p-4"
   >
-    <input type="hidden" name="filter_category" value={filterValue} />
+    {filterInputs.map(([name,value])=><input type="hidden" name={'filter_'+name} value={value} />)}
     <input
       type="file"
       name="files"
@@ -129,20 +171,43 @@ function formatSize(bytes: number | null): string | null {
     <p class="w-full text-xs text-gray-500">默认从有描述的原文件名生成。原文件名类似 IMG_001 时，可填写图片用途。支持 JPEG、PNG、WebP 和 GIF，每张最多 5 MB。</p>
   </form>
 
+  {removals.length>0&&<details class="mb-5 rounded-xl border border-line bg-surface px-4 py-3" id="media-recycle" open={!!warning || Astro.url.searchParams.has('recycle')}>
+    <summary class="cursor-pointer text-sm font-semibold">回收记录与待清理文件 · {recycleCount} 张</summary>
+    <ul class="mt-3 divide-y divide-line text-sm">
+      {removals.map(row=>{
+        const asset=JSON.parse(row.snapshot) as Media;
+        return <li class="flex flex-wrap items-center justify-between gap-3 py-2">
+          <div class="min-w-0 break-words"><strong>{asset.original_name}</strong>
+            <p class="text-xs text-muted">{states[row.state]}{row.last_error&&' · '+row.last_error}</p>
+          </div>
+          <form method="post" action={manageRoute} data-admin-mutation class="flex flex-wrap gap-2">
+            <input type="hidden" name="removal_id" value={row.public_id} />
+            {filterInputs.map(([name,value])=><input type="hidden" name={'filter_'+name} value={value} />)}
+            {['queued','failed'].includes(row.state)&&<button class={secondary} name="action" value="retry-removal">重试清理</button>}
+            {['queued','failed','archived','restoring','restore_failed'].includes(row.state)&&<button class={secondary} name="action" value="restore">恢复原图</button>}
+          </form>
+        </li>;
+      })}
+    </ul>
+    <Pagination page={recyclePage.page} totalPages={recyclePage.totalPages} hrefFor={recycleHref} />
+  </details>}
+
   {items.length > 0 && <form method="post" action={manageRoute} id="media-selection" data-media-confirm data-admin-mutation
     class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3">
-    <input type="hidden" name="filter_category" value={filterValue} />
+    {filterInputs.map(([name,value])=><input type="hidden" name={'filter_'+name} value={value} />)}
     <input type="hidden" name="page" value={page} />
     <label class="flex items-center gap-2 text-sm"><input type="checkbox" data-select-media /> 全选本页</label>
     <span class="text-sm text-muted" data-selection-count aria-live="polite">已选 0 张</span>
+    <button class={secondary} type="button" data-clear-selection>取消选择</button>
     <button class="rounded-md border border-red-200 px-3 py-2 text-sm text-red-700 disabled:opacity-50"
-      name="action" value="delete" data-selection-action>批量删除</button>
+      name="action" value="delete" data-selection-action disabled>批量删除</button>
     <select class={field} name="target_category" aria-label="要移入的分类">
       <option value="">选择目标分类</option>
       <option value="uncategorized">未分类</option>
       {categories.map(category => <option value={category.id}>{category.name}</option>)}
     </select>
-    <button class={secondary + ' disabled:opacity-50'} name="action" value="assign" data-selection-action>移入分类</button>
+    <button class={secondary + ' disabled:opacity-50'} name="action" value="assign" data-selection-action disabled>移入分类</button>
+    <button class={secondary + ' disabled:opacity-50'} name="action" value="mark-legacy" data-selection-action disabled>标记为旧站迁移</button>
   </form>}
 
   {
@@ -161,30 +226,34 @@ function formatSize(bytes: number | null): string | null {
           const dimensions = m.width && m.height ? `${m.width} × ${m.height}` : null;
           const url = mediaUrl(m.image_key, baseUrl);
           const seoFilename = storedSeoFilename(m.image_key);
+          const locations = entry ? usageLinks(entry) : [];
+          const alts = [...new Set([...(entry?.alts ?? []), ...siteAlts(entry)])];
           return (
             <li class="flex min-w-0 flex-col gap-1.5 rounded-xl border border-line bg-surface p-2.5">
               <div class="flex items-center gap-2">
                 <input type="checkbox" form="media-selection" name="selected" value={m.public_id ?? ''}
-                  disabled={!m.public_id} aria-label={`选择 ${m.original_name}`} data-media-choice />
+                  disabled={!m.public_id} aria-label={`选择 ${m.original_name}`} data-media-choice data-media-name={m.original_name} />
                 <span class="truncate text-xs text-muted" title={categoryNames.get(m.category_id ?? '') ?? '未分类'}>
                   {categoryNames.get(m.category_id ?? '') ?? '未分类'}
                 </span>
               </div>
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener"
-                aria-label={`查看原图：${m.original_name}`}
-                class="block h-24 overflow-hidden rounded-md bg-paper p-1 hover:ring-1 hover:ring-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-              >
-                <img
-                  src={url}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  class="h-full w-full object-contain"
-                />
-              </a>
+              <details class="min-w-0 text-xs">
+                <summary aria-label={`素材详情：${m.original_name}`} class="block cursor-pointer rounded-md bg-paper hover:ring-1 hover:ring-brand">
+                  <img src={url} alt="" loading="lazy" decoding="async" class="h-24 w-full rounded-md object-contain p-1" />
+                  <span class="block px-1 pb-1 text-brand">查看素材详情</span>
+                </summary>
+                <dl class="mt-2 space-y-1 break-words">
+                  <div><dt class="font-semibold">文件名</dt><dd>{m.original_name}</dd></div>
+                  <div><dt class="font-semibold">格式 / 尺寸 / 文件大小</dt><dd>{[m.mime_type,dimensions,size].filter(Boolean).join(' · ') || '未记录'}</dd></div>
+                  <div><dt class="font-semibold">上传日期</dt><dd>{formatDate(m.created_at)}</dd></div>
+                  <div><dt class="font-semibold">来源</dt><dd>{origins[m.origin ?? 'unknown']}</dd></div>
+                  <div><dt class="font-semibold">各引用位置的 ALT</dt><dd>{alts.length ? alts.join(' / ') : '未记录'}</dd></div>
+                  <div><dt class="font-semibold">{unused ? '未引用' : '引用位置'}</dt>
+                    {!!locations.length && <dd><ul class="space-y-1">{locations.map(link=><li><a class="text-brand underline" href={link.href}>{link.label}</a></li>)}</ul></dd>}
+                  </div>
+                </dl>
+                <a href={url} target="_blank" rel="noopener" class="mt-2 block text-brand underline">在新页面查看原图</a>
+              </details>
               <p class="truncate text-sm" title={m.original_name}>
                 {m.original_name}
               </p>
@@ -193,29 +262,8 @@ function formatSize(bytes: number | null): string | null {
                 {formatDate(m.created_at)}
                 {dimensions ? ` · ${dimensions}` : ''}
                 {size ? ` · ${size}` : ''}
-                {!m.mime_type && !size ? ' · Legacy image' : ''}
               </p>
-              <p class="break-words text-xs text-gray-600">
-                {unused ? (
-                  <span class="text-gray-400">未引用</span>
-                ) : (
-                  <Fragment>
-                    引用位置{' '}
-                    {usageLinks(entry!).map((link, index) => (
-                      <Fragment>
-                        {index > 0 && ', '}
-                        <a
-                          href={link.href}
-                          title={link.title}
-                          class="underline decoration-gray-300 underline-offset-2 hover:text-brand"
-                        >
-                          {link.label}
-                        </a>
-                      </Fragment>
-                    ))}
-                  </Fragment>
-                )}
-              </p>
+              <p class="break-words text-xs text-gray-600">{unused ? '未引用' : `正在引用 · ${locations.length} 处`}</p>
               <div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
                 <button
                   type="button"
@@ -225,13 +273,15 @@ function formatSize(bytes: number | null): string | null {
                   复制网址
                 </button>
                 {m.public_id && (
-                  <form method="post" action={`/api/admin/media/${m.public_id}`} data-media-confirm data-single-delete data-admin-mutation>
+                  <form method="post" action={`/api/admin/media/${m.public_id}`} data-media-confirm data-single-delete data-admin-mutation
+                    data-admin-confirm={`确认删除「${m.original_name}」？\n${[m.mime_type,dimensions,size].filter(Boolean).join(' · ')}\n删除后可从回收记录恢复。`}>
                     <input type="hidden" name="_action" value="delete" />
-                    <input type="hidden" name="filter_category" value={filterValue} />
+                    {filterInputs.map(([name,value])=><input type="hidden" name={'filter_'+name} value={value} />)}
                     <input type="hidden" name="page" value={page} />
                     <button
                       type="submit"
-                      disabled={!unused}
+                      disabled
+                      data-media-deletable={unused ? '' : undefined}
                       title={unused ? '删除图片' : '请先解除图片引用'}
                       class="text-xs text-red-700 hover:underline disabled:text-gray-500 disabled:no-underline"
                     >
@@ -270,7 +320,14 @@ function formatSize(bytes: number | null): string | null {
     updateSelection();
   });
   choices.forEach(choice => choice.addEventListener('change', updateSelection));
+  document.querySelector('[data-clear-selection]')?.addEventListener('click', () => {
+    choices.forEach(choice => { choice.checked = false; });
+    updateSelection();
+  });
   updateSelection();
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-media-deletable]')) {
+    button.disabled = false;
+  }
 
   // Copy-to-clipboard needs JS by nature; everything else on this page is plain
   // forms, so the grid still works with scripting off.

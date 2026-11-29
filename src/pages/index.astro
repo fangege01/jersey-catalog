@@ -10,6 +10,7 @@ import Testimonials from '../features/testimonials/Testimonials.astro';
 import { buildStorefrontImage } from '../features/storefront/productCard';
 import { whatsappInquiryUrl } from '../features/storefront/catalogMode';
 import { getConfig } from '../config';
+import { homeHeroSources } from '../features/site-content/homeImage';
 
 // A store can point `/` at a page or a single product instead of the catalog.
 // Rewriting rather than duplicating those templates keeps one implementation of
@@ -29,12 +30,17 @@ const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, 'home', locale);
 const imageKey = settings?.siteImages?.[siteImageKey('home')];
 const heroSizes = '(max-width: 752px) min(calc(100vw - 50px), 494px), (max-width: 1250px) 45vw, 530px';
-const slides = landing ? (settings?.homeSlides ?? []).map((key, index) => buildStorefrontImage(key, copy.heroAlt, {
-  baseUrl: getConfig().images.baseUrl, delivery: settings?.imageDelivery, sizes: heroSizes, priority: index === 0,
-})) : [];
-const image = slides[0] ?? (imageKey ? buildStorefrontImage(imageKey, copy.heroAlt, {
-  baseUrl: getConfig().images.baseUrl, delivery: settings?.imageDelivery, sizes: heroSizes, priority: true,
-}) : {
+const heroImage = (key: string, priority: boolean) => {
+  const image = buildStorefrontImage(key, copy.heroAlt, {
+    baseUrl: getConfig().images.baseUrl,
+    delivery: env.IMAGES ? 'original' : settings?.imageDelivery,
+    sizes: heroSizes,
+    priority,
+  });
+  return { ...image, ...homeHeroSources(key, image, heroSizes, landing && !!env.IMAGES) };
+};
+const slides = landing ? (settings?.homeSlides ?? []).map((key, index) => heroImage(key, index === 0)) : [];
+const image = slides[0] ?? (imageKey ? heroImage(imageKey, true) : {
   src: '/teal/football-kits-900.webp',
   srcset: '/teal/football-kits-540.webp 540w, /teal/football-kits-900.webp 900w',
   sizes: heroSizes, alt: copy.heroAlt, priority: true,

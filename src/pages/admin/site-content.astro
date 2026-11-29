@@ -11,17 +11,21 @@ import { validContactEmail } from '../../features/site-content/inquiry';
 import { prepareEnglishSave } from '../../features/i18n/english';
 import { refreshStorefront, syncEnglishSetting } from '../../features/i18n/englishSettings';
 import { readEnglishSync, saveSiteCopy } from '../../features/site-content/englishSync';
+import { localizedHref } from '../../features/i18n/locale';
+import { purgeCacheTags } from '../../features/cache/purge';
+import { CACHE_TAG } from '../../features/cache/tags';
 import { homeMetricSlots, homeMetricsForm, homeMetricsKey, HomeMetricInputError, loadHomeMetrics, prepareHomeMetrics, type HomeMetrics } from '../../features/site-content/homeMetrics';
 
 const sectionQuery = Astro.url.searchParams.get('section') ?? 'home';
 const validSection = Object.hasOwn(siteSections, sectionQuery);
 const section = validSection ? sectionQuery as SiteSection : 'home';
-const locale = 'zh-CN';
+const about = section === 'about';
+const locale = about && Astro.url.searchParams.get('locale') === 'en' ? 'en' : 'zh-CN';
 const sectionInfo = siteSections[section];
 const key = siteCopyKey(section, locale);
 const englishKey = siteCopyKey(section, 'en');
 const syncKey = `site_content_sync:${section}` as const;
-const sync = readEnglishSync(await getSetting(env.DB, syncKey));
+const sync = about ? null : readEnglishSync(await getSetting(env.DB, syncKey));
 if (Astro.request.method === 'GET' && Astro.url.searchParams.has('english-sync')) {
   return Response.json({ phase: sync?.phase, count: sync?.remaining.length }, {
     headers: { 'Cache-Control': 'no-store' },
@@ -45,12 +49,17 @@ const [current, storedMetrics, ...imageKeys] = settings ? [
 ]);
 const images = imageSlots.map((slot, index) => ({ slot, label: siteImageLabel(slot), image: imageKeys[index] }));
 const focusQuery = orderWorkflow ? '&focus=process-copy' : bottomInquiry ? '&focus=bottom-inquiry' : '';
-const formUrl = '/admin/site-content?section=' + section + focusQuery;
+const formUrl = '/admin/site-content?section=' + section + focusQuery + (about ? '&locale=' + locale : '');
 const anchor = bottomInquiry ? '#bottom-inquiry' : '';
 const path = sectionInfo.url + (orderWorkflow ? '#how-to-order' : bottomInquiry ? '#bottom-cta' : '');
 const workflowFields = /^(process|step)/;
 const fields = Object.entries(sectionInfo.fields)
   .filter(([name]) => orderWorkflow ? workflowFields.test(name) : section !== 'contact' || !/^(body|panelTitle|point)/.test(name));
+const aboutGroups = [
+  { id: 'about-company-copy', title: '公司介绍', pattern: /^(kicker|title|intro|body|imageAlt)$/ },
+  { id: 'about-audience-copy', title: '客户类型', pattern: /^(panelTitle|audienceIntro|point[123](Title|Text))$/ },
+  { id: 'about-seo-copy', title: '搜索优化与询价', pattern: /^(seoTitle|seoDescription|cta)$/ },
+];
 const previous: Record<string, string> = readSiteCopy({ [key]: current ?? undefined }, section, locale);
 let draft: Record<string, string> = previous;
 let error = '';
@@ -71,7 +80,26 @@ if (Astro.request.method === 'POST') {
     const action = form.get('_action');
     if (!validSection) {
       error = '页面无效。';
-    } else if (action === 'copy' || action === 'retry-english') {
+    } else if (action === 'copy' && about) {
+      const selected = form.get('group');
+      const group = aboutGroups.find(item => item.id === selected);
+      if (selected && !group) error = '无法识别要保存的区块。';
+      const values: Record<string, string> = {};
+      for (const [name, field] of fields.filter(([name]) => !group || group.pattern.test(name))) {
+        const raw = form.get(name);
+        const value = typeof raw === 'string' ? raw.trim() : '';
+        if (!value || value.length > field.max) error ||= field.label + '需要填写，最多 ' + field.max + ' 个字符。';
+        values[name] = value;
+      }
+      draft = { ...previous, ...values };
+      if (!error) {
+        const write = await env.DB.prepare(`INSERT INTO settings (key,value) VALUES (?,?)
+          ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')
+          WHERE settings.value IS ?`).bind(key, JSON.stringify({ ...draft, aboutVersion: 1 }), current ?? null).run();
+        persisted = write.meta.changes === 1;
+        if (!persisted) error = '此语言的内容已在另一个页面修改，请核对后重新保存。';
+      }
+    } else if (!about && (action === 'copy' || action === 'retry-english')) {
       const values: Record<string, string> = {};
       for (const [name, field] of action === 'copy' ? fields : []) {
         const raw = form.get(name);
@@ -137,7 +165,8 @@ if (Astro.request.method === 'POST') {
     }
 
     if (persisted) {
-      refreshStorefront(Astro.locals.cfContext);
+      if (about) await purgeCacheTags([CACHE_TAG.shell, CACHE_TAG.catalog]);
+      else refreshStorefront(Astro.locals.cfContext);
       return Astro.redirect(formUrl + '&saved=1' + (action === 'metrics' ? '#home-metrics' : anchor), 303);
     }
     Astro.response.status = 400;
@@ -177,7 +206,7 @@ const factoryGroups = [
   { id: 'factory-gallery', title: '供应实拍与服务对象', pattern: /^(gallery|audience)/ },
   { id: 'factory-quote', title: '底部询盘与按钮', pattern: /^(closing|quoteLabel|browseLabel|cta)/ },
 ];
-const groups = section === 'home' ? homeGroups : section === 'contact' ? contactGroups : section === 'factory' ? factoryGroups : null;
+const groups = about ? aboutGroups : section === 'home' ? homeGroups : section === 'contact' ? contactGroups : section === 'factory' ? factoryGroups : null;
 const editorGroups = groups ? groups.filter(group => !orderWorkflow || group.id === 'process-copy').map(group => ({
   ...group, fields: fields.filter(([name]) => group.pattern.test(name)),
 })) : [{ id: 'page-copy', title: sectionInfo.label, fields }];
@@ -197,7 +226,10 @@ const descriptions: Record<SiteSection, string> = {
   <div class="mx-auto max-w-4xl space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="font-serif text-3xl">{orderWorkflow ? '首页菜单' : '网站内容'}</h1>
-      <a class="text-sm underline" href={path} target="_blank" rel="noopener">打开当前前台页面</a>
+      {about ? <nav aria-label="关于我们前台预览" class="flex flex-wrap gap-3 text-sm">
+        <a class="underline" href={localizedHref(path, 'zh-CN')} target="_blank" rel="noopener">预览已保存的中文页面</a>
+        <a class="underline" href={path} target="_blank" rel="noopener">预览已保存的英文页面</a>
+      </nav> : <a class="text-sm underline" href={path} target="_blank" rel="noopener">打开当前前台页面</a>}
     </div>
     <nav aria-label="网站页面" class="flex flex-wrap gap-2">
       {Object.entries(siteSections).map(([name, item]) => <a class:list={['rounded-md border border-line px-3 py-2 text-sm', name === section && 'bg-brand text-white']}
@@ -207,7 +239,12 @@ const descriptions: Record<SiteSection, string> = {
     {!orderWorkflow && <p class="text-sm text-muted">{descriptions[section]}</p>}
     {metricsDraft && <a class="block text-sm underline" href="#home-metrics">首页数字指标</a>}
     {canEditMetrics && hasHeroImageEditor && <a class="block text-sm underline" href="/admin/home-slides">管理首页首屏图</a>}
-    <p class="text-sm text-muted">可填中文或英文。中文保存时自动生成英文文案，英文按原文显示。</p>
+    {about ? <nav aria-label="关于我们编辑语言" class="flex flex-wrap items-center gap-2 text-sm">
+      <a href="/admin/site-content?section=about&locale=zh-CN" class:list={['rounded-md border border-line px-3 py-2', locale === 'zh-CN' && 'bg-brand text-white']}
+        aria-current={locale === 'zh-CN' ? 'page' : undefined}>编辑中文</a>
+      <a href="/admin/site-content?section=about&locale=en" class:list={['rounded-md border border-line px-3 py-2', locale === 'en' && 'bg-brand text-white']}
+        aria-current={locale === 'en' ? 'page' : undefined}>编辑英文</a>
+    </nav> : <p class="text-sm text-muted">可填中文或英文。中文保存时自动生成英文文案，英文按原文显示。</p>}
     {section === 'products' && <div class="flex flex-wrap gap-4 text-sm">
       <a class="underline" href="/admin/products">商品管理</a><a class="underline" href="/admin/categories">分类管理</a>
     </div>}
@@ -215,7 +252,7 @@ const descriptions: Record<SiteSection, string> = {
     {section === 'contact' && <a class="block text-sm underline" href="/admin/whatsapp">修改全站 WhatsApp 号码</a>}
     {error ? <p role="alert" data-admin-mutation-error class="text-sm font-medium text-red-700">{error}</p> :
       Astro.url.searchParams.get('saved') === '1' && <p role="status" class="text-sm font-medium text-green-700">内容已保存。</p>}
-    <form method="POST" data-admin-mutation action={formUrl} class="flex flex-wrap items-center gap-3 text-sm">
+    {!about && <form method="POST" data-admin-mutation action={formUrl} class="flex flex-wrap items-center gap-3 text-sm">
       <input type="hidden" name="_action" value="retry-english" />
       <p role="status" data-copy-sync={sync?.phase} data-status-url={formUrl + '&english-sync=1'}>
         {sync?.phase === 'pending' ? '英文文案正在同步。' : sync?.phase === 'failed' ?
@@ -224,7 +261,7 @@ const descriptions: Record<SiteSection, string> = {
       </p>
       <button class="rounded-md border border-line px-3 py-2"
         data-copy-sync-retry hidden={sync?.phase === 'pending' || sync?.phase === 'ready'}>重新同步英文</button>
-    </form>
+    </form>}
     {images.filter(({slot}) => !(hasHeroImageEditor && slot === 'home')).map(({slot, label, image}) => <form method="POST" data-admin-mutation action={formUrl} data-site-image-form class="space-y-3 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="image" />
       <input type="hidden" name="slot" value={slot} />
@@ -274,7 +311,9 @@ const descriptions: Record<SiteSection, string> = {
           </div>
         </section>}
       </fieldset>)}
-      <button class={buttonClass}>保存并同步前台</button>
+      {about ? <div class="flex flex-wrap gap-2">
+        {aboutGroups.map(group => <button class={buttonClass} name="group" value={group.id}>保存{group.title}</button>)}
+      </div> : <button class={buttonClass}>保存并同步前台</button>}
     </form>
   </div>
 </AdminLayout>

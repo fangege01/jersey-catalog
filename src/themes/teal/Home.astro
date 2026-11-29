@@ -64,10 +64,12 @@ const steps = [
     </div>
     <div class="hero-visual" data-hero-slides={slides.length > 1 ? '' : undefined}>
       <div class="hero-slide-stack">
-        {slides.map((slide, index) => <img class:list={[index === 0 && 'current']}
-          src={slide.src} srcset={slide.srcset} sizes={slide.sizes} width="900" height="900"
-          loading={index === 0 ? 'eager' : 'lazy'} fetchpriority={index === 0 ? 'high' : 'low'}
-          decoding="async" alt={slide.alt} aria-hidden={index > 0 ? 'true' : undefined} data-hero-slide />)}
+        <img class="current" src={slides[0].src} srcset={slides[0].srcset} sizes={slides[0].sizes}
+          width="900" height="900" loading="eager" fetchpriority="high" decoding="async" alt={slides[0].alt} />
+        {slides.slice(1).map(slide => <template data-hero-slide>
+          <img src={slide.src} srcset={slide.srcset} sizes={slide.sizes} width="900" height="900"
+            fetchpriority="low" decoding="async" alt={slide.alt} aria-hidden="true" />
+        </template>)}
       </div>
       {slides.length > 1 && <div class="hero-slide-controls" role="group"
         aria-label={t('Homepage image controls', '首页轮播控制')}
@@ -331,14 +333,19 @@ const steps = [
 
 <script>
   for (const gallery of document.querySelectorAll<HTMLElement>('[data-hero-slides]')) {
-    const images = [...gallery.querySelectorAll<HTMLImageElement>('[data-hero-slide]')];
+    const stack = gallery.querySelector<HTMLElement>('.hero-slide-stack');
+    const first = stack?.querySelector<HTMLImageElement>('img.current');
+    const templates = [...gallery.querySelectorAll<HTMLTemplateElement>('template[data-hero-slide]')];
     const controls = gallery.querySelector<HTMLElement>('.hero-slide-controls');
     const dots = [...gallery.querySelectorAll<HTMLButtonElement>('[data-hero-dot]')];
-    if (!controls || images.length < 2 || dots.length !== images.length) continue;
+    if (!stack || !first || !controls || !templates.length || dots.length !== templates.length + 1) continue;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     let index = 0;
+    let current = first;
     let running = !motion.matches;
     let timer: number;
+    let revision = 0;
+    const images = new Map<number, Promise<HTMLImageElement | null>>([[0, Promise.resolve(first)]]);
 
     function updateDots() {
       controls!.toggleAttribute('data-paused', !running);
@@ -351,36 +358,66 @@ const steps = [
       });
     }
 
-    function show(next: number) {
-      images[index].classList.remove('current');
-      images[index].setAttribute('aria-hidden', 'true');
-      index = (next + images.length) % images.length;
-      images[index].classList.add('current');
-      images[index].removeAttribute('aria-hidden');
-      updateDots();
+    function load(next: number) {
+      const pending = images.get(next);
+      if (pending) return pending;
+      const image = templates[next - 1]?.content.querySelector('img')?.cloneNode(true) as HTMLImageElement | undefined;
+      if (!image) return Promise.resolve(null);
+      stack!.appendChild(image);
+      const decoded = image.decode().then(() => image, () => {
+        image.remove();
+        images.delete(next);
+        return null;
+      });
+      images.set(next, decoded);
+      return decoded;
     }
 
-    function schedule() {
+    async function show(next: number, autoplay = false) {
+      window.clearTimeout(timer);
+      next %= dots.length;
+      const turn = ++revision;
+      const image = await load(next);
+      if (turn !== revision) return;
+      if (autoplay && (!running || document.hidden || controls!.querySelector(':focus-visible'))) {
+        schedule();
+        return;
+      }
+      if (image && image !== current) {
+        current.classList.remove('current');
+        current.setAttribute('aria-hidden', 'true');
+        image.classList.add('current');
+        image.removeAttribute('aria-hidden');
+        current = image;
+        index = next;
+        updateDots();
+      }
+      schedule(next);
+    }
+
+    function schedule(from = index) {
       window.clearTimeout(timer);
       if (!running || document.hidden || controls!.querySelector(':focus-visible')) return;
-      timer = window.setTimeout(() => { show(index + 1); schedule(); }, 5000);
+      timer = window.setTimeout(() => void show(from + 1, true), 5000);
     }
 
     dots.forEach((dot, i) => dot.addEventListener('click', () => {
       if (i === index) {
+        revision++;
         running = !running;
         updateDots();
+        schedule();
       } else {
-        show(i);
+        void show(i);
       }
-      schedule();
     }));
-    controls.addEventListener('focusin', schedule);
-    controls.addEventListener('focusout', () => queueMicrotask(schedule));
-    document.addEventListener('visibilitychange', schedule);
+    controls.addEventListener('focusin', () => schedule());
+    controls.addEventListener('focusout', () => queueMicrotask(() => schedule()));
+    document.addEventListener('visibilitychange', () => schedule());
     motion.addEventListener('change', event => {
       if (event.matches) {
         running = false;
+        revision++;
         updateDots();
         schedule();
       }
