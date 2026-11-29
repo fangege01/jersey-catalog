@@ -3,6 +3,21 @@ import { sourceCopyStatement, type SourceCopy } from '../i18n/db.ts';
 import type { Product } from '../products/db';
 import { withPublicId } from '../ids/publicId.ts';
 
+export type ChineseCategoryCopy = SourceCopy & { seoTitle: string | null; metaDescription: string | null };
+
+function categoryCopyStatement(db: D1Database, publicId: string, copy: SourceCopy | ChineseCategoryCopy) {
+  if (!('seoTitle' in copy)) return sourceCopyStatement(db, 'category', publicId, copy);
+  const seo = JSON.stringify({ categorySeo: { title: copy.seoTitle, description: copy.metaDescription } });
+  return db.prepare(`
+    INSERT INTO storefront_translations (locale, entity, public_id, title, body, publication_json, revision, updated_at)
+    VALUES ('zh-CN', 'category', ?, ?, ?, ?, 1, CURRENT_TIMESTAMP)
+    ON CONFLICT(locale, entity, public_id) DO UPDATE SET title=excluded.title, body=excluded.body,
+      publication_json=json_patch(CASE WHEN json_valid(storefront_translations.publication_json)
+        THEN storefront_translations.publication_json ELSE '{}' END, excluded.publication_json),
+      revision=storefront_translations.revision + 1, updated_at=CURRENT_TIMESTAMP
+  `).bind(publicId, copy.title, copy.body, seo);
+}
+
 export interface Category {
   id: number;
   name: string;
@@ -99,26 +114,26 @@ export async function getCategoriesByPublicIds(
   return results ?? [];
 }
 
-export async function createCategory(db: D1Database, c: CategoryFields, source?: SourceCopy): Promise<number> {
+export async function createCategory(db: D1Database, c: CategoryFields, source?: SourceCopy | ChineseCategoryCopy): Promise<number> {
   return withPublicId('category', async (publicId) => {
     const insert = db
       .prepare(`INSERT INTO categories (name, slug, parent_id, public_id, description, seo_title, meta_description, cover_media_id, enabled, sort_order, robots_index, robots_follow)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
       .bind(c.name, c.slug, c.parent_id, publicId, c.description ?? null, c.seo_title ?? null, c.meta_description ?? null,
         c.cover_media_id ?? null, c.enabled ?? 1, c.sort_order ?? 0, c.robots_index ?? 1, c.robots_follow ?? 1);
-    const row = source ? (await db.batch<{ id: number }>([insert, sourceCopyStatement(db, 'category', publicId, source)]))[0].results[0]
+    const row = source ? (await db.batch<{ id: number }>([insert, categoryCopyStatement(db, publicId, source)]))[0].results[0]
       : await insert.first<{ id: number }>();
     return row!.id;
   });
 }
 
-export async function updateCategory(db: D1Database, id: number, c: CategoryFields, copy?: { publicId: string; source: SourceCopy }): Promise<void> {
+export async function updateCategory(db: D1Database, id: number, c: CategoryFields, copy?: { publicId: string; source: SourceCopy | ChineseCategoryCopy }): Promise<void> {
   const update = db
     .prepare(`UPDATE categories SET name = ?, slug = ?, parent_id = ?, description = ?, seo_title = ?, meta_description = ?,
       cover_media_id = ?, enabled = ?, sort_order = ?, robots_index = ?, robots_follow = ? WHERE id = ?`)
     .bind(c.name, c.slug, c.parent_id, c.description ?? null, c.seo_title ?? null, c.meta_description ?? null,
       c.cover_media_id ?? null, c.enabled ?? 1, c.sort_order ?? 0, c.robots_index ?? 1, c.robots_follow ?? 1, id);
-  if (copy) await db.batch([update, sourceCopyStatement(db, 'category', copy.publicId, copy.source)]);
+  if (copy) await db.batch([update, categoryCopyStatement(db, copy.publicId, copy.source)]);
   else await update.run();
 }
 
@@ -174,16 +189,14 @@ export async function ancestors(db: D1Database, id: number): Promise<Category[]>
 }
 
 /** Direct product count per category id (products tagged with that category). */
-export async function productCounts(db: D1Database): Promise<Map<number, number>> {
+export async function productCounts(db: D1Database) {
   const { results } = await db
-    .prepare(`SELECT category_id, COUNT(*) AS n FROM (
+    .prepare(`SELECT linked.category_id, COUNT(*) AS total, SUM(CASE WHEN p.active=1 THEN 1 ELSE 0 END) AS active FROM (
         SELECT category_id, product_id FROM product_categories
         UNION SELECT catalog_category_id, id FROM products WHERE catalog_category_id IS NOT NULL
-      ) GROUP BY category_id`)
-    .all<{ category_id: number; n: number }>();
-  const counts = new Map<number, number>();
-  for (const r of results ?? []) counts.set(r.category_id, r.n);
-  return counts;
+      ) linked JOIN products p ON p.id=linked.product_id GROUP BY linked.category_id`)
+    .all<{ category_id: number; total: number; active: number }>();
+  return new Map(results.map(({ category_id, total, active }) => [category_id, { total, active }]));
 }
 
 /** Visible explicit and legacy categories for one product. */

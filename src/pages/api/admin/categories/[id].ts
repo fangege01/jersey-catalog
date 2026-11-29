@@ -67,12 +67,15 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
 
   const cover = await categoryCover(env.DB, form);
   if ('error' in cover) return fail(cover.error!);
-  const copy = await saveCopyInEnglish(env.DB, env.AI, 'category',
-      { title: parsed.data.name, body: form.has('description') ? parsed.data.description : category.description ?? null },
+  const body = form.has('description') ? parsed.data.description : category.description ?? null;
+  const legacy = parsed.data.chinese ? undefined : await saveCopyInEnglish(env.DB, env.AI, 'category',
+      { title: parsed.data.name, body },
       { title: category.name, body: category.description ?? null, publicId });
-  const slug = await uniqueCategorySlug(env.DB, parsed.data.slugInput || category.slug || copy.title, id);
+  const title = legacy?.title ?? parsed.data.name;
+  const slug = await uniqueCategorySlug(env.DB, parsed.data.slugInput || category.slug || title, id);
+  const source = parsed.data.chinese ?? legacy?.source;
   await updateCategory(env.DB, id, {
-    ...parsed.data, name: copy.title, description: copy.body,
+    ...parsed.data, name: title, description: legacy ? legacy.body : body,
     cover_media_id: cover.id === undefined ? category.cover_media_id : cover.id,
     seo_title: form.has('seo_title') ? parsed.data.seo_title : category.seo_title,
     meta_description: form.has('meta_description') ? parsed.data.meta_description : category.meta_description,
@@ -82,8 +85,8 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     robots_follow: parsed.data.robots_follow ?? category.robots_follow,
     slug,
     parent_id: parentId,
-  }, copy.source && { publicId, source: copy.source });
-  copy.sync(locals.cfContext, id);
+  }, source && { publicId, source });
+  legacy?.sync(locals.cfContext, id);
   await purgeCacheTags([CACHE_TAG.catalog]);
   return redirect('/admin/categories', 303);
 };

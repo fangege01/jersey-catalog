@@ -137,7 +137,7 @@ export async function loadProductDetail(
   ]);
   const year = product.release_year ?? releaseYearFromTitle(product.name);
   const categoryLink = (category: typeof categories[number]) => ({
-    text: categoryText.get(category.public_id ?? '')?.title ?? category.name,
+    text: categoryText.get(category.public_id ?? '')?.title || category.name,
     href: collectionPath(category.slug),
   });
   const parentIds = new Set(categories.map(category => category.parent_id));

@@ -37,7 +37,7 @@ const [categoryText, productText] = await Promise.all([
   translations(env.DB, locale, 'product', catalog.products.map((item) => item.public_id)),
 ]);
 const categoryLink = (item: Category) => ({
-  text: categoryText.get(item.public_id ?? '')?.title ?? item.name,
+  text: categoryText.get(item.public_id ?? '')?.title || item.name,
   href: collectionPath(item.slug),
 });
 const title = category ? categoryLink(category).text : heading ?? t('Products', '商品');

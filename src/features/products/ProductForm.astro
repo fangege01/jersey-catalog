@@ -8,7 +8,7 @@ import { readWholesalePrices, wholesaleFields, wholesaleRanges } from './wholesa
 import { DETAIL_SECTION_LIMIT, defaultProductDetailCopy, detailSectionFields, detailSectionKeys, readProductDetailSections } from './detailSections';
 import { MIN_RELEASE_YEAR, MAX_RELEASE_YEAR, releaseYearFromTitle } from './releaseYear';
 import { defaultProductMeta, importedProductSeo } from './seo';
-import { readProductTags } from '../categories/productTaxonomy';
+import { KEEP_LEGACY_CATEGORY, readProductTags } from '../categories/productTaxonomy';
 import { publicOrigin } from '../http/origin';
 import { env } from 'cloudflare:workers';
 import ProductRichEditor from './ProductRichEditor.astro';
@@ -48,6 +48,8 @@ const {
 const selected = new Set(selectedCategoryIds.filter((id) => id !== product?.catalog_category_id));
 const savedCategory = categoryOptions.find((item) => item.id === product?.catalog_category_id);
 const primaryId = savedCategory?.depth === 0 ? savedCategory.id : savedCategory?.parent_id;
+const legacyCategory = !!product?.catalog_category_id && (!savedCategory || savedCategory.depth > 1 ||
+  (savedCategory.depth === 0 && savedCategory.parent_id != null));
 const catalogOnly = getConfig().features.catalogOnly;
 // New products default to the store currency; edits keep their own.
 const defaultCurrency = product?.currency ?? getConfig().currency;
@@ -228,14 +230,17 @@ const inputClass =
   </fieldset>}
 
   <fieldset class="rounded-md border border-line p-4" data-product-taxonomy>
-      <legend class="px-2 font-medium">商品分类与属性</legend>
+      <legend class="px-2 font-medium">商品分类</legend>
+      <p class="mb-3 text-xs text-muted">按前台浏览目录选择，例如国家队、英超、西甲、意甲、德甲、法甲、复古球衣或训练服。</p>
       {product && !product.catalog_category_id && <p class="mb-3 text-sm text-muted">待确认主分类。请根据商品实际归属选择，已有其他分类仍保留。</p>}
+      {legacyCategory && <p class="mb-3 text-sm text-muted">此商品使用历史分类层级。可保留原分类，也可手动改选。</p>}
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="text-sm">主要分类（Primary Category）
           <select class={inputClass} name="primary_category">
             <option value="">未设置</option>
+            {legacyCategory && <option value={KEEP_LEGACY_CATEGORY} selected>保留历史分类{savedCategory ? ` · ${savedCategory.name}` : ''}</option>}
             {categoryOptions.filter((item) => item.depth === 0).map((item) =>
-              <option data-id={item.id} value={item.public_id} selected={item.id === primaryId}>{item.name}</option>)}
+              <option data-id={item.id} value={item.public_id} selected={!legacyCategory && item.id === primaryId}>{item.name}</option>)}
           </select>
         </label>
         <label class="text-sm">子分类（Subcategory）
@@ -245,6 +250,13 @@ const inputClass =
               <option data-parent={item.parent_id} value={item.public_id} selected={item.id === savedCategory?.id}>{item.name}</option>)}
           </select>
         </label>
+      </div>
+  </fieldset>
+
+  <fieldset class="rounded-md border border-line p-4">
+    <legend class="px-2 font-medium">商品属性</legend>
+    <p class="mb-3 text-xs text-muted">用于商品筛选。例如球队、球员版、球迷版和长短袖。赛季使用上方的商品年份。</p>
+    <div class="grid gap-3 sm:grid-cols-2">
         {[
           ['team', '球队 / 俱乐部（Team / Club）', product?.team],
           ['product_type', '商品类型（Product Type）', product?.product_type],
@@ -301,20 +313,25 @@ const inputClass =
 </form>
 
 <script>
+  import { notifyAdmin } from '../admin/notifications.browser';
+
   for (const fields of document.querySelectorAll('[data-product-taxonomy]')) {
     const primary = fields.querySelector('[name="primary_category"]');
     const child = fields.querySelector('[name="subcategory"]');
     if (!(primary instanceof HTMLSelectElement) || !(child instanceof HTMLSelectElement)) continue;
-    const update = () => {
+    const update = (announce: boolean) => {
       const parent = primary.selectedOptions[0]?.dataset.id;
       for (const option of child.options) {
         if (!option.value) continue;
         option.hidden = option.disabled = !parent || option.dataset.parent !== parent;
       }
-      if (child.selectedOptions[0]?.disabled) child.value = '';
+      if (child.selectedOptions[0]?.disabled) {
+        child.value = '';
+        if (announce) notifyAdmin('warning', '原子分类不属于当前主要分类，已清除。');
+      }
       child.disabled = !parent;
     };
-    primary.addEventListener('change', update);
-    update();
+    primary.addEventListener('change', () => update(true));
+    update(false);
   }
 </script>

@@ -6,6 +6,8 @@ export interface Translation {
   public_id: string;
   title: string;
   body: string | null;
+  seoTitle?: string | null;
+  metaDescription?: string | null;
 }
 
 export type SourceCopy = { title: string; body: string | null };
@@ -26,10 +28,13 @@ export async function translations(
   const unique = [...new Set(ids.filter((id): id is string => !!id))];
   if (locale !== 'zh-CN' || !unique.length) return new Map();
   const all = [];
+  const categorySeo = entity === 'category' ? `,
+    CASE WHEN json_valid(publication_json) THEN json_extract(publication_json, '$.categorySeo.title') END AS seoTitle,
+    CASE WHEN json_valid(publication_json) THEN json_extract(publication_json, '$.categorySeo.description') END AS metaDescription` : '';
   for (let index = 0; index < unique.length; index += 80) {
     const chunk = unique.slice(index, index + 80);
     const { results } = await db.prepare(
-      'SELECT public_id, title, body FROM storefront_translations WHERE locale = ? AND entity = ? AND public_id IN (' +
+      'SELECT public_id, title, body' + categorySeo + ' FROM storefront_translations WHERE locale = ? AND entity = ? AND public_id IN (' +
       chunk.map(() => '?').join(',') + ')',
     ).bind(locale, entity, ...chunk).all<Translation>();
     all.push(...results);

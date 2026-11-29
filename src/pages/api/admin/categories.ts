@@ -28,14 +28,16 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
 
   const cover = await categoryCover(env.DB, form);
   if ('error' in cover) return redirect(fail(cover.error!), 303);
-  const copy = await saveCopyInEnglish(env.DB, env.AI, 'category', { title: parsed.data.name, body: parsed.data.description });
-  const slug = await uniqueCategorySlug(env.DB, parsed.data.slugInput || copy.title);
+  const legacy = parsed.data.chinese ? undefined :
+    await saveCopyInEnglish(env.DB, env.AI, 'category', { title: parsed.data.name, body: parsed.data.description });
+  const title = legacy?.title ?? parsed.data.name;
+  const slug = await uniqueCategorySlug(env.DB, parsed.data.slugInput || title);
   const id = await createCategory(env.DB, {
-    ...parsed.data, name: copy.title, description: copy.body, cover_media_id: cover.id,
+    ...parsed.data, name: title, description: legacy ? legacy.body : parsed.data.description, cover_media_id: cover.id,
     slug,
     parent_id: parentId,
-  }, copy.source);
-  copy.sync(locals.cfContext, id);
+  }, parsed.data.chinese ?? legacy?.source);
+  legacy?.sync(locals.cfContext, id);
   await purgeCacheTags([CACHE_TAG.catalog]);
   return redirect('/admin/categories', 303);
 };

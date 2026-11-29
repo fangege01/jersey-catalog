@@ -166,7 +166,7 @@ export async function loadCatalogPage(
     eyebrow: options.eyebrow,
     heading: options.heading,
     categories: childrenOf(categories, null).map((category) => ({
-      text: categoryText.get(category.public_id ?? '')?.title ?? category.name,
+      text: categoryText.get(category.public_id ?? '')?.title || category.name,
       href: collectionPath(category.slug),
     })),
     products: products.map((product, index) =>

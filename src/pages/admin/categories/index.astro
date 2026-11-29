@@ -15,10 +15,26 @@ import {
 const [categories, counts, visible] = await Promise.all([listCategories(env.DB), productCounts(env.DB), listPublicCategories(env.DB)]);
 const query = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
 const source = await translations(env.DB, 'zh-CN', 'category', categories.map((item) => item.public_id));
-const displayName = (name: string, id: string | null) => source.get(id ?? '')?.title ?? name;
-const rows = flattenTree(buildTree(categories)).filter((row) =>
-  !query || [row.name, row.slug, displayName(row.name, row.public_id)].some((text) => text.toLowerCase().includes(query.toLowerCase())));
 const byId = new Map(categories.map((item) => [item.id, item]));
+const chineseName = (id: string | null) => source.get(id ?? '')?.title || '';
+const included = new Set<number>();
+const needle = query.toLowerCase();
+for (const category of categories) {
+  if (![category.name, category.slug, chineseName(category.public_id)].some((text) => text.toLowerCase().includes(needle))) continue;
+  let row: typeof category | undefined = category;
+  while (row && !included.has(row.id)) {
+    included.add(row.id);
+    row = row.parent_id == null ? undefined : byId.get(row.parent_id);
+  }
+}
+const rows = flattenTree(buildTree(categories)).filter((row) => included.has(row.id));
+const children = new Map<number, string[]>();
+for (const row of rows) {
+  if (row.parent_id == null) continue;
+  const current = children.get(row.parent_id) ?? [];
+  current.push('category-row-' + row.id);
+  children.set(row.parent_id, current);
+}
 const visibleIds = new Set(visible.map((item) => item.id));
 const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.id));
 ---
@@ -35,21 +51,22 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
   </div>
 
   <form method="get" class="mb-5 flex flex-wrap items-end gap-2">
-    <label class="text-sm">查找分类
-      <input name="q" value={query} placeholder="分类名称或 Slug" class="ml-2 rounded-md border border-line px-3 py-2" />
+    <label class="min-w-0 text-sm">查找分类
+      <input name="q" value={query} placeholder="中文、英文名称或 Slug" class="ml-2 max-w-full rounded-md border border-line px-3 py-2" />
     </label>
     <button class="rounded-md border border-line px-3 py-2 text-sm">搜索</button>
     {query && <a class="px-2 py-2 text-sm text-brand" href="/admin/categories">清除搜索</a>}
     <a class="px-2 py-2 text-sm text-brand" href="/admin/products?categoryReview=1">待确认主分类的商品</a>
   </form>
-  <div class="sm:overflow-x-auto">
-    <table class="admin-table w-full text-left text-sm sm:min-w-[40rem]">
+  <div class="sm:overflow-x-auto" data-category-tree>
+    <table class="admin-table w-full text-left text-sm sm:min-w-[51rem]">
     <thead>
       <tr class="border-b border-line text-xs uppercase tracking-widest text-gray-400">
-        <th class="py-3 pr-4 font-normal">名称</th>
+        <th class="py-3 pr-4 font-normal">中英文名称</th>
         <th class="py-3 pr-4 font-normal">网址别名</th>
         <th class="py-3 pr-4 font-normal">父级分类</th>
-        <th class="py-3 pr-4 font-normal">直接关联商品数</th>
+        <th class="py-3 pr-4 font-normal">直接关联</th>
+        <th class="py-3 pr-4 font-normal">已上架</th>
         <th class="py-3 pr-4 font-normal">状态</th>
         <th class="py-3 pr-4 font-normal">排序</th>
         <th class="py-3 text-right font-normal">操作</th>
@@ -58,20 +75,27 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
     <tbody>
       {
         rows.map((c) => (
-          <tr class="border-b border-line">
+          <tr class="border-b border-line" id={'category-row-' + c.id} data-category-row={c.id} data-parent-row={c.parent_id}>
             <td class="py-3 pr-4">
-              <a
-                href={`/admin/categories/${c.public_id}/edit`}
-                class="inline-block font-medium hover:text-brand"
-                style={`padding-left:${c.depth * 20}px`}
-              >
-                {c.depth > 0 && <span class="text-gray-400">↳ </span>}
-                {displayName(c.name, c.public_id)}
-              </a>
+              <div class="flex min-w-0 items-start gap-2" style={`margin-inline-start:${Math.min(c.depth, 3) * 14}px`}>
+                {children.has(c.id) ? (
+                  <button type="button" data-category-toggle aria-expanded="true" aria-controls={children.get(c.id)?.join(' ')}
+                    aria-label={`展开或折叠 ${chineseName(c.public_id) || c.name}`} hidden
+                    class="shrink-0 rounded border border-line px-2 py-1 text-xs text-brand"><span aria-hidden="true">⌄</span></button>
+                ) : c.depth > 0 && <span class="pt-1 text-muted" aria-hidden="true">↳</span>}
+                <a href={`/admin/categories/${c.public_id}/edit`} class="min-w-0 break-words font-medium hover:text-brand">
+                  <span class="block">{chineseName(c.public_id) || c.name}</span>
+                  {chineseName(c.public_id) && <span class="block text-xs font-normal text-muted">{c.name}</span>}
+                  {!chineseName(c.public_id) && <span class="block text-xs font-normal text-muted">未填写中文名称</span>}
+                </a>
+              </div>
             </td>
-            <td data-label="网址标识" class="py-3 pr-4 text-gray-500">{c.slug}</td>
-            <td data-label="父级分类" class="py-3 pr-4">{byId.get(c.parent_id ?? 0)?.name ?? '—'}</td>
-            <td data-label="直接关联商品数" class="py-3 pr-4 tabular-nums text-gray-500">{counts.get(c.id) ?? 0}</td>
+            <td data-label="网址标识" class="py-3 pr-4 text-gray-500"><span class="break-all">{c.slug}</span></td>
+            <td data-label="父级分类" class="py-3 pr-4">
+              {c.parent_id != null ? chineseName(byId.get(c.parent_id)?.public_id ?? null) || byId.get(c.parent_id)?.name || '—' : '—'}
+            </td>
+            <td data-label="直接关联商品数" class="py-3 pr-4 tabular-nums text-gray-500">{counts.get(c.id)?.total ?? 0}</td>
+            <td data-label="已上架商品数" class="py-3 pr-4 tabular-nums text-gray-500">{counts.get(c.id)?.active ?? 0}</td>
             <td data-label="状态" class="py-3 pr-4">{byId.get(c.id)?.enabled === 0 ? '停用' : visibleIds.has(c.id) ? '启用' : '上级未公开'}</td>
             <td data-label="排序" class="py-3 pr-4 tabular-nums">
               <form method="POST" action={`/api/admin/categories/${c.public_id}`} class="flex items-center gap-2" data-admin-mutation>
@@ -114,7 +138,7 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
       {
         rows.length === 0 && (
           <tr>
-            <td colspan="7" class="py-8 text-center text-gray-400">
+            <td colspan="8" class="py-8 text-center text-gray-400">
               {query ? '没有匹配的分类。' : '暂无分类。'}
             </td>
           </tr>
@@ -124,3 +148,31 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
     </table>
   </div>
 </AdminLayout>
+
+<script>
+  const tree = document.querySelector('[data-category-tree]');
+  const rows = [...(tree?.querySelectorAll<HTMLTableRowElement>('[data-category-row]') ?? [])];
+  const collapsed = new Set<string>();
+  const byId = new Map(rows.map((row) => [row.dataset.categoryRow, row]));
+  for (const row of rows) {
+    const button = row.querySelector<HTMLButtonElement>('[data-category-toggle]');
+    const id = row.dataset.categoryRow;
+    if (!button || !id) continue;
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      if (collapsed.has(id)) collapsed.delete(id);
+      else collapsed.add(id);
+      button.setAttribute('aria-expanded', String(!collapsed.has(id)));
+      for (const child of rows) {
+        let parent = child.dataset.parentRow;
+        while (parent && !collapsed.has(parent)) parent = byId.get(parent)?.dataset.parentRow;
+        child.hidden = !!parent;
+      }
+    });
+  }
+</script>
+
+<style>
+  [data-category-row][hidden] { display: none; }
+  [data-category-toggle][aria-expanded='false'] span { display: inline-block; transform: rotate(-90deg); }
+</style>

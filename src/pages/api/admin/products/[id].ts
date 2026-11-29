@@ -145,7 +145,7 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     requireWeight: zonesRequireWeight(shippingFor(locals.settings).config),
   });
   if ('error' in parsed) return fail(parsed.error);
-  const taxonomy = await parseProductTaxonomy(env.DB, form);
+  const taxonomy = await parseProductTaxonomy(env.DB, form, existing.catalog_category_id);
   if ('error' in taxonomy) return fail(taxonomy.error);
   const sections = parseProductDetailSections(form);
   if ('error' in sections) return fail(sections.error);

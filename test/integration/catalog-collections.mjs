@@ -222,6 +222,60 @@ try {
   assert.equal(await edit(clubs, { _action: 'delete' }), '/admin/categories');
   await html('/collections/clubs/', 404);
   await html('/collections/does-not-exist/', 404);
+
+  const bilingual = {
+    name: 'Training Wear', name_zh: '训练服', slug: 'training-wear',
+    description: 'Browse training shirts.', description_zh: '查看训练服系列。',
+    seo_title: 'Soccer Training Wear', meta_description: 'Explore our soccer training wear collection.',
+    seo_title_zh: '足球训练服系列', meta_description_zh: '查看适合球队的足球训练服。',
+  };
+  const training = await create(bilingual);
+  const youthFields = { name: 'Youth Training', name_zh: '青少年训练服', slug: 'youth-training', parent_id: training.public_id };
+  const youth = await create(youthFields);
+  await db.batch([
+    db.prepare("INSERT INTO products(name,slug,price_cents,active,public_id,catalog_category_id) VALUES ('Youth fixture','youth-fixture',1000,1,'prod_cccccccccc',?)").bind(youth.id),
+    db.prepare("INSERT INTO products(name,slug,price_cents,active,public_id) VALUES ('Draft fixture','draft-fixture',1000,0,'prod_dddddddddd')"),
+    db.prepare("INSERT INTO product_categories SELECT id, ? FROM products WHERE slug IN ('youth-fixture','draft-fixture')").bind(youth.id),
+  ]);
+  const matched = await html('/admin/categories?q=' + encodeURIComponent('青少年训练服'));
+  assert.match(matched, /Training Wear/);
+  assert.match(matched, /Youth Training/);
+  assert.doesNotMatch(matched, /National Team Jerseys/);
+  const youthRow = matched.match(new RegExp('<tr[^>]+id="category-row-' + youth.id + '"[^>]*>[^]*?</tr>'))?.[0] ?? '';
+  assert.match(youthRow, /data-label="直接关联商品数"[^>]*>2<\/td>/);
+  assert.match(youthRow, /data-label="已上架商品数"[^>]*>1<\/td>/);
+  const bilingualForm = await html('/admin/categories/' + training.public_id + '/edit');
+  assert.match(bilingualForm, /name="name_zh"[^>]*value="训练服"/);
+  assert.match(bilingualForm, /name="seo_title_zh"[^>]*value="足球训练服系列"/);
+  assert.match(bilingualForm, /type="url" readonly[^>]*data-category-canonical/);
+  assert.match(bilingualForm, /href="\/zh\/collections\/training-wear\/"/);
+  assert.match(await html('/collections/training-wear/'), /<title>Soccer Training Wear<\/title>/);
+  const localizedTraining = await html('/zh/collections/training-wear/');
+  assert.match(localizedTraining, /<title>足球训练服系列<\/title>/);
+  assert.match(localizedTraining, /name="description" content="查看适合球队的足球训练服。"/);
+  assert.match(localizedTraining, /查看训练服系列。/);
+  assert.match(await html('/zh'), /href="\/zh\/collections\/training-wear\/"[^>]*>训练服/);
+  assert.equal(await edit(training, { ...bilingual, name_zh: '', seo_title_zh: '', meta_description_zh: '' }), '/admin/categories');
+  const clearedTraining = await html('/zh/collections/training-wear/');
+  assert.match(clearedTraining, /Training Wear/);
+  assert.doesNotMatch(clearedTraining, /足球训练服系列|查看适合球队的足球训练服。/);
+  assert.match(await html('/collections/training-wear/'), /<title>Soccer Training Wear<\/title>/);
+  assert.equal(await edit(youth, { ...youthFields, name: 'Youth Training Tops' }), '/admin/categories');
+  assert.match(await html('/collections/youth-training/'), /Youth Training Tops/);
+
+  const oldThirdLevel = await db.prepare("INSERT INTO categories(name,slug,public_id,parent_id) VALUES ('Legacy depth','legacy-depth','cat_zzzzzzzzzz',?) RETURNING id").bind(youth.id).first();
+  await db.prepare("UPDATE products SET catalog_category_id=? WHERE slug='youth-fixture'").bind(oldThirdLevel.id).run();
+  const legacyEditor = await html('/admin/products/prod_cccccccccc/edit');
+  assert.match(legacyEditor, /value="keep-legacy" selected/);
+  assert.equal(await resultLocation('/api/admin/products/prod_cccccccccc', {
+    name: 'Youth fixture', price: '10', active: 'on', primary_category: 'keep-legacy', team: 'Edited Club',
+  }), '/admin/products');
+  const legacyAfter = await db.prepare("SELECT catalog_category_id,team FROM products WHERE slug='youth-fixture'").first();
+  assert.deepEqual(legacyAfter, { catalog_category_id: oldThirdLevel.id, team: 'Edited Club' });
+  assert.match(await resultLocation('/api/admin/products', { name: 'Invalid fixture', primary_category: 'keep-legacy' }), /error=/);
+  const freeChild = await create({ name: 'Unassigned Training', slug: 'free-child', parent_id: training.public_id });
+  assert.equal(await edit(freeChild, { _action: 'delete' }), '/admin/categories');
+  assert.equal(await collection('free-child'), null);
   console.log('Collection integration passed: migration baseline, permissions, category admin, media, primary review, legacy links, all facets, pagination, bilingual storefront, SEO, redirects and invalidation.');
 } finally {
   await mf.dispose();

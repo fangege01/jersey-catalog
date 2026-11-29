@@ -7,24 +7,34 @@ import { mediaUrl } from '../media/url';
 import { getConfig } from '../../config';
 import { publicOrigin } from '../http/origin';
 import { collectionPath } from './db';
+import { localizedHref } from '../i18n/locale';
+import type { Translation } from '../i18n/db';
 
 interface Props {
   action: string;
   submitLabel: string;
   category?: Category | null;
+  chinese?: Translation;
+  publiclyVisible?: boolean;
   /** Valid parent choices (depth-tagged). For edit, excludes self + descendants. */
   parentOptions: CategoryOption[];
   error?: string | null;
 }
 
-const { action, submitLabel, category = null, parentOptions, error = null } = Astro.props;
+const { action, submitLabel, category = null, chinese, publiclyVisible, parentOptions, error = null } = Astro.props;
 const cover = category?.cover_media_id ? await getMedia(env.DB, category.cover_media_id) : null;
-const canonical = category ? new URL(collectionPath(category.slug), publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN)).href : null;
+const origin = publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
+const savedPath = category ? collectionPath(category.slug) : null;
+const canonical = savedPath ? new URL(savedPath, origin).href : null;
+const content = [
+  { language: '英文', suffix: '', name: category?.name, description: category?.description, title: category?.seo_title, meta: category?.meta_description },
+  { language: '简体中文', suffix: '_zh', name: chinese?.title, description: chinese?.body, title: chinese?.seoTitle, meta: chinese?.metaDescription },
+];
 const inputClass =
   'mt-1 w-full rounded-md border border-line px-3 py-2 focus:border-brand focus:outline-none';
 ---
 
-<form method="POST" action={action} class="max-w-lg space-y-4" data-admin-mutation>
+<form method="POST" action={action} class="mx-auto max-w-5xl space-y-5" data-admin-mutation data-category-form>
   {
     error && (
       <p class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -33,16 +43,13 @@ const inputClass =
     )
   }
 
-  <div>
-    <label class="block text-sm font-medium" for="name">名称</label>
-    <input id="name" name="name" type="text" required value={category?.name ?? ''} class={inputClass} />
-  </div>
-
-  <div>
+  <div class="grid min-w-0 gap-4 rounded-lg border border-line bg-paper p-4 sm:grid-cols-2">
+  <div class="min-w-0">
     <label class="block text-sm font-medium" for="slug">
-      网址别名 <span class="text-faint">（网址标识，留空时根据名称自动生成）</span>
+      网址别名（Slug）
     </label>
-    <input id="slug" name="slug" type="text" value={category?.slug ?? ''} placeholder="根据名称自动生成" class={inputClass} />
+    <input id="slug" name="slug" type="text" value={category?.slug ?? ''} placeholder="例如 premier-league" class={inputClass} aria-describedby="category-slug-help" />
+    <p id="category-slug-help" class="mt-1 text-xs text-muted">使用小写英文字母、数字和连字符。新分类留空时根据英文名称生成，已保存分类留空时沿用原 Slug。</p>
   </div>
 
   <div>
@@ -59,9 +66,37 @@ const inputClass =
       }
     </select>
   </div>
+  </div>
 
-  <div class="flex gap-3 pt-2">
-    <div class="w-full space-y-4">
+  <div class="grid gap-4 lg:grid-cols-2">
+    {content.map(({ language, suffix, name, description, title, meta }) => (
+      <fieldset class="min-w-0 space-y-4 rounded-lg border border-line bg-paper p-4">
+        <legend class="px-2 text-sm font-semibold">{language}内容</legend>
+        <label class="block text-sm font-medium" for={'name' + suffix}>{language}名称</label>
+        <input id={'name' + suffix} name={'name' + suffix} type="text" maxlength="150" required={!suffix}
+          value={name ?? ''} class={inputClass} placeholder={suffix ? '留空时前台显示英文名称' : undefined} />
+        <label class="block text-sm">分类介绍
+          <textarea class={inputClass} name={'description' + suffix} rows="4" maxlength="4000">{description ?? ''}</textarea>
+        </label>
+        <label class="block text-sm">SEO Title
+          <input class={inputClass} name={'seo_title' + suffix} maxlength="200" value={title ?? ''} aria-describedby={'category-title-help' + suffix} />
+          <span id={'category-title-help' + suffix} class="mt-1 block text-xs text-muted">
+            {suffix ? '简明写出分类主题，建议约 25–32 个汉字。' : '建议约 50–60 个英文字符。'} 留空时使用分类名称。
+          </span>
+        </label>
+        <label class="block text-sm">Meta Description
+          <textarea class={inputClass} name={'meta_description' + suffix} rows="3" maxlength="500"
+            aria-describedby={'category-meta-help' + suffix}>{meta ?? ''}</textarea>
+          <span id={'category-meta-help' + suffix} class="mt-1 block text-xs text-muted">
+            {suffix ? '建议约 70–80 个汉字。' : '建议约 140–160 个英文字符。'} 留空时从分类介绍生成。
+          </span>
+        </label>
+      </fieldset>
+    ))}
+  </div>
+
+  <fieldset class="min-w-0 space-y-4 rounded-lg border border-line bg-paper p-4">
+      <legend class="px-2 text-sm font-semibold">分类展示和收录</legend>
       <div data-category-cover class="space-y-2">
         <p class="text-sm font-medium">分类封面</p>
         <img data-cover-preview class="h-28 rounded-md object-contain" alt="" hidden={!cover}
@@ -70,16 +105,15 @@ const inputClass =
         <MediaPicker id="category-cover" label="从素材库选择" />
         <button type="button" data-clear-cover class="rounded-md border border-line px-3 py-2 text-xs">清除封面</button>
       </div>
-      <label class="block text-sm">分类介绍
-        <textarea class={inputClass} name="description" rows="4" maxlength="4000">{category?.description ?? ''}</textarea>
+      <label class="block text-sm">Canonical（只读预览）
+        <input type="url" readonly data-category-canonical data-base={new URL('/collections/', origin).href}
+          data-saved-slug={category?.slug} value={canonical ?? ''} placeholder="填写 Slug 或英文名称后预览" class={inputClass} />
       </label>
-      <label class="block text-sm">SEO Title
-        <input class={inputClass} name="seo_title" maxlength="200" value={category?.seo_title ?? ''} />
-      </label>
-      <label class="block text-sm">Meta Description
-        <textarea class={inputClass} name="meta_description" rows="2" maxlength="500">{category?.meta_description ?? ''}</textarea>
-      </label>
-      <p class="break-all text-sm text-muted">Canonical · {canonical ?? '保存后按分类网址自动生成。'}</p>
+      <p class="text-xs text-muted">最终地址以保存结果为准。中英文分类沿用现有 Canonical 规则。</p>
+      {savedPath && publiclyVisible && <div class="flex flex-wrap gap-4 text-sm text-brand">
+        <a href={savedPath} target="_blank" rel="noopener">预览已保存的英文页 ↗</a>
+        <a href={localizedHref(savedPath, 'zh-CN')} target="_blank" rel="noopener">预览已保存的中文页 ↗</a>
+      </div>}
       <div class="grid grid-cols-2 gap-4">
         <label class="text-sm">收录
           <select class={inputClass} name="robots_index">
@@ -105,8 +139,7 @@ const inputClass =
           <input class={inputClass} name="sort_order" type="number" min="0" max="999999" value={category?.sort_order ?? 0} required />
         </label>
       </div>
-    </div>
-  </div>
+  </fieldset>
 
   <div class="flex gap-3 pt-2">
     <button type="submit" class="rounded-md bg-brand px-5 py-2 font-medium text-on-brand hover:bg-brand-hover">
@@ -117,6 +150,23 @@ const inputClass =
 </form>
 
 <script>
+  import { slugify } from '../products/slug';
+
+  const categoryForm = document.querySelector('[data-category-form]');
+  const canonical = categoryForm?.querySelector<HTMLInputElement>('[data-category-canonical]');
+  const slug = categoryForm?.querySelector<HTMLInputElement>('#slug');
+  const name = categoryForm?.querySelector<HTMLInputElement>('#name');
+  if (canonical && slug && name) {
+    const preview = () => {
+      const saved = canonical.dataset.savedSlug;
+      const manual = slug.value.trim();
+      const proposed = manual === saved ? saved : manual ? slugify(manual) : saved || (name.value.trim() && slugify(name.value));
+      canonical.value = proposed ? canonical.dataset.base + proposed + '/' : '';
+    };
+    slug.addEventListener('input', preview);
+    name.addEventListener('input', preview);
+  }
+
   const cover = document.querySelector('[data-category-cover]');
   const field = cover?.querySelector('input');
   const preview = cover?.querySelector('img');

@@ -32,17 +32,18 @@ const [cover, copy, catalog, categories] = await Promise.all([
 if (query.page > catalog.totalPages) return new Response('Not found', { status: 404 });
 addCacheTags(Astro.response.headers, productCacheTags(catalog.products.map((product) => product.public_id)));
 const categoryCopy = copy.get(category.public_id ?? '');
-const name = categoryCopy?.title ?? category.name;
+const name = categoryCopy?.title || category.name;
 const origin = publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
 const canonical = new URL(queryHref(path, { page: !query.facetView && query.page > 1 ? query.page : undefined }), origin).href;
 const robots = [query.facetView || category.robots_index === 0 ? 'noindex' : 'index', category.robots_follow === 0 ? 'nofollow' : 'follow'].join(', ');
 const image = cover ? mediaUrl(cover.image_key, getConfig().images.baseUrl) : undefined;
-const manualTitle = locale === 'en' ? category.seo_title : undefined;
-const manualMeta = locale === 'en' ? category.meta_description : undefined;
+const manualTitle = locale === 'en' ? category.seo_title : categoryCopy?.seoTitle;
+const manualMeta = locale === 'en' ? category.meta_description : categoryCopy?.metaDescription;
 const generatedMeta = defaultProductMeta(categoryCopy?.body ?? category.description ?? null);
 if (query.facetView) Astro.response.headers.set('cache-control', 'private, no-store');
 ---
 <Layout title={manualTitle || name} exactTitle={!!manualTitle} description={manualMeta || generatedMeta || undefined}
-  exactDescription={!!manualMeta} image={image} imageAlt={name} canonical={canonical} robots={robots}>
+  exactDescription={!!manualMeta} showNonIndexableDescription={locale === 'zh-CN' && !!manualMeta}
+  image={image} imageAlt={name} canonical={canonical} robots={robots}>
   <CollectionView {origin} {category} {categories} {cover} {catalog} />
 </Layout>

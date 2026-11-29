@@ -5,6 +5,7 @@ import CategoryForm from '../../../../features/categories/CategoryForm.astro';
 import {
   getCategoryByPublicId,
   listCategories,
+  listPublicCategories,
   buildTree,
   flattenTree,
   descendantIds,
@@ -19,11 +20,16 @@ const category = publicId ? await getCategoryByPublicId(env.DB, publicId) : null
 if (!category || !publicId) {
   return new Response('未找到记录。', { status: 404 });
 }
-const original = (await translations(env.DB, 'zh-CN', 'category', [publicId])).get(publicId);
+const [copy, visible, categories, descendants] = await Promise.all([
+  translations(env.DB, 'zh-CN', 'category', [publicId]),
+  listPublicCategories(env.DB),
+  listCategories(env.DB),
+  descendantIds(env.DB, category.id),
+]);
 
 // A category can't be moved under itself or one of its descendants — exclude them.
-const blocked = new Set(await descendantIds(env.DB, category.id));
-const parentOptions = flattenTree(buildTree(await listCategories(env.DB))).filter(
+const blocked = new Set(descendants);
+const parentOptions = flattenTree(buildTree(categories)).filter(
   (o) => !blocked.has(o.id) && (o.depth === 0 || o.id === category.parent_id),
 );
 const error = Astro.url.searchParams.get('error');
@@ -35,7 +41,9 @@ const error = Astro.url.searchParams.get('error');
   <CategoryForm
     action={`/api/admin/categories/${category.public_id}`}
     submitLabel="保存修改"
-    category={{ ...category, name: original?.title ?? category.name, description: original?.body ?? category.description }}
+    {category}
+    chinese={copy.get(publicId)}
+    publiclyVisible={visible.some((item) => item.id === category.id)}
     parentOptions={parentOptions}
     error={error}
   />

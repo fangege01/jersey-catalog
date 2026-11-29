@@ -36,6 +36,7 @@ interface Props {
   ogDescription?: string;
   ogType?: 'website' | 'product';
   exactDescription?: boolean;
+  showNonIndexableDescription?: boolean;
   exactTitle?: boolean;
   hasInlineCases?: boolean;
   /** Override the canonical URL. Used where two routes render the same content
@@ -45,7 +46,7 @@ interface Props {
   productLanguagePaths?: Partial<Record<keyof typeof languages, string>>;
 }
 
-const { title, description, image, imageAlt, ogTitle, ogDescription, ogType = 'website', exactTitle, exactDescription, hasInlineCases, productLanguagePaths, canonical: canonicalOverride, robots } = Astro.props;
+const { title, description, image, imageAlt, ogTitle, ogDescription, ogType = 'website', exactTitle, exactDescription, showNonIndexableDescription, hasInlineCases, productLanguagePaths, canonical: canonicalOverride, robots } = Astro.props;
 const config = getConfig();
 const locale = Astro.locals.storeLocale ?? (Astro.url.pathname.startsWith('/admin/') ? 'zh-CN' : 'en');
 const indexable = Astro.locals.storeLocale === undefined || isIndexableStorefrontLocale(locale);
@@ -57,7 +58,7 @@ const teal = import.meta.env.MINSHOP_THEME === 'teal';
 const catalogCategories = teal && isTrafficPath(basePath) ? await listPublicCategories(env.DB) : [];
 const categoryCopy = await translations(env.DB, locale, 'category', catalogCategories.map((category) => category.public_id));
 const categoryLink = (category: typeof catalogCategories[number]) => ({
-  text: categoryCopy.get(category.public_id ?? '')?.title ?? category.name,
+  text: categoryCopy.get(category.public_id ?? '')?.title || category.name,
   href: localizedHref(collectionPath(category.slug), locale),
 });
 const productCollections = childrenOf(catalogCategories, null).map((parent) => ({
@@ -220,7 +221,10 @@ const shell = {
       <meta name="twitter:description" content={desc} />
       {ogImage && <meta name="twitter:image" content={ogImage} />}
       {ogImage && imageAlt && <meta name="twitter:image:alt" content={imageAlt} />}
-    </> : <meta name="robots" content={robots?.includes('nofollow') ? 'noindex, nofollow' : 'noindex'} />}
+    </> : <>
+      <meta name="robots" content={robots?.includes('nofollow') ? 'noindex, nofollow' : 'noindex'} />
+      {showNonIndexableDescription && <meta name="description" content={desc} />}
+    </>}
 
     {/* Progressive image reveal, site-wide. The marker class is added in <head>,
         before any image markup is parsed, so incomplete images start on their

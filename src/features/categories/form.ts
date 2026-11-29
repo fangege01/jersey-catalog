@@ -1,6 +1,7 @@
 import { parsePublicId } from '../ids/publicId';
 import type { D1Database } from '@cloudflare/workers-types';
 import { getMediaByPublicId } from '../media/db';
+import type { ChineseCategoryCopy } from './db';
 
 /** Parsed category form fields (slug + parent resolved by the endpoint). */
 export interface ParsedCategoryForm {
@@ -11,6 +12,7 @@ export interface ParsedCategoryForm {
   description: string | null;
   seo_title: string | null;
   meta_description: string | null;
+  chinese?: ChineseCategoryCopy;
   enabled?: number;
   sort_order?: number;
   robots_index?: number;
@@ -36,6 +38,12 @@ export function parseCategoryForm(
   const description = String(form.get('description') ?? '').trim() || null;
   const seo_title = String(form.get('seo_title') ?? '').trim() || null;
   const meta_description = String(form.get('meta_description') ?? '').trim() || null;
+  const chinese = form.has('name_zh') ? {
+    title: String(form.get('name_zh') ?? '').trim(),
+    body: String(form.get('description_zh') ?? '').trim() || null,
+    seoTitle: String(form.get('seo_title_zh') ?? '').trim() || null,
+    metaDescription: String(form.get('meta_description_zh') ?? '').trim() || null,
+  } : undefined;
   const enabled = !form.has('enabled') ? undefined : form.get('enabled') === '1' ? 1 : 0;
   const sort_order = form.has('sort_order') ? Number(form.get('sort_order')) : undefined;
   const robots_index = !form.has('robots_index') ? undefined : form.get('robots_index') === '1' ? 1 : 0;
@@ -44,10 +52,12 @@ export function parseCategoryForm(
     return { error: '排序须为 0 至 999999 的整数。' };
   }
   if (name.length > 150 || (description?.length ?? 0) > 4000 ||
-      (seo_title?.length ?? 0) > 200 || (meta_description?.length ?? 0) > 500) {
+      (seo_title?.length ?? 0) > 200 || (meta_description?.length ?? 0) > 500 ||
+      (chinese && (chinese.title.length > 150 || (chinese.body?.length ?? 0) > 4000 ||
+        (chinese.seoTitle?.length ?? 0) > 200 || (chinese.metaDescription?.length ?? 0) > 500))) {
     return { error: '分类名称、介绍或 SEO 文案超出长度限制。' };
   }
-  return { data: { name, slugInput, parentPublicId, description, seo_title, meta_description, enabled, sort_order, robots_index, robots_follow } };
+  return { data: { name, slugInput, parentPublicId, description, seo_title, meta_description, chinese, enabled, sort_order, robots_index, robots_follow } };
 }
 
 export async function categoryCover(db: D1Database, form: FormData) {
