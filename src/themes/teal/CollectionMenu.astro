@@ -24,9 +24,12 @@ const all = locale === 'zh-CN' ? '全部商品' : 'All products';
 </details>
 <style>
   .collection-menu{position:relative;}
-  summary{cursor:pointer;list-style:none;padding:.65rem .6rem;}
+  summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:.4rem;padding:.65rem .6rem;border-radius:6px;}
   summary::-webkit-details-marker{display:none;}
+  summary:hover,summary:focus-visible{background:var(--color-surface);}
+  summary:focus-visible{outline:2px solid var(--color-brand);outline-offset:2px;}
   summary[aria-current]{color:var(--color-brand);}
+  details[open]>summary span{transform:rotate(180deg);}
   a{display:block;padding:.45rem .6rem;}
   a:hover{background:var(--color-surface);color:var(--color-brand);}
   .subcategories{margin-inline-start:.6rem;border-inline-start:1px solid var(--color-line);font-size:.9em;}
@@ -34,4 +37,5 @@ const all = locale === 'zh-CN' ? '全部商品' : 'All products';
   @media(min-width:68.01rem){
     .collection-menu>ul{position:absolute;top:100%;left:0;min-width:15rem;max-width:24rem;width:max-content;background:white;padding:.55rem;border:1px solid var(--color-line);border-radius:.7rem;box-shadow:0 12px 24px #112b2b1c;}
   }
+  @media(max-width:68rem){summary{min-height:44px;}}
 </style>

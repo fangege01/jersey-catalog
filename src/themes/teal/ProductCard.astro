@@ -12,12 +12,12 @@ const zh = locale === 'zh-CN';
       {!card.inStock && <span class="absolute top-2 left-2 rounded-full bg-white px-2 py-1 text-xs text-muted">{zh ? '暂时缺货' : 'Out of stock'}</span>}
     </div>
     <div class="card-content">
-      <Heading class="font-bold leading-snug break-words">{card.name}</Heading>
-      <div class="card-meta flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs sm:text-sm">
-        <span class="font-semibold tabular-nums text-brand">
+      <Heading class="card-title">{card.name}</Heading>
+      <div class="card-meta">
+        <span class="card-price tabular-nums text-brand">
           {card.priceFrom && !zh && 'From '}{card.formattedPrice}{card.priceFrom && zh && ' 起'}
         </span>
-        <span class="text-muted">{zh ? '查看详情' : 'View details'} <span aria-hidden="true">→</span></span>
+        <span class="card-details text-muted">{zh ? '查看详情' : 'View details'} <span aria-hidden="true">→</span></span>
       </div>
     </div>
   </a>
@@ -26,7 +26,17 @@ const zh = locale === 'zh-CN';
 .card{min-width:0;overflow:hidden;border-radius:20px;background:white;box-shadow:0 12px 30px rgba(13,148,136,.10);border:1px solid #e6f1ef;}
 .card:hover,.card:focus-within{border-color:#90c8c3;box-shadow:0 16px 34px rgba(13,148,136,.16);}
 .card-link{display:flex;flex-direction:column;height:100%;}
-.card-content{display:flex;flex:1;flex-direction:column;gap:.5rem;padding:1rem;}
-.card-meta{margin-top:auto;}
-@media(max-width:47rem){.card{border-radius:14px;box-shadow:0 5px 16px rgba(13,148,136,.09);}.card-content{padding:.65rem;font-size:.9rem;}.card-meta{align-items:flex-start;flex-direction:column;}}
+.card-content{display:flex;flex:1;flex-direction:column;gap:.75rem;padding:.9rem 1rem;}
+.card-title{font-size:.95rem;font-weight:650;line-height:1.38;overflow-wrap:anywhere;}
+.card-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.25rem .55rem;margin-top:auto;}
+.card-price{font-size:1rem;font-weight:700;line-height:1.25;}
+.card-details{font-size:.8125rem;line-height:1.35;}
+@media(max-width:47rem){
+  .card{border-radius:14px;box-shadow:0 5px 16px rgba(13,148,136,.09);}
+  .card-content{padding:.7rem;gap:.55rem;}
+  .card-title{font-size:.875rem;}
+  .card-meta{align-items:flex-start;flex-direction:column;}
+  .card-price{font-size:.9375rem;}
+  .card-details{font-size:.75rem;}
+}
 </style>

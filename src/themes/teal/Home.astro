@@ -175,6 +175,14 @@ const steps = [
 </section>
 
 <style>
+@font-face {
+  font-family: "Barlow Semi Condensed";
+  src: url("/teal/fonts/barlow-semi-condensed-700-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 .frame{width:min(100% - 3rem,75rem);margin-inline:auto;}
 .hero {
   position: relative;
@@ -203,14 +211,15 @@ const steps = [
 }
 .hero-copy { min-width: 0; container: hero-copy / inline-size; }
 .hero .eyebrow { font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #a9e8fc; font-size: .8rem; }
-.hero h1 { margin: .85rem 0 1.05rem; font-size: clamp(2.15rem, 4vw, 3.25rem); line-height: 1.1; font-weight: 760; letter-spacing: -.042em; overflow-wrap: anywhere; }
+.hero h1 { margin: .7rem 0 1rem; font-family: "Barlow Semi Condensed", var(--font-sans); font-size: clamp(2.125rem, 5vw, 3.75rem); font-weight: 700; line-height: 1.03; letter-spacing: -.015em; overflow-wrap: anywhere; }
 .hero-title, .hero-accent { display: block; text-wrap: balance; }
-.hero-accent { margin-block-start: .28em; color: #a9e8fc; font-weight: 680; font-size: .72em; line-height: 1.18; }
+.hero-accent { margin-block-start: .22em; color: #a9e8fc; font-size: .72em; line-height: 1.12; }
 .hero-accent-item { display: inline-block; max-inline-size: 100%; }
 .hero-accent-dot { margin-inline: .32em; color: #7dd3fc; font-weight: 550; }
 .hero-zh .eyebrow { letter-spacing: .08em; }
-.hero-zh h1 { font-size: clamp(1.95rem, 3.45vw, 3.05rem); line-height: 1.18; letter-spacing: -.025em; font-weight: 770; }
-.hero-zh .hero-accent { font-size: .76em; letter-spacing: .015em; }
+.hero-zh h1 { font-family: var(--font-sans); font-size: clamp(1.875rem, 3.55vw, 3.125rem); line-height: 1.22; letter-spacing: 0; font-weight: 750; line-break: strict; }
+.hero-zh .hero-title { max-inline-size: 14em; }
+.hero-zh .hero-accent { font-size: .68em; line-height: 1.35; letter-spacing: .015em; }
 .hero-copy>p:not(.eyebrow) { max-width: 34rem; line-height: 1.7; color: #e0f5f2; font-size: clamp(1rem,1.32vw,1.1rem); }
 .hero:not(.hero-zh) .hero-copy>p:not(.eyebrow) { max-width: 47ch; text-wrap: pretty; }
 .buttons{display:flex;flex-wrap:wrap;gap:.65rem;margin-top:1.35rem;}
@@ -317,7 +326,7 @@ const steps = [
 .questions summary{font-weight:650;}.questions p{padding-top:.5rem;}
 @media(max-width:62rem){.grid,.steps{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:47rem){.frame{width:calc(100% - 2rem);}.hero{border-radius:0 0 32px 32px;}.hero-layout{grid-template-columns:1fr;gap:1.45rem;padding-block:2.35rem;}.hero-visual{width:min(100%,32rem);}.hero-visual img{aspect-ratio:1.24;}.hero-stats{grid-template-columns:repeat(2,minmax(0,1fr));}.steps,.team-layout{grid-template-columns:1fr;}}
-@media(max-width:27rem){.grid{gap:.65rem;}.box{padding:.8rem;}.box p{font-size:.85rem;}}
+@media(max-width:27rem){.hero .button{padding-inline:.875rem;}.grid{gap:.65rem;}.box{padding:.8rem;}.box p{font-size:.85rem;}}
 </style>
 
 <script>
