@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -20,11 +21,16 @@ const releaseConfig = 'dist/server/fxfsource-production.json';
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const token = process.env.CLOUDFLARE_API_TOKEN;
 const mode = process.argv[2];
-const aiCheck = mode === 'check-ai';
+const prepare = mode === 'prepare-ai';
+const aiCheck = prepare || mode === 'check-ai';
 
-assert.ok(aiCheck || mode === 'check' || mode === 'publish', 'Expected check, check-ai or publish');
+assert.ok(aiCheck || mode === 'check' || mode === 'publish', 'Expected check, check-ai, prepare-ai or publish');
 assert.equal(process.env.CLOUDFLARE_ACCOUNT_ID, account, 'Wrong Cloudflare account');
 assert.ok(token, 'CLOUDFLARE_API_TOKEN is missing from GitHub Secrets');
+if (prepare) {
+  assert.equal(process.env.GITHUB_REF, 'refs/heads/feat/ai-product-workflow');
+  assert.equal(process.env.FXFSOURCE_PREPARE_AI, '1');
+}
 if (mode === 'publish') {
   assert.ok(['refs/heads/main', 'refs/heads/release/fxfsource-20261130'].includes(process.env.GITHUB_REF));
 }
@@ -109,6 +115,7 @@ async function check() {
     ['BUCKET', 'jersey-catalog-images'], ['FILES', 'jersey-catalog-files'],
   ]);
   const bindings = new Map(settings.bindings.map(binding => [binding.name, binding]));
+  let needsKek = false;
   assert.equal(bindings.get('DB')?.id, database);
   for (const item of config.r2_buckets) assert.equal(bindings.get(item.binding)?.bucket_name, item.bucket_name);
   for (const item of config.kv_namespaces) {
@@ -129,12 +136,17 @@ async function check() {
     } else {
       problems.push(bookmark.reason?.message ?? 'D1 Time Travel bookmark unavailable');
     }
-    if (bindings.get('SECRETS_KEK')?.type !== 'secret_text') problems.push('SECRETS_KEK is missing');
-    else note('SECRETS_KEK binding exists. Its value was not requested.');
+    const secrets = await cloudflare(`${scriptPath}/secrets`);
+    needsKek = !secrets.some(secret => secret.name === 'SECRETS_KEK' && secret.type === 'secret_text');
+    if (needsKek && !prepare) problems.push('SECRETS_KEK is missing');
+    if (!needsKek) note('SECRETS_KEK binding exists. Its value was not requested.');
     if (queues.status === 'rejected') {
       problems.push(queues.reason.message);
     } else {
-      const queue = queues.value.find(item => item.queue_name === aiQueue);
+      let queue = queues.value.find(item => item.queue_name === aiQueue);
+      if (!queue && prepare && !problems.length) {
+        queue = await cloudflare(`/accounts/${account}/queues`, { queue_name: aiQueue });
+      }
       if (!queue) {
         problems.push(`Production queue ${aiQueue} is missing`);
       } else {
@@ -164,7 +176,42 @@ async function check() {
   }
   writeFileSync(releaseConfig, JSON.stringify(config, null, 2));
   note('Cloudflare resource checks passed.');
-  return { previousVersion: previous[0].version_id, data };
+  return { previousVersion: previous[0].version_id, data, needsKek };
+}
+
+async function stageAiVersion(previousVersion, needsKek) {
+  const subdomain = await cloudflare(`${scriptPath}/subdomain`);
+  assert.equal(subdomain.previews_enabled, false, 'Production Worker previews must already be disabled before uploading an inactive AI version');
+  const tag = `ai-stage-${process.env.GITHUB_SHA.slice(0, 12)}`;
+  const versions = await cloudflare(`${scriptPath}/versions?per_page=25`);
+  const existing = versions.items?.find(item => item.annotations?.['workers/tag'] === tag);
+  const args = ['versions', 'upload', '--config', releaseConfig, '--keep-vars', '--tag', tag];
+  let temporary;
+  try {
+    if (needsKek && !existing) {
+      const [row] = await query("SELECT COUNT(*) AS count FROM settings WHERE key LIKE 'enc:%' AND value IS NOT NULL AND value != ''");
+      assert.equal(row.count, 0, 'Existing encrypted production settings require the original encryption key');
+      temporary = mkdtempSync(join(process.env.RUNNER_TEMP, 'fxfsource-ai-'));
+      const filename = join(temporary, 'secrets.json');
+      writeFileSync(filename, JSON.stringify({ SECRETS_KEK: randomBytes(32).toString('base64') }), { mode: 0o600 });
+      args.push('--secrets-file', filename);
+    }
+    const version = existing?.id ?? wrangler(args, true).match(/Worker Version ID:\s*([0-9a-f-]+)/i)?.[1];
+    assert.ok(uuid.test(version), 'Could not identify the staged AI version');
+    const [details, deployments] = await Promise.all([
+      cloudflare(`${scriptPath}/versions/${version}`), cloudflare(`${scriptPath}/deployments`),
+    ]);
+    const versionBindings = Object.values(details.resources?.bindings ?? {});
+    assert.ok(versionBindings.some(binding => binding.name === 'SECRETS_KEK' && binding.type === 'secret_text'),
+      'Staged version is missing its encryption binding');
+    assert.ok(versionBindings.some(binding => binding.name === aiQueueBinding && binding.type === 'queue'),
+      'Staged version is missing its AI queue binding');
+    assert.deepEqual(deployments.deployments?.[0]?.versions?.map(item => item.version_id), [previousVersion],
+      'The active production version changed during preparation');
+    note(`AI candidate staged as ${version}. Active production version remains ${previousVersion}.`);
+  } finally {
+    if (temporary) rmSync(temporary, { recursive: true });
+  }
 }
 
 async function checkAiMigration(data) {
@@ -191,7 +238,8 @@ async function smoke() {
   }
 }
 
-const { previousVersion, data } = await check();
+const { previousVersion, data, needsKek } = await check();
+if (prepare) await stageAiVersion(previousVersion, needsKek);
 if (mode === 'publish') {
   const bookmark = await cloudflare(`${databasePath}/time_travel/bookmark`);
   assert.ok(bookmark.bookmark, 'Production D1 recovery point unavailable');

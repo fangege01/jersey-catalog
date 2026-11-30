@@ -4,9 +4,18 @@ on:
   push:
     branches: [feat/ai-product-workflow]
   workflow_dispatch:
+    inputs:
+      prepare:
+        description: Create the production AI queue and stage an inactive Worker version
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+concurrency:
+  group: fxfsource-production-release
+  cancel-in-progress: false
 
 jobs:
   preflight:
@@ -26,8 +35,15 @@ jobs:
       - run: npm run build
       - run: npm run deploy -- --skip-build --preflight-only
       - name: Check production resources with read-only requests
+        if: ${{ !inputs.prepare && github.event.head_commit.message != 'Prepare production AI release without activation' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node scripts/fxfsource-production.mjs check-ai
+      - name: Prepare production AI resources without activating a version
+        if: github.ref == 'refs/heads/feat/ai-product-workflow' && (inputs.prepare || github.event.head_commit.message == 'Prepare production AI release without activation')
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FXFSOURCE_PREPARE_AI: '1'
+        run: node scripts/fxfsource-production.mjs prepare-ai
       - name: Package the production configuration locally
         run: npx --no-install wrangler versions upload --dry-run --config dist/server/fxfsource-production.json
