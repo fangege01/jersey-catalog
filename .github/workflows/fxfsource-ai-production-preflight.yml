@@ -35,15 +35,16 @@ jobs:
       - run: npm run build
       - run: npm run deploy -- --skip-build --preflight-only
       - name: Check production resources with read-only requests
-        if: ${{ !inputs.prepare && github.event.head_commit.message != 'Prepare production AI release without activation' }}
+        if: ${{ !inputs.prepare && github.event.head_commit.message != 'Disable production Version URLs and stage AI candidate' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node scripts/fxfsource-production.mjs check-ai
       - name: Prepare production AI resources without activating a version
-        if: github.ref == 'refs/heads/feat/ai-product-workflow' && (inputs.prepare || github.event.head_commit.message == 'Prepare production AI release without activation')
+        if: github.ref == 'refs/heads/feat/ai-product-workflow' && (inputs.prepare || github.event.head_commit.message == 'Disable production Version URLs and stage AI candidate')
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           FXFSOURCE_PREPARE_AI: '1'
+          FXFSOURCE_DISABLE_VERSION_URLS: ${{ github.event.head_commit.message == 'Disable production Version URLs and stage AI candidate' && '1' || '0' }}
         run: node scripts/fxfsource-production.mjs prepare-ai
       - name: Package the production configuration locally
         run: npx --no-install wrangler versions upload --dry-run --config dist/server/fxfsource-production.json
