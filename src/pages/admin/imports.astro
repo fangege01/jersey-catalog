@@ -219,7 +219,7 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
         </section>
         <section class={panel}>
           <h2 class="text-lg font-semibold">批发价格确认</h2>
-          <p class="text-sm text-muted">商品编辑页会为未保存报价的草稿预填可核实的同档单价。保存后，正文会按实际阶梯报价计算每件比 1–9 件档省多少。</p>
+          <p class="text-sm text-muted">商品编辑页会为未保存报价的草稿预填可核实的同档单价。保存后，正文会显示实际起售价，完整档位见商品详情页的阶梯报价表。</p>
           <details>
             <summary class="cursor-pointer text-sm font-semibold">查看来源参考价格和同档建议</summary>
             {!!source?.offers.length&&<ul class="space-y-1 pt-2 text-sm">

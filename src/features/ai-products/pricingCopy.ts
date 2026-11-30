@@ -10,16 +10,19 @@ const priceSubheading = /^(?:#{2,6}[ \t]+|\*\*|__)?(?:bulk(?: order)? discounts?
 export function syncWholesaleDescription(description: string | null,
   product: Pick<Product, 'price_cents' | 'wholesale_prices' | 'currency'>, chinese = false) {
   const prices = [product.price_cents, ...readWholesalePrices(product.wholesale_prices)];
-  const money = (cents: number) => formatMoney(cents, product.currency);
-  const items = wholesaleRanges.flatMap((label, index) => {
-    const price = prices[index];
-    if (!price || price <= 0) return [];
-    const savings = product.price_cents > 0 ? product.price_cents - price : 0;
-    if (chinese) return [`- ${label} 件：每件 ${money(price)}${savings > 0 ? `（较 1–9 件档每件省 ${money(savings)}）` : ''}`];
-    return [`- ${label} pieces: ${money(price)} per piece${savings > 0 ? ` (save ${money(savings)} per piece vs. the 1–9 tier)` : ''}`];
-  });
   const heading = chinese ? '批发定价' : 'Wholesale Pricing';
-  const confirmed = [`## ${heading}`, '', ...(items.length ? items : [chinese ? '报价待确认。' : 'Pricing is pending confirmation.'])];
+  const minimum = prices.reduce<number | null>((best, price, index) =>
+    price && price > 0 && (best === null || price < prices[best]!) ? index : best, null);
+  const confirmed = [`## ${heading}`, ''];
+  if (minimum === null) {
+    confirmed.push(chinese ? '报价待确认。' : 'Pricing is pending confirmation.');
+  } else {
+    const amount = formatMoney(prices[minimum]!, product.currency);
+    const range = wholesaleRanges[minimum];
+    confirmed.push(chinese ? '批发单价按采购数量计算，具体报价请见上方价目表。' : 'Wholesale rates vary by order quantity. See the pricing table above for the full breakdown.', '',
+      chinese ? `- **批发起价**为每件 ${amount}（${range} 件档）。`
+        : `- **Starting unit price:** ${amount} per piece for orders of ${range} pieces.`);
+  }
   const lines = productMarkdownSource(description ?? '').replace(/\r\n?/gu, '\n').split('\n');
   const output: string[] = [];
   let inserted = false;
