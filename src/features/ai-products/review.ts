@@ -10,6 +10,25 @@ import { workflowSettings } from './settings';
 import type { ImageReview } from './workflow';
 import type { PriceReference } from './source';
 
+export interface ImageSuggestion {
+  imageId: string;
+  state: ImageReview['state'] | 'waiting';
+  suggestion: string | null;
+  match: ImageReview['match_level'];
+  error: string | null;
+  reference: number | null;
+}
+
+export async function imageSuggestions(productId:number):Promise<ImageSuggestion[]> {
+  const result=await env.DB.prepare(`SELECT i.public_id AS imageId,
+    COALESCE(r.state,'waiting') AS state,
+    CASE WHEN r.state='ready' THEN json_extract(r.analysis_json,'$.alt') END AS suggestion,
+    r.match_level AS match,r.error,r.reference_index AS reference
+    FROM product_images i LEFT JOIN ai_product_image_reviews r ON r.image_id=i.id AND r.image_key=i.image_key
+    WHERE i.product_id=? AND i.public_id IS NOT NULL`).bind(productId).all<ImageSuggestion>();
+  return result.results;
+}
+
 export const priceRanges = [[1,9],[10,49],[50,199],[200,null]] as const;
 
 export function suggestedTiers(offers:PriceReference[], adjustmentCents: number | null) {

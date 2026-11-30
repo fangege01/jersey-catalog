@@ -18,6 +18,7 @@ import { zonesRequireWeight } from '../shipping/calculator';
 import { formatWeightValue } from '../shipping/weight';
 import { shippingFor } from '../shipping/effective';
 import { localizedProduct, translations } from '../i18n/db';
+import { imageSuggestions } from '../ai-products/review';
 
 interface Props { mode: 'create' | 'edit'; product?: Product | null }
 const { mode, product = null } = Astro.props;
@@ -36,6 +37,8 @@ const publication = product ? await env.DB.prepare('SELECT published_at, image_c
 const original = product && publicId ? localizedProduct(product, (await translations(env.DB, 'zh-CN', 'product', [publicId])).get(publicId)) : null;
 const selectedCategoryIds = product ? (await categoriesForProduct(env.DB, product.id)).map((c) => c.id) : [];
 const images = product ? await listProductImages(env.DB, product.id) : [];
+const aiImages = new Map((aiJob&&product ? await imageSuggestions(product.id) : []).map(image=>[image.imageId,image]));
+const aiStates = {waiting:'等待识别',queued:'等待识别',running:'正在分析这张图片…',ready:'已分析实际图片',failed:'识别失败'};
 const error = Astro.url.searchParams.get('error');
 
 // Variants + extras (show all, including any inactive, so the admin sees everything).
@@ -272,8 +275,27 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
                 <form method="POST" action={galleryAction} data-image-seo-form class="mt-3 min-w-0 space-y-3">
                   <input type="hidden" name="_action" value="seo" />
                   <input type="hidden" name="image_id" value={img.public_id} />
+                  {aiJob&&<section class="min-w-0 space-y-2 rounded-md border border-line bg-paper p-3 text-sm"
+                    data-ai-image-review data-ai-image-state={aiImages.get(img.public_id??'')?.state??'waiting'}>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <strong>AI ALT 建议</strong>
+                      <span class="text-xs text-muted" data-ai-review-status role="status">
+                        {aiStates[aiImages.get(img.public_id??'')?.state??'waiting']}
+                      </span>
+                    </div>
+                    <p class="break-words empty:hidden" data-ai-alt-proposal>{aiImages.get(img.public_id??'')?.suggestion??''}</p>
+                    <p class="text-xs text-muted empty:hidden" data-ai-alt-match>
+                      {aiImages.get(img.public_id??'')?.match==='low'?'与来源图差异较大。请按这张实际图片确认描述。':''}
+                    </p>
+                    <p class="text-xs text-red-700 empty:hidden" data-ai-alt-error>{aiImages.get(img.public_id??'')?.error??''}</p>
+                    <button type="button" data-use-ai-alt hidden={!aiImages.get(img.public_id??'')?.suggestion}
+                      class="rounded-md border border-line px-2.5 py-1 text-xs font-medium text-brand">填入 ALT</button>
+                    <input type="hidden" name="confirm_ai_alt" value="1" />
+                    <input type="hidden" name="current_alt" value={img.alt??''} />
+                    <input type="hidden" name="reference" value={aiImages.get(img.public_id??'')?.reference??''} data-ai-reference />
+                  </section>}
                   <ImageSeoFields image={img} />
-                  <button type="submit" class="rounded-md bg-brand px-3 py-2 text-xs font-medium text-on-brand">保存图片 SEO</button>
+                  <button type="submit" class="rounded-md bg-brand px-3 py-2 text-xs font-medium text-on-brand">{aiJob?'确认并保存 ALT':'保存图片 SEO'}</button>
                   <p data-image-seo-status role="status" aria-live="polite" class="text-sm min-h-5 empty:hidden"></p>
                 </form>
               </details>
@@ -555,6 +577,7 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
     import { adminRequestError, confirmAdminDeletion, notifyAdmin, startAdminSubmission } from '../admin/notifications.browser';
     import { convertFormImages } from './productImageBrowser';
     import { saveImageSeoFromEditor } from './productImageSeoClient';
+    import { followAiImageReviews } from './aiImageReviewClient';
     const list = document.querySelector('[data-gallery][data-action]');
     if (list instanceof HTMLElement) {
       const action = list.dataset.action || '';
@@ -586,6 +609,7 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
         });
       }).observe(list, { childList: true });
       enableHandleReorder(list, persistOrder, 'grid');
+      followAiImageReviews(list, action);
 
       list.closest('section')?.addEventListener('submit', async (e) => {
         const form = e.target;

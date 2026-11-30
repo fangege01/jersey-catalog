@@ -19,10 +19,20 @@ import { purgeCacheTags } from '../../../../../features/cache/purge';
 import { productImageAlt, productImageFilenameFromKey } from '../../../../../features/products/imageSeo';
 import { selectedProductWebp, storeProductWebp, strictProductWebp } from '../../../../../features/products/productImageUpload';
 import { PRODUCT_IMAGE_BATCH, PRODUCT_IMAGE_BATCH_BYTES, ProductImageInputError } from '../../../../../features/products/webp';
-import { queueProductImages } from '../../../../../features/ai-products/review';
-import { dispatchAiWork } from '../../../../../features/ai-products/workflow';
+import { confirmImageAlt, imageSuggestions, queueProductImages } from '../../../../../features/ai-products/review';
+import { dispatchAiWork, workflowError } from '../../../../../features/ai-products/workflow';
 
 export const prerender = false;
+
+export const GET: APIRoute = async ({ params }) => {
+  const id=parsePublicId(params.id,'product');
+  const product=id?await getProductByPublicId(env.DB,id):null;
+  if(!product||product.active||
+    !(await env.DB.prepare('SELECT 1 FROM ai_product_jobs WHERE product_id=?').bind(product.id).first())) {
+    return new Response(null,{status:404});
+  }
+  return Response.json(await imageSuggestions(product.id),{headers:{'cache-control':'private, no-store'}});
+};
 
 // POST /api/admin/products/:id/images — manage a product's image gallery.
 // :id is the prod_ public ID; gallery rows are addressed by their pimg_ public
@@ -149,11 +159,25 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     const value = productImageAlt(form.get('alt'));
     if (!form.has('alt') || 'error' in value) return fail('error' in value ? value.error : '缺少 ALT 字段。', 422);
     let saved: { alt: string } | null;
-    try {
-      saved = await setProductImageAlt(env.DB, id, imageId, img.image_key, value.alt);
-    } catch (error) {
-      console.error('Product image ALT write failed', id, imageId, error);
-      return fail('数据库未能保存图片 ALT，请重试。', 500);
+    const confirmation=form.get('confirm_ai_alt')==='1';
+    if(confirmation){
+      const job=await env.DB.prepare('SELECT json_array_length(reference_json) AS refs FROM ai_product_jobs WHERE product_id=?')
+        .bind(id).first<{refs:number}>();
+      if(!job || product.active) return fail('此图片不属于待审核的 AI 草稿。',409);
+      form.set('image',img.public_id??'');
+      try {
+        await confirmImageAlt(product,form,job.refs);
+        saved={alt:value.alt};
+      } catch(error) {
+        return fail(workflowError(error),422);
+      }
+    } else {
+      try {
+        saved = await setProductImageAlt(env.DB, id, imageId, img.image_key, value.alt);
+      } catch (error) {
+        console.error('Product image ALT write failed', id, imageId, error);
+        return fail('数据库未能保存图片 ALT，请重试。', 500);
+      }
     }
     if (!saved) return fail('图片记录已移除，请刷新后重试。', 404);
     try {
