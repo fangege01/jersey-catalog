@@ -7,6 +7,8 @@ import { getProduct, listProductImages } from '../../features/products/db';
 import { mediaUrl } from '../../features/media/url';
 import { policies, workflowSettings } from '../../features/ai-products/settings';
 import { publicationIssues, suggestedTiers } from '../../features/ai-products/review';
+import { aiProductDescription } from '../../features/ai-products/descriptionCopy';
+import { productMarkdownSource } from '../../features/products/richFormat';
 import type { ImageReview, ReferencePhoto, WorkflowJob } from '../../features/ai-products/workflow';
 import type { ImageFacts } from '../../features/ai-products/models';
 import type { SourceProduct } from '../../features/ai-products/source';
@@ -21,6 +23,8 @@ const job=/^[a-f0-9-]{36}$/u.test(rawId)?await env.DB.prepare('SELECT * FROM ai_
 const product=job?.product_id?await getProduct(env.DB,job.product_id):null;
 const ready=!!product&&!product.active;
 const source=job?.source_json?JSON.parse(job.source_json) as SourceProduct:null;
+const suggestedDescription=product&&source?.detailReview?.markdown
+  ? productMarkdownSource(aiProductDescription(source.detailReview.markdown,settings.policies,product)) : '';
 const references=job?JSON.parse(job.reference_json) as ReferencePhoto[]:[];
 const gallery=product?await listProductImages(env.DB,product.id):[];
 const rows=product?await env.DB.prepare('SELECT r.* FROM ai_product_image_reviews r JOIN product_images i ON i.id=r.image_id WHERE i.product_id=?').bind(product.id).all<ImageReview>():null;
@@ -151,7 +155,7 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
           <summary class="cursor-pointer text-lg font-semibold">来源正文改写</summary>
           <p class="text-sm text-muted">按来源段落和列表生成正文建议。价格、定制、运输及联系信息使用本站确认的资料。</p>
           {source?.detailReview&&<label class="block text-sm">改写后的商品正文（可复制）
-            <textarea class={field} readonly rows="9">{source.detailReview.markdown}</textarea>
+            <textarea class={field} readonly rows="9">{suggestedDescription}</textarea>
             <span class="text-xs text-muted">仅供核对。{source.detailReview.skipped>0&&`来源报价、商业政策或无法核实的文字共 ${source.detailReview.skipped} 块，保留在来源参考里。`}</span>
           </label>}
           <form action={action} method="post" data-admin-mutation>
