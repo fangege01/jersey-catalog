@@ -4,7 +4,7 @@ import { getConfig } from '../../../config';
 import { getProduct } from '../../../features/products/db';
 import { testText, testVision } from '../../../features/ai-products/modelProbe';
 import { classifyLinks, collectProduct, type SourceProduct } from '../../../features/ai-products/source';
-import { modelKeys, rotateModelKeys, saveModelTests, updateWorkflowSettings, workflowSettings } from '../../../features/ai-products/settings';
+import { modelKey, rotateModelKeys, saveModelTests, updateWorkflowSettings, workflowSettings } from '../../../features/ai-products/settings';
 import { dispatchAiWork, queueSources, workflowError, type ReferencePhoto, type WorkflowJob } from '../../../features/ai-products/workflow';
 import { confirmImageAlt, queueProductImages } from '../../../features/ai-products/review';
 
@@ -50,10 +50,10 @@ export const POST:APIRoute=async({request,redirect})=>{
     if(['settings','test','rotate-keys'].includes(action)){
       if(action==='settings') await updateWorkflowSettings(form);
       if(action==='rotate-keys') await rotateModelKeys();
-      const [settings,keys]=await Promise.all([workflowSettings(),modelKeys()]);
+      const [settings,key]=await Promise.all([workflowSettings(),modelKey()]);
       const [text,vision]=await Promise.allSettled([
-        testText(settings,keys.text),
-        testVision(settings,keys.vision),
+        testText(settings,key),
+        testVision(settings,key),
       ]);
       const stamp=(result:PromiseSettledResult<void>)=>
         result.status==='rejected'?workflowError(result.reason):'已连接';
@@ -62,7 +62,7 @@ export const POST:APIRoute=async({request,redirect})=>{
         throw new Error('模型设置已经修改，请重新测试。');
       }
       if(test.text!=='已连接'||test.vision!=='已连接')throw new Error('连接测试未通过，请查看各模型的测试结果。');
-      return success('文字和图片模型连接测试通过。');
+      return success('文字生成和图片识别测试均通过。');
     }
     if(action==='submit'){
       if(!env.AI_PRODUCT_QUEUE) throw new Error('隔离 Worker 尚未配置商品任务队列。');

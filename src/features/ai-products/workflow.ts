@@ -5,7 +5,7 @@ import { uniqueSlug } from '../products/slug';
 import { productImageFormat } from '../products/webp';
 import { collectProduct, readSourceImage, RetryableSourceError, type SourceProduct } from './source';
 import { generateCopy, visualProvider, type ImageFacts } from './models';
-import { modelKeys, workflowSettings } from './settings';
+import { modelKey, workflowSettings } from './settings';
 
 export interface ReferencePhoto { url:string; objectKey?:string; facts?:ImageFacts; error?:string }
 export interface WorkflowJob {
@@ -63,7 +63,7 @@ async function claimJob(lease:string) {
 
 async function completeJob(job:WorkflowJob, lease:string) {
   const settings=await workflowSettings();
-  const keys=await modelKeys();
+  const key=await modelKey();
   if(settings.test?.text!=='已连接'||settings.test?.vision!=='已连接') throw new Error('请先完成文字和图片模型测试。');
   if(job.stage==='source') {
     const source=await collectProduct(job.source_url,settings.hosts,settings.imageHosts);
@@ -76,8 +76,8 @@ async function completeJob(job:WorkflowJob, lease:string) {
   if(!source) throw new Error('缺少已采集的来源资料。');
   const photos=JSON.parse(job.reference_json) as ReferencePhoto[];
   if(job.stage==='reference') {
-    if(!keys.vision) throw new Error('请配置视觉模型密钥后重试。');
-    const visual=visualProvider(settings,keys.vision);
+    if(!key) throw new Error('请配置 DeepSeek API Key 后重试。');
+    const visual=visualProvider(settings,key);
     const remaining=photos.map((photo,index)=>({photo,index})).filter(({photo})=>!photo.facts&&!photo.error).slice(0,3);
     const results=await Promise.all(remaining.map(async ({photo,index})=>{
       try {
@@ -106,7 +106,7 @@ async function completeJob(job:WorkflowJob, lease:string) {
     return;
   }
   if(job.stage!=='copy') return;
-  const copy=await generateCopy(settings,keys.text,source,photos.flatMap(photo=>photo.facts?[photo.facts]:[]));
+  const copy=await generateCopy(settings,key,source,photos.flatMap(photo=>photo.facts?[photo.facts]:[]));
   const year=copy.releaseYear;
   const slug=await uniqueSlug(env.DB,copy.slug);
   const publicId=generatePublicId('product');
@@ -133,8 +133,8 @@ async function processImage() {
     const bytes=new Uint8Array(await image.arrayBuffer());
     const type=productImageFormat(bytes);
     if(type!=='image/webp')throw new Error('请先上传真实 WebP 商品图片。');
-    const [settings,keys]=await Promise.all([workflowSettings(),modelKeys()]);
-    const facts=await visualProvider(settings,keys.vision).analyze({bytes,type});
+    const [settings,key]=await Promise.all([workflowSettings(),modelKey()]);
+    const facts=await visualProvider(settings,key).analyze({bytes,type});
     const match=matchReference(facts,JSON.parse(row.reference_json));
     await env.DB.prepare("UPDATE ai_product_image_reviews SET state='ready',analysis_json=?,reference_index=?,match_level=?,error=NULL,lease=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE image_id=? AND lease=?")
       .bind(JSON.stringify(facts),match.index,match.level,review.image_id,lease).run();

@@ -21,8 +21,7 @@ export type SecretName =
   | 'turnstile_secret_key'
   | 'lnbits_api_key'
   | 'phoenixd_password'
-  | 'deepseek_product_key'
-  | 'deepseek_vision_key';
+  | 'deepseek_product_key';
 
 export const SECRET_NAMES: readonly SecretName[] = [
   'stripe_secret_key',
@@ -45,7 +44,7 @@ function kek(): string | null {
   return nonEmpty(env.SECRETS_KEK);
 }
 
-const isAiKey = (name: SecretName) => name === 'deepseek_product_key' || name === 'deepseek_vision_key';
+const isAiKey = (name: SecretName) => name === 'deepseek_product_key';
 
 async function version(key: string) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
