@@ -8,7 +8,7 @@ import { readWholesalePrices, wholesaleRanges } from '../products/wholesale';
 import { disallowedCopy } from './models';
 import { workflowSettings } from './settings';
 import type { ImageReview } from './workflow';
-import type { PriceReference } from './source';
+import { priceRanges, type PriceReference } from './sourcePricing';
 
 export interface ImageSuggestion {
   imageId: string;
@@ -28,8 +28,6 @@ export async function imageSuggestions(productId:number):Promise<ImageSuggestion
     WHERE i.product_id=? AND i.public_id IS NOT NULL`).bind(productId).all<ImageSuggestion>();
   return result.results;
 }
-
-export const priceRanges = [[1,9],[10,49],[50,199],[200,null]] as const;
 
 export function suggestedTiers(offers:PriceReference[], adjustmentCents: number | null) {
   if (adjustmentCents === null) return [];

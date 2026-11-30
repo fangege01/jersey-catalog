@@ -33,11 +33,15 @@ const mock=async request=>{
     if(url.pathname==='/redirect')return MockResponse.redirect('https://private-fixtures.com/private');
     const product={'@type':'Product',name:'Argentina 2026 Special Edition 03 Football Shirt',description:'Blue geometric football shirt from a mock catalog.',image:['https://images-fixtures.com/front.webp','https://images-fixtures.com/back.webp','https://catalog-fixtures.com/blocked.webp'],additionalProperty:[{name:'Team',value:'Argentina'}],
       offers:{'@type':'AggregateOffer',priceCurrency:'USD',lowPrice:'49.99',highPrice:'99.99',priceSpecification:[
-        {price:'99.99',referenceQuantity:{value:1,unitCode:'C62'},description:'Sample: 1-9 pcs'},
+        {price:'14+',referenceQuantity:{value:1,unitCode:'C62'},description:'Sample: 1-9 pcs'},
         {price:'49.99',referenceQuantity:{value:10,unitCode:'C62'},description:'Wholesale: 10+ pcs'},
         {price:'1.00',referenceQuantity:{value:20,unitCode:'C62'},description:'Wholesale: 10-49 pcs'},
       ]}};
-    return new MockResponse('<html><h1>Source fixture</h1><script type="application/ld+json">'+JSON.stringify(product)+'</script></html>',{headers:{'content-type':'text/html'}});
+    const tiers='<table><tr><th>Wholesale price (USD)</th><th>From / piece</th></tr>'+
+      '<tr><td>1 &ndash; 9 pcs (sample)</td><td>$14+</td></tr><tr><td>10 – 49 pcs</td><td>$12+</td></tr>'+
+      '<tr><td>50 – 199 pcs &middot; save $1</td><td><strong>$10+</strong></td></tr>'+
+      '<tr><td>200+ pcs · save $2</td><td>$9+</td></tr></table>';
+    return new MockResponse('<html><h1>Source fixture</h1>'+tiers+'<script type="application/ld+json">'+JSON.stringify(product)+'</script></html>',{headers:{'content-type':'text/html'}});
   }
   if(url.hostname==='api.deepseek.com'){
     if(request.headers.get('authorization')!=='Bearer '+secret)return new MockResponse('',{status:401});
@@ -142,8 +146,11 @@ try{
   await ready(async()=>{const rows=await jobs();return rows.some(x=>x.status==='done')&&rows.some(x=>x.status==='failed');});
   const first=(await jobs()).find(row=>row.source_url===example);
   assert.deepEqual(JSON.parse(first.source_json).offers,[
-    {amount:99.99,currency:'USD',min:1,max:9},
+    {amount:14,currency:'USD',min:1,max:9},
     {amount:49.99,currency:'USD',min:10,max:null},
+    {amount:12,currency:'USD',min:10,max:49},
+    {amount:10,currency:'USD',min:50,max:199},
+    {amount:9,currency:'USD',min:200,max:null},
   ]);
   const failed=(await jobs()).find(row=>row.status==='failed');
   assert.match(failed.error,/HTTP 403/);
@@ -159,7 +166,12 @@ try{
   assert.equal(draft.price_cents,0);
   assert.equal(draft.release_year,2026);
   assert.match(draft.description,/Pricing is pending confirmation/);
-  assert.doesNotMatch(draft.description,/99\.99/);
+  assert.doesNotMatch(draft.description,/\$14/);
+  const defaults=JSON.parse(draft.detail_sections);
+  assert.deepEqual(defaults.source,defaults.english);
+  assert.match(defaults.source.quoteNote,/Customization/);
+  assert.match(defaults.source.specifications,/Product Specifications/);
+  assert.match(defaults.source.shippingPayment,/Shipping & Payment/);
   assert.match(draft.description,/DHL with tracking/);
   assert.ok(draft.seo_title&&draft.meta_description);
   assert.equal(JSON.parse(first.reference_json).length,2);
@@ -200,6 +212,10 @@ try{
   const suggestions=await (await get(imagePath)).json();
   assert.equal(suggestions.find(row=>row.imageId===gallery[1].public_id).suggestion,unrelated.alt);
   const editPage=await (await get('/admin/products/'+draft.public_id+'/edit')).text();
+  for(const [field,value] of Object.entries({price:14,wholesale_10:12,wholesale_50:10,wholesale_200:9})) {
+    assert.match(editPage,new RegExp(`name="${field}"[^>]*value="${value}"`));
+  }
+  assert.match(editPage,/已从来源页预填同档单价/);
   assert.match(editPage,/AI ALT 建议/);
   assert.match(editPage,/Close-up of white sleeve and black cuff/);
   const confirmed=await request(imagePath,{method:'POST',headers:{cookie,origin,accept:'application/json'},
@@ -215,6 +231,19 @@ try{
   const form={name:draft.name,description:draft.description+'\n\n## Notes\n\nMerchant wording.',slug:draft.slug,seo_title:draft.seo_title,meta_description:draft.meta_description,
     release_year:'2026',price:'12',wholesale_10:'10',wholesale_50:'9',wholesale_200:'8',active:'on',primary_category:'cat_bbbbbbbbbb'};
   const product='/api/admin/products/'+draft.public_id;
+  const {active,...pending}=form;
+  const editedDefaults={quoteNote:'',specifications:'Merchant specifications.',shippingPayment:defaults.source.shippingPayment};
+  assert.doesNotMatch((await post(product,{...pending,...editedDefaults,wholesale_200:''})).headers.get('location'),/error=/);
+  const saved=await db.prepare('SELECT price_cents,wholesale_prices,detail_sections FROM products WHERE id=?').bind(draft.id).first();
+  assert.equal(saved.price_cents,1200);
+  assert.deepEqual(JSON.parse(saved.wholesale_prices),[1000,900,null]);
+  assert.deepEqual(JSON.parse(saved.detail_sections).source,editedDefaults);
+  const reopened=await (await get('/admin/products/'+draft.public_id+'/edit')).text();
+  const finalTier=reopened.match(/<input\b[^>]*name="wholesale_200"[^>]*>/)?.[0];
+  assert.ok(finalTier);
+  assert.doesNotMatch(finalTier,/\bvalue="[^"]+"/);
+  assert.match(reopened,/Merchant specifications\./);
+  assert.doesNotMatch(reopened,/Add player names and numbers for/);
   assert.match((await post(product,form)).headers.get('location'),/error=/);
   const published=await post(product,{...form,approve_ai_publish:'1'});
   assert.equal(published.headers.get('location'),'/admin/products');

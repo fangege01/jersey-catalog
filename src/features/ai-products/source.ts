@@ -1,6 +1,6 @@
 import { productImageFormat } from '../products/webp';
 import { readImageDimensions } from '../media/dimensions';
-import { readSourcePrices, type PriceReference } from './sourcePricing';
+import { readSourcePrices, readVisibleSourcePrices, type PriceReference } from './sourcePricing';
 export type { PriceReference } from './sourcePricing';
 
 const MAX_HTML = 2 * 1024 * 1024;
@@ -175,6 +175,9 @@ export async function collectProduct(raw: string, hosts: readonly string[], imag
   const ogImages: string[] = [];
   const gallery: string[] = [];
   const structured: JsonRecord[] = [];
+  const priceTables: string[][] = [];
+  let priceTable: string[] | undefined;
+  let priceRow: string | undefined;
   let buffer = '';
   let title = '';
   let description = '';
@@ -196,6 +199,28 @@ export async function collectProduct(raw: string, hosts: readonly string[], imag
     } })
     .on('h1', { text(chunk) { if (title.length < 400) title += chunk.text; } })
     .on('[itemprop="description"]', { text(chunk) { if (description.length < 8000) description += chunk.text; } })
+    .on('table, [role="table"], .wholesale-table, .pricing-table, .price-table', { element(el) {
+      if (priceTable || priceTables.length >= 20) return;
+      priceTable = [];
+      priceTables.push(priceTable);
+      el.onEndTag(() => { priceTable = undefined; priceRow = undefined; });
+    } })
+    .on('tr, [role="row"], .wholesale-row, .pricing-row, .price-row, .tier-row, .pricing-header, .price-header', {
+      element(el) {
+        const table = priceTable;
+        if (!table || priceRow !== undefined || table.length >= 31) return;
+        priceRow = '';
+        el.onEndTag(() => {
+          if (priceRow) table.push(priceRow);
+          priceRow = undefined;
+        });
+      },
+      text(chunk) {
+        if (priceRow !== undefined && priceRow.length < 400) {
+          priceRow += chunk.text.slice(0, 400 - priceRow.length) + (chunk.lastInTextNode ? ' ' : '');
+        }
+      },
+    })
     .on('img[itemprop="image"], [data-product-gallery] img, .product-gallery img, .woocommerce-product-gallery img',
       { element(el) { append(gallery, el.getAttribute('data-large_image') ?? el.getAttribute('data-src') ?? el.getAttribute('src')); } })
     .transform(new Response(bytes)).text();
@@ -229,7 +254,8 @@ export async function collectProduct(raw: string, hosts: readonly string[], imag
     const value = trim(item?.[key],160);
     if (value) facts[key] = value;
   }
-  const offers = readSourcePrices(item?.offers);
+  const prices = [...readSourcePrices(item?.offers), ...priceTables.flatMap(readVisibleSourcePrices)];
+  const offers = [...new Map(prices.map(price => [JSON.stringify(price), price])).values()];
   return { title: foundTitle, description: foundDescription.replace(/<[^>]*>/g,' ').trim(), facts, images, offers };
 }
 

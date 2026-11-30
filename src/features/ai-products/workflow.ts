@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { getConfig } from '../../config';
 import { generatePublicId } from '../ids/publicId';
 import { uniqueSlug } from '../products/slug';
+import { defaultProductDetailCopy } from '../products/detailSections';
 import { productImageFormat } from '../products/webp';
 import { collectProduct, readSourceImage, RetryableSourceError, type SourceProduct } from './source';
 import { generateCopy, visualProvider, type ImageFacts } from './models';
@@ -111,9 +112,10 @@ async function completeJob(job:WorkflowJob, lease:string) {
   const slug=await uniqueSlug(env.DB,copy.slug);
   const publicId=generatePublicId('product');
   const currency=getConfig().currency;
+  const details=JSON.stringify({source:defaultProductDetailCopy,english:defaultProductDetailCopy});
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO products(public_id,name,slug,description,price_cents,currency,active,release_year,seo_title,meta_description) SELECT ?,?,?,?,0,?,0,?,?,? WHERE EXISTS(SELECT 1 FROM ai_product_jobs WHERE id=? AND lease=? AND product_id IS NULL)")
-      .bind(publicId,copy.name,slug,copy.description,currency,year,copy.seoTitle,copy.metaDescription,job.id,lease),
+    env.DB.prepare("INSERT INTO products(public_id,name,slug,description,price_cents,currency,active,release_year,seo_title,meta_description,detail_sections) SELECT ?,?,?,?,0,?,0,?,?,?,? WHERE EXISTS(SELECT 1 FROM ai_product_jobs WHERE id=? AND lease=? AND product_id IS NULL)")
+      .bind(publicId,copy.name,slug,copy.description,currency,year,copy.seoTitle,copy.metaDescription,details,job.id,lease),
     env.DB.prepare("UPDATE ai_product_jobs SET product_id=(SELECT id FROM products WHERE public_id=?),stage='done',status='done',error=NULL,lease=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease=? AND product_id IS NULL")
       .bind(publicId,job.id,lease),
   ]);

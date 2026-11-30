@@ -17,6 +17,8 @@ interface Props {
   action: string;
   submitLabel: string;
   product?: Product | null;
+  priceDefaults?: ReadonlyArray<number | undefined>;
+  useDefaultDetailCopy?: boolean;
   error?: string | null;
   /** Depth-tagged categories to choose from (empty = no categories yet). */
   categoryOptions?: CategoryOption[];
@@ -37,6 +39,8 @@ const {
   action,
   submitLabel,
   product = null,
+  priceDefaults = [],
+  useDefaultDetailCopy = false,
   error = null,
   categoryOptions = [],
   selectedCategoryIds = [],
@@ -56,9 +60,9 @@ const defaultCurrency = product?.currency ?? getConfig().currency;
 const priceDecimals = currencyDecimals(defaultCurrency);
 const price = product && (!catalogOnly || product.price_cents > 0)
   ? toMajorUnits(product.price_cents, product.currency).toFixed(currencyDecimals(product.currency))
-  : '';
+  : priceDefaults[0] ?? '';
 const wholesale = readWholesalePrices(product?.wholesale_prices);
-const detailSections = product ? readProductDetailSections(product.detail_sections).source : defaultProductDetailCopy;
+const detailSections = !product || useDefaultDetailCopy ? defaultProductDetailCopy : readProductDetailSections(product.detail_sections).source;
 const importedSeo = product ? importedProductSeo(product) : null;
 const garmentStyles = [
   { value: 'Long sleeve', label: '长袖' },
@@ -111,6 +115,8 @@ const inputClass =
     <fieldset class="min-w-0 rounded-lg border border-line p-4">
       <legend class="px-1 text-sm font-semibold">阶梯报价（{defaultCurrency.toUpperCase()} / 件）</legend>
       <p class="mb-3 text-xs text-muted">未定价的档位留空，前台显示「询价」。</p>
+      {priceDefaults.some(value => value !== undefined) &&
+        <p class="mb-3 text-xs text-muted">已从来源页预填同档单价。请核对或调整后保存。</p>}
       <div class:list={['grid grid-cols-2 gap-3', wide && 'lg:grid-cols-4']}>
         <label class="block text-sm" for="price">{wholesaleRanges[0]} 件
           <input id="price" name="price" type="number" inputmode="decimal" step={priceStep} min="0" value={price} class={inputClass} />
@@ -118,7 +124,7 @@ const inputClass =
         {wholesaleFields.map((field, index) => (
           <label class="block text-sm" for={field}>{wholesaleRanges[index + 1]} 件
             <input id={field} name={field} type="number" inputmode="decimal" step={priceStep} min={priceStep}
-              value={wholesale[index] === null ? '' : toMajorUnits(wholesale[index]!, defaultCurrency).toFixed(priceDecimals)} class={inputClass} />
+              value={wholesale[index] === null ? priceDefaults[index + 1] ?? '' : toMajorUnits(wholesale[index]!, defaultCurrency).toFixed(priceDecimals)} class={inputClass} />
           </label>
         ))}
       </div>
