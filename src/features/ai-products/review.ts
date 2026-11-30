@@ -1,10 +1,8 @@
 import { env } from 'cloudflare:workers';
-import { formatMoney } from '../../money';
 import { listProductImages, type Product } from '../products/db';
 import { productImageAlt } from '../products/imageSeo';
-import { richProductValue, productMarkdownSource } from '../products/richFormat';
 import { productImageFormat } from '../products/webp';
-import { readWholesalePrices, wholesaleRanges } from '../products/wholesale';
+import { readWholesalePrices } from '../products/wholesale';
 import { disallowedCopy } from './models';
 import { workflowSettings } from './settings';
 import type { ImageReview } from './workflow';
@@ -37,26 +35,6 @@ export function suggestedTiers(offers:PriceReference[], adjustmentCents: number 
     const {amount}=prices[0];
     return [{min,max,amount,suggested:(Math.round(amount*100)-adjustmentCents)/100}];
   });
-}
-
-export function syncWholesaleDescription(description: string | null, product: Pick<Product,'price_cents'|'wholesale_prices'|'currency'>) {
-  const prices=[product.price_cents,...readWholesalePrices(product.wholesale_prices)];
-  const items=wholesaleRanges.flatMap((label,index)=>{
-    const price=prices[index];
-    return price && price > 0 ? [`- ${label} pieces: ${formatMoney(price,product.currency)} per piece`] : [];
-  });
-  const confirmed='## Wholesale Pricing\n\n'+(items.join('\n') || 'Pricing is pending confirmation.');
-  const source=productMarkdownSource(description??'');
-  const match=source.match(/^##[ \t]+Wholesale Pricing[ \t]*$/im);
-  let updated=source;
-  if(match?.index!==undefined) {
-    const from=match.index;
-    const bodyStart=from+match[0].length;
-    const next=source.slice(bodyStart).search(/^#{2,3}[ \t]+/m);
-    const end=next<0?source.length:bodyStart+next;
-    updated=source.slice(0,from)+confirmed+(end<source.length?'\n\n'+source.slice(end):'');
-  } else updated=source.trimEnd()+'\n\n'+confirmed;
-  return richProductValue(updated);
 }
 
 export async function queueProductImages(productId:number, selected?:string, newOnly=false) {

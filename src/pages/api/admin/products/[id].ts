@@ -43,8 +43,8 @@ import { purgeCacheTags } from '../../../../features/cache/purge';
 import { saveCopyInEnglish } from '../../../../features/i18n/adminCopy';
 import { parseProductTaxonomy } from '../../../../features/categories/productTaxonomy';
 import { productEditorResponse } from '../../../../features/products/editorResponse';
-import { publicationIssues, syncWholesaleDescription } from '../../../../features/ai-products/review';
-import type { WorkflowJob } from '../../../../features/ai-products/workflow';
+import { publicationIssues } from '../../../../features/ai-products/review';
+import { syncWholesaleDescription } from '../../../../features/ai-products/pricingCopy';
 
 export const prerender = false;
 
@@ -161,19 +161,18 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   // Public-ID → row-id translation for the variants editor, before any write.
   const badReference = await resolveVariantFormIds(form, env.DB, id);
   if (badReference) return fail(badReference);
-  const copy = await saveCopyInEnglish(env.DB, env.AI, 'product', { title: parsed.data.name, body: parsed.data.description },
-      { title: existing.name, body: existing.description, publicId });
+  const aiJob = catalogOnly && await env.DB.prepare('SELECT 1 FROM ai_product_jobs WHERE product_id=?').bind(id).first();
+  const pricing = { price_cents: parsed.data.price_cents,
+    wholesale_prices: parsed.data.wholesale_prices ?? existing.wholesale_prices, currency: existing.currency };
+  const sourceBody = aiJob ? syncWholesaleDescription(parsed.data.description, pricing,
+    /\p{Script=Han}/u.test(parsed.data.description ?? '')) : parsed.data.description;
+  const copy = await saveCopyInEnglish(env.DB, env.AI, 'product', { title: parsed.data.name, body: sourceBody },
+      { title: existing.name, body: existing.description, publicId },
+      aiJob ? body => syncWholesaleDescription(body, pricing) : undefined);
   const url = await adminProductSlug(env.DB, String(form.get('slug') ?? ''), copy.title, existing);
   if ('error' in url) return fail(url.error);
   const seo = productSeoFields(form);
-  const aiJob = catalogOnly
-    ? await env.DB.prepare('SELECT * FROM ai_product_jobs WHERE product_id=?').bind(id).first<WorkflowJob>()
-    : null;
-  const description = aiJob ? syncWholesaleDescription(copy.body, {
-    price_cents: parsed.data.price_cents,
-    wholesale_prices: parsed.data.wholesale_prices ?? existing.wholesale_prices,
-    currency: existing.currency,
-  }) : copy.body;
+  const description = copy.body;
   if (aiJob && !existing.active && parsed.data.active) {
     if (form.get('approve_ai_publish') !== '1') return fail('请人工确认商品事实、图片及报价，再上架 AI 草稿。');
     if (form.get('image') instanceof File && (form.get('image') as File).size) {
