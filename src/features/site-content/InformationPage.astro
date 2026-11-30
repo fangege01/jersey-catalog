@@ -15,48 +15,58 @@ const zh = locale === 'zh-CN';
 const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, section, locale);
 const contactCopy = section === 'contact' ? readSiteCopy(settings?.siteContent, 'contact', locale) : null;
+const aboutCopy = section === 'about' ? readSiteCopy(settings?.siteContent, 'about', locale) : null;
 const number = whatsappInquiryUrl(settings?.whatsappNumber);
 const key = settings?.siteImages?.[siteImageKey(section)];
 const image = key ? buildStorefrontImage(key, copy.imageAlt, {
   baseUrl: getConfig().images.baseUrl, delivery: settings?.imageDelivery, sizes: '(min-width: 768px) 44vw, 92vw',
   priority: true,
-}) : section === 'contact' ? null : {
-  src: '/teal/football-kits-900.webp',
-  alt: copy.imageAlt, priority: true,
-};
+}) : null;
 const points = [[copy.point1Title, copy.point1Text], [copy.point2Title, copy.point2Text], [copy.point3Title, copy.point3Text]];
 ---
 <Layout title={copy.seoTitle} exactTitle description={copy.seoDescription} image={image?.src} imageAlt={image?.alt}>
   <article class="space-y-10">
-    <section class:list={[
-      'rounded-xl bg-linear-to-br from-teal-deep via-brand to-accent text-white',
-      contactCopy ? 'contact-banner' : 'px-5 py-9 sm:px-10 sm:py-14',
-    ]}>
-      <nav aria-label={zh ? '当前位置' : 'Breadcrumb'}
-        class:list={['flex flex-wrap gap-2 text-teal-100', !contactCopy && 'mb-4 text-sm']}>
+    {contactCopy && <>
+    <section class="contact-banner rounded-xl bg-linear-to-br from-teal-deep via-brand to-accent text-white">
+      <nav aria-label={zh ? '当前位置' : 'Breadcrumb'} class="flex flex-wrap gap-2 text-teal-100">
         <a class="hover:underline" href="/">{zh ? '首页' : 'Home'}</a>
         <span aria-hidden="true">/</span><span aria-current="page">{copy.title}</span>
       </nav>
-      {contactCopy && <p class="contact-kicker text-teal-100">{contactCopy.kicker}</p>}
-      <h1 class:list={['font-bold tracking-tight', !contactCopy && 'break-words text-4xl sm:text-5xl']}>{copy.title}</h1>
-      <p class:list={['whitespace-pre-wrap text-teal-50', contactCopy ? 'contact-intro' : 'mt-4 max-w-2xl']}>{copy.intro}</p>
-      {section !== 'contact' && number && <a href={number} data-whatsapp-inquiry class="mt-5 inline-flex min-h-11 items-center rounded-md bg-sky-200 px-4 font-semibold text-ink">{copy.cta}</a>}
+      <p class="contact-kicker text-teal-100">{contactCopy.kicker}</p>
+      <h1 class="font-bold tracking-tight">{copy.title}</h1>
+      <p class="contact-intro whitespace-pre-wrap text-teal-50">{copy.intro}</p>
     </section>
-    {contactCopy ? <ContactInquiry copy={contactCopy} number={number} zh={zh} /> : <>
-    <section class:list={['grid gap-5 rounded-xl border border-line bg-surface p-5 sm:p-8', image && 'items-center md:grid-cols-2']}>
-      <div>
-        <h2 class="text-2xl font-bold">{copy.panelTitle}</h2>
-        <p class="mt-3 whitespace-pre-wrap leading-relaxed text-muted">{copy.body}</p>
+    <ContactInquiry copy={contactCopy} number={number} zh={zh} />
+    </>}
+    {aboutCopy && <>
+    <section class="space-y-5 break-words rounded-xl border border-line bg-surface p-5 sm:p-8 lg:p-10" aria-labelledby="about-company">
+      <nav aria-label={zh ? '当前位置' : 'Breadcrumb'} class="flex flex-wrap gap-2 text-sm text-muted">
+        <a class="hover:underline" href="/">{zh ? '首页' : 'Home'}</a>
+        <span aria-hidden="true">/</span><span aria-current="page">{aboutCopy.title}</span>
+      </nav>
+      <div class:list={['grid items-center gap-6 lg:gap-10', image && 'md:grid-cols-2']}>
+        <div class="min-w-0 space-y-3">
+          <p class="text-sm font-bold tracking-wide text-brand">{aboutCopy.kicker}</p>
+          <h1 id="about-company" class="text-4xl leading-tight font-bold tracking-tight lg:text-5xl">{aboutCopy.title}</h1>
+          <p class="text-lg font-semibold leading-snug text-balance lg:text-xl">{aboutCopy.intro}</p>
+          <p class="max-w-prose whitespace-pre-wrap text-base leading-relaxed text-muted">{aboutCopy.body}</p>
+        </div>
+        {image && <StoreImage image={image} class="aspect-4/3 w-full rounded-lg object-cover" />}
       </div>
-      {image && <StoreImage image={image} class="aspect-4/3 w-full rounded-lg object-cover" />}
     </section>
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {points.map(([title, description]) => <section class="rounded-lg border border-line p-5">
-        <h3 class="font-bold">{title}</h3>
-        <p class="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted">{description}</p>
-      </section>)}
-    </div>
-    {section === 'about' && <Showcase section="factory" />}
+    <section class="space-y-4 break-words" aria-labelledby="about-audience">
+      <div>
+        <h2 id="about-audience" class="text-2xl font-bold sm:text-3xl">{aboutCopy.panelTitle}</h2>
+        <p class="mt-2 max-w-prose whitespace-pre-wrap leading-relaxed text-muted">{aboutCopy.audienceIntro}</p>
+      </div>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {points.map(([title, description]) => <section class="min-w-0 rounded-lg border border-line p-5">
+          <h3 class="font-bold">{title}</h3>
+          <p class="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted">{description}</p>
+        </section>)}
+      </div>
+    </section>
+    <Showcase section="factory" />
     <div class="flex flex-wrap gap-3">
       {number && <a href={number} data-whatsapp-inquiry class="inline-flex min-h-11 items-center rounded-md bg-brand px-4 text-sm font-semibold text-on-brand">{copy.cta}</a>}
       <a href="/products" class="inline-flex min-h-11 items-center rounded-md border border-line px-4 text-sm font-semibold">{zh ? '查看产品目录' : 'View products'}</a>

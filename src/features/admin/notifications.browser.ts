@@ -55,11 +55,15 @@ export function showAdminResult(target: string, message: string, type: 'success'
   }
 }
 
-export function confirmAdminDeletion(message: string): Promise<boolean> {
+export function confirmAdminDeletion(message: string, options: { title: string; action: string } = { title: '确认删除', action: '确认删除' }): Promise<boolean> {
   const dialog = document.querySelector<HTMLDialogElement>('dialog[data-admin-confirm]');
   const text = dialog?.querySelector('[data-admin-confirm-text]');
   if (!dialog || !text || typeof dialog.showModal !== 'function') return Promise.resolve(window.confirm(message));
   if (dialog.open) return Promise.resolve(false);
+  const heading = dialog.querySelector('h2');
+  const submit = dialog.querySelector('button[value=delete]');
+  if (heading) heading.textContent = options.title;
+  if (submit) submit.textContent = options.action;
   text.textContent = message;
   dialog.returnValue = '';
   return new Promise((resolve) => {
@@ -122,16 +126,24 @@ function formNotice(path: string, data: FormData): string {
   return '商品已删除。';
 }
 
-function confirmationFor(form: HTMLFormElement, data: FormData): string {
+function confirmationFor(form: HTMLFormElement, data: FormData, path: string): string {
   if (form.dataset.adminConfirm) return form.dataset.adminConfirm;
   if (form.hasAttribute('data-media-confirm')) {
     if (form.hasAttribute('data-single-delete')) return '永久删除这张图片？';
-    if (data.get('action') === 'delete') return '永久删除所选的未引用图片？引用中的图片会跳过。';
+    if (data.get('action') === 'delete' || data.get('action') === 'mark-legacy') {
+      const selected = new Set(data.getAll('selected'));
+      const names = Array.from(form.elements).flatMap(control => control instanceof HTMLInputElement
+        && control.dataset.mediaName && selected.has(control.value) ? [control.dataset.mediaName] : []);
+      const question = data.get('action') === 'mark-legacy'
+        ? `确认所选 ${selected.size} 张图片来自旧站？仅标记你已确认来源的素材。`
+        : `确认移除所选 ${selected.size} 张图片？引用中的图片会跳过，未引用图片进入回收区。`;
+      return [question, ...names.map(name => '• ' + name)].join('\n');
+    }
     if (data.get('action') === 'remove-category') return '删除这个分类并将其中的图片转为未分类？';
   }
   if (form.hasAttribute('data-review-actions') && data.get('_action') === 'delete') return '确定删除这条评价？';
   if (form.hasAttribute('data-showcase-editor') && data.get('action') === 'remove') return '从展示模块移除此项？素材库图片仍可使用。';
-  if (new URL(form.action).pathname === '/admin/home-slides' && data.get('action') === 'remove') return '确定把这张图片移出首页轮播？';
+  if (path === '/admin/home-slides' && data.get('action') === 'remove') return '确定把这张图片移出首页轮播？';
   return '';
 }
 
@@ -147,11 +159,12 @@ function bindAdminNotifications(): void {
   const submitting = new WeakSet<HTMLFormElement>();
   document.addEventListener('submit', async (event) => {
     const form = event.target;
-    if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.method !== 'post' || form.target ||
+    if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.getAttribute('method')?.toLowerCase() !== 'post' || form.getAttribute('target') ||
       !form.matches('[data-admin-mutation]')) return;
     const submitter = event.submitter;
     if (submitter?.hasAttribute('formaction') || submitter?.hasAttribute('formmethod')) return;
-    const url = new URL(form.action);
+    // Named buttons such as name="action" can shadow HTMLFormElement.action.
+    const url = new URL(form.getAttribute('action') || location.href, document.baseURI);
     if (url.origin !== location.origin || !supportsAdminMutation(url.pathname)) return;
     event.preventDefault();
     if (submitting.has(form)) return;
@@ -160,8 +173,11 @@ function bindAdminNotifications(): void {
     let finish: (() => void) | undefined;
     let navigating = false;
     try {
-      const confirmation = confirmationFor(form, data);
-      if (confirmation && !await confirmAdminDeletion(confirmation)) return;
+      const confirmation = confirmationFor(form, data, url.pathname);
+      const legacy = data.get('action') === 'mark-legacy';
+      if (confirmation && !await confirmAdminDeletion(confirmation,
+        legacy ? { title: '确认素材来源', action: '确认标记' } : undefined)) return;
+      if (confirmation && form.hasAttribute('data-media-confirm')) data.set('confirm_removal', '1');
       finish = startAdminSubmission(form);
       const response = await fetch(url, {
         method: 'POST', body: data, headers: { [ADMIN_MUTATION_HEADER]: '1' },

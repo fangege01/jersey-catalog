@@ -96,6 +96,7 @@ try {
        size_bytes INTEGER,
        width INTEGER,
        height INTEGER,
+       origin TEXT NOT NULL DEFAULT 'unknown',
        created_at TEXT NOT NULL DEFAULT (datetime('now')))`,
     `CREATE TABLE products (
        id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -104,6 +105,7 @@ try {
        slug TEXT,
        active INTEGER NOT NULL DEFAULT 1,
        image_key TEXT,
+       detail_sections TEXT,
        description TEXT)`,
     `CREATE TABLE product_images (
        id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -112,6 +114,10 @@ try {
        image_key TEXT NOT NULL,
        position INTEGER NOT NULL DEFAULT 0,
        alt TEXT)`,
+    `CREATE TABLE product_image_translations (
+       image_id INTEGER NOT NULL,
+       image_key TEXT NOT NULL,
+       alt_text TEXT NOT NULL)`,
     `CREATE TABLE categories (
        id INTEGER PRIMARY KEY,
        public_id TEXT,
@@ -150,6 +156,7 @@ try {
     new URL('../../migrations/0043_storefront_translations.sql', import.meta.url), 'utf8',
   );
   await db.prepare(translationMigration).run();
+  await db.prepare('ALTER TABLE storefront_translations ADD COLUMN publication_json TEXT').run();
 
   const showcaseMigration = await readFile(new URL('../../migrations/0045_storefront_showcases.sql', import.meta.url), 'utf8');
   for (const sql of showcaseMigration.split(';').map(sql => sql.trim()).filter(Boolean)) await db.prepare(sql).run();
@@ -314,7 +321,7 @@ try {
     const body = '![Fixture](/images/' + image.image_key + ')';
     await db.prepare("INSERT INTO pages (id, public_id, title, slug) VALUES (-1, 'page_testimage1', 'Size Guide', 'translation-size-guide')").run();
     await db.prepare("INSERT INTO products (id, public_id, name, description) VALUES (-1, 'prod_testimage1', 'Team Kit', ?)").bind(body).run();
-    await db.prepare("INSERT INTO storefront_translations VALUES ('zh-CN', 'page', 'page_testimage1', '尺码表', ?)").bind(body).run();
+    await db.prepare("INSERT INTO storefront_translations(locale,entity,public_id,title,body) VALUES ('zh-CN', 'page', 'page_testimage1', '尺码表', ?)").bind(body).run();
     const usage = await mediaUsage(db, image.id);
     assert.deepEqual(usage.pages.map((page) => page.title), ['Size Guide']);
     assert.deepEqual(usage.products.map((product) => product.name), ['Team Kit']);

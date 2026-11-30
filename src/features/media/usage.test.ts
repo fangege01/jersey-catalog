@@ -9,11 +9,11 @@ const usage = (partial: Partial<MediaUsage> = {}): MediaUsage => ({
 describe('usageLinks', () => {
   it('links a product to its edit screen by public ID', () => {
     expect(
-      usageLinks(usage({ products: [{ id: 7, public_id: 'prod_k7m2qx8vn6', name: 'Merino Beanie' }] })),
+      usageLinks(usage({ products: [{ id: 7, public_id: 'prod_k7m2qx8vn6', name: 'Merino Beanie', places: ['相册', '主图'] }] })),
     ).toEqual([
       {
         href: '/admin/products/prod_k7m2qx8vn6/edit',
-        label: 'Merino Beanie',
+        label: 'Merino Beanie · 相册、主图',
         kind: 'product',
         title: '编辑商品：Merino Beanie',
       },
@@ -39,8 +39,8 @@ describe('usageLinks', () => {
     const links = usageLinks(
       usage({
         products: [
-          { id: 1, public_id: 'prod_0000000001', name: 'Tee' },
-          { id: 2, public_id: 'prod_0000000002', name: 'Mug' },
+          { id: 1, public_id: 'prod_0000000001', name: 'Tee', places: ['主图'] },
+          { id: 2, public_id: 'prod_0000000002', name: 'Mug', places: ['相册'] },
         ],
         pages: [{ id: 9, public_id: 'page_0000000009', title: 'Shipping' }],
         logo: true,

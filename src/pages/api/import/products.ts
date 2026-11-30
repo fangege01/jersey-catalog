@@ -236,7 +236,7 @@ export const POST: APIRoute = async ({ request }) => {
         if (sha !== image.seo?.sha256) throw new Error('R2 内容校验失败');
       }
       batch.push(
-        env.DB.prepare('INSERT INTO media (public_id, image_key, original_name, mime_type, size_bytes, width, height) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        env.DB.prepare("INSERT INTO media (public_id, image_key, original_name, mime_type, size_bytes, width, height, origin) VALUES (?, ?, ?, ?, ?, ?, ?, 'catalog_import')")
           .bind(generatePublicId('media'), image.key, image.file.name.slice(0, 250), image.file.type,
             image.file.size, image.dimensions.width, image.dimensions.height),
         image.seo
