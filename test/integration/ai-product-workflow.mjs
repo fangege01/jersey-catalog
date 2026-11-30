@@ -51,8 +51,8 @@ const mock=async request=>{
     const png=image?.split(',')[1], input=body.messages[1].content;
     const answer=body.messages[0].content.includes('exact challenge')?{check:JSON.parse(input).challenge}:
       body.messages[0].content.includes('Polish the saved English catalog copy')?{
-        name:'Argentina 2026 Special Edition 03 Blue Geometric Football Jersey',
-        seoTitle:'Argentina 2026 Edition 03 Blue Geometric Football Jersey',
+        name:'Argentina 2026 Special Edition 03 Football Shirt – Blue with Purple and White Swirling Patterns',
+        seoTitle:'Argentina 2026 Special Edition 03 Football Shirt | Blue Swirl Pattern',
         metaDescription:'Explore the blue geometric chest design on the Argentina 2026 Edition 03 football jersey and ask about wholesale quantities.',
       }:swatches[png]?(
       body.model==='fixture-vision-ignores-image'?{ok:true}:{color:swatches[png]}
@@ -60,10 +60,10 @@ const mock=async request=>{
       image.endsWith(jpgLike)?front:
         image.endsWith(second)?back:unrelated
     ):{
-      name:'Argentina 2026 Blue Geometric Edition 03 Football Jersey',
+      name:'Argentina 2026 Special Edition 03 Football Shirt with Blue Geometric Panels',
       intro:'Blue panels give this Argentina football jersey a distinct geometric design.',
       highlights:['Geometric chest panels in blue'],
-      seoTitle:'Argentina 2026 Blue Geometric Football Jersey Edition 03',
+      seoTitle:'Argentina 2026 Special Edition 03 Football Shirt',
       metaDescription:'Discover the blue geometric design of the Argentina 2026 Edition 03 football jersey. Contact us to discuss wholesale quantities and customization.',
       slug:'argentina-2026-geometric-edition-03-football-jersey',
     };
@@ -179,10 +179,12 @@ try{
   assert.match(defaults.source.shippingPayment,/Shipping & Payment/);
   assert.match(draft.description,/DHL with tracking/);
   assert.ok(draft.seo_title&&draft.meta_description);
+  assert.equal(draft.name,'Argentina 2026 Special Edition 03 Football Shirt');
+  assert.equal(draft.seo_title,draft.name);
   await successful(operation({action:'refresh-seo',job:first.id}));
   const optimized=await db.prepare('SELECT name,seo_title,description,slug,price_cents FROM products WHERE id=?').bind(draft.id).first();
-  assert.equal(optimized.name,'Argentina 2026 Special Edition 03 Blue Geometric Football Jersey');
-  assert.match(optimized.seo_title,/Argentina 2026 Edition 03 Blue Geometric Football Jersey/);
+  assert.equal(optimized.name,'Argentina 2026 Special Edition 03 Football Shirt');
+  assert.equal(optimized.seo_title,optimized.name);
   assert.equal(optimized.description,draft.description);
   assert.equal(optimized.slug,draft.slug);
   assert.equal(optimized.price_cents,0);
