@@ -180,8 +180,17 @@ async function check() {
 }
 
 async function stageAiVersion(previousVersion, needsKek) {
-  const subdomain = await cloudflare(`${scriptPath}/subdomain`);
+  const subdomainPath = `${scriptPath}/subdomain`;
+  const existingSubdomain = await cloudflare(subdomainPath);
+  assert.equal(typeof existingSubdomain.enabled, 'boolean', 'Could not verify the existing workers.dev setting');
+  assert.equal(typeof existingSubdomain.previews_enabled, 'boolean', 'Could not verify the existing Version URLs setting');
+  if (existingSubdomain.previews_enabled && process.env.FXFSOURCE_DISABLE_VERSION_URLS === '1') {
+    await cloudflare(subdomainPath, { enabled: existingSubdomain.enabled, previews_enabled: false });
+  }
+  const subdomain = await cloudflare(subdomainPath);
+  assert.equal(subdomain.enabled, existingSubdomain.enabled, 'The workers.dev setting changed unexpectedly');
   assert.equal(subdomain.previews_enabled, false, 'Production Worker previews must already be disabled before uploading an inactive AI version');
+  note(`Production Version URLs are disabled. Existing workers.dev access: ${subdomain.enabled ? 'enabled' : 'disabled'}.`);
   const tag = `ai-stage-${process.env.GITHUB_SHA.slice(0, 12)}`;
   const versions = await cloudflare(`${scriptPath}/versions?per_page=25`);
   const existing = versions.items?.find(item => item.annotations?.['workers/tag'] === tag);
@@ -239,7 +248,12 @@ async function smoke() {
 }
 
 const { previousVersion, data, needsKek } = await check();
-if (prepare) await stageAiVersion(previousVersion, needsKek);
+if (prepare) {
+  await stageAiVersion(previousVersion, needsKek);
+  const after = await baseline();
+  assert.equal(after.migration, data.migration, 'Production migration history changed during preparation');
+  note(`Production D1 migration remains ${after.migration}.`);
+}
 if (mode === 'publish') {
   const bookmark = await cloudflare(`${databasePath}/time_travel/bookmark`);
   assert.ok(bookmark.bookmark, 'Production D1 recovery point unavailable');
