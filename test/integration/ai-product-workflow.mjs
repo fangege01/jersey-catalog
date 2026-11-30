@@ -292,20 +292,17 @@ try{
   assert.deepEqual(await db.prepare('SELECT active,price_cents,catalog_category_id FROM products WHERE id=?').bind(draft.id).first(),
     {active:1,price_cents:1200,catalog_category_id:parent.id});
   const description=await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description');
-  assert.match(description,/\$12\.00/);
-  assert.match(description,/200\+ pieces: \$8\.00/);
-  assert.match(description,/10–49 pieces: \$10\.00 per piece \(save \$2\.00/);
-  assert.match(description,/200\+ pieces: \$8\.00 per piece \(save \$4\.00/);
-  assert.doesNotMatch(description,/\$1\.50|For 100\+ pieces/);
+  assert.match(description,/\*\*Starting unit price:\*\* \$8\.00 per piece for orders of 200\+ pieces\./);
+  assert.doesNotMatch(description,/\$12\.00|\$10\.00|\$1\.50|For 100\+ pieces/);
   assert.match(description,/Merchant wording\./);
   await post(product,{...form,description,price:'13',wholesale_200:'7'});
   const revised=await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description');
-  assert.match(revised,/\$13\.00/);
-  assert.match(revised,/200\+ pieces: \$7\.00/);
-  assert.match(revised,/200\+ pieces: \$7\.00 per piece \(save \$6\.00/);
+  assert.match(revised,/\*\*Starting unit price:\*\* \$7\.00 per piece for orders of 200\+ pieces\./);
+  assert.doesNotMatch(revised,/\$13\.00|\$8\.00/);
   assert.match(revised,/Merchant wording\./);
   assert.equal((await request('/products/'+draft.slug)).status,200);
   const publicHtml=await(await request('/products/'+draft.slug)).text();
+  for(const amount of ['13','10','9','7'])assert.ok(publicHtml.includes('$'+amount+'.00'));
   assert.match(publicHtml,/Front view of blue geometric football jersey/);
   assert.match(publicHtml,/Close-up of white sleeve and black cuff/);
   assert.doesNotMatch(publicHtml,/catalog-fixtures\.com/);
