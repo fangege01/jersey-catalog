@@ -19,9 +19,9 @@ const clean = (value: unknown, limit: number) => typeof value === 'string'
 const plain = (text: string) => text.replace(/[\\\x60*_<>\[\]]/gu, '\\$&');
 
 const editorialRules = [
-  'Use the product identity first: team or club, season/year, then the verified kit type or edition and its strongest distinguishing feature.',
-  'Style examples only, never copy their facts into another product: "Argentina 2026 Special Edition 02 Blue Chevron Player Version Football Jersey" and "Argentina 2026 Goalkeeper Player Version Football Shirt – Dark Graphic Design".',
-  'The merchandise name can use the full natural wording. Keep the search title concise, but retain the team, season, edition number and confirmed distinguishing terms. Move those before optional branding or generic words. Prefer one natural product term, such as Football Jersey or Football Shirt, without keyword repetition.',
+  'Use one compact catalog title for both name and seoTitle: team or club, season/year, verified kit designation or edition number, version, and product type. Prefer Football Shirt for a football jersey. Put the product type last. Both titles may be identical.',
+  'Style examples only, never copy their facts into another product: "Argentina 2026 Special Edition 08 Player Version Football Shirt" and "Argentina 2026 Away Player Version Football Shirt".',
+  'Keep each title at most 84 characters. If an official kit designation or edition already identifies the product, leave visual descriptions to the intro, highlights and search description. Use at most one short, verified design phrase where the product otherwise lacks a designation. Never append a color list, pattern description, tagline, brand suffix, or second clause after the product type.',
   'Write the search description as a natural summary of the same confirmed product and what the buyer can inquire about. Preserve factual meaning and numbers identifying the product. Paraphrase the source without changing the design, version or use case.',
   'Only describe attributes explicitly documented or visible in the supplied evidence. Player Version is not evidence of on-pitch specifications. Exclude competitor pricing, discounts, shipping and production policies, plus unsupported claims about quality, authenticity, country of origin, material or licensing.',
 ].join(' ');
@@ -29,7 +29,8 @@ const editorialRules = [
 function productIdentity(title: string) {
   const year = title.match(/\b(?:19|20)\d{2}\b/u)?.[0];
   const edition = title.match(/(?:special edition|edition)\s*(?:no\.?|#)?\s*(\d{1,3})\b/iu)?.[1];
-  const labels = [/\bplayer version\b/iu, /\bgoalkeeper\b/iu, /\bpre[-–\s]match\b/iu]
+  const labels = [/\bplayer version\b/iu, /\bgoalkeeper\b/iu, /\bpre[-–\s]match\b/iu,
+    /\bhome\b/iu, /\baway\b/iu, /\bthird\b/iu]
     .filter(label => label.test(title));
   return { year, edition, labels };
 }
@@ -41,13 +42,17 @@ function preservesIdentity(title: string, identity: ReturnType<typeof productIde
 }
 
 function seoFields(value: Record<string, unknown>, sourceTitle: string, banned: string[]) {
-  const name = clean(value.name, 160);
-  const seoTitle = clean(value.seoTitle, 120);
+  const compact = (raw: unknown) => clean(raw, 500)
+    .replace(/\s+/gu, ' ')
+    .replace(/(\b(?:shirts?|jerseys?|kits?|tracksuits?|jackets?|hoodies?|shorts|pants))\s*(?:(?:[–—:]|\s-\s|\|)\s*|\bwith\s+).+$/iu, '$1');
+  const name = compact(value.name);
+  const seoTitle = compact(value.seoTitle);
   const metaDescription = clean(value.metaDescription, 240);
   const identity = productIdentity(sourceTitle);
   const text = [name, seoTitle, metaDescription].join(' ');
   if (!name || !seoTitle || !metaDescription || !preservesIdentity(name, identity) || !preservesIdentity(seoTitle, identity) ||
       unsafeEditorialText(text, banned)) throw new Error('生成的标题或 SEO 文案缺少已确认的商品信息，或包含未经确认的内容。');
+  if (name.length>84 || seoTitle.length>84) throw new Error('生成的商品标题过长，请重试。');
   return { name, seoTitle, metaDescription };
 }
 
