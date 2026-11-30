@@ -7,6 +7,7 @@ import { sweepPublicationUploads } from './features/products/publicationUploads'
 import { getStorage } from './features/storage';
 import { getSetting } from './features/settings/db';
 import { processMediaRemovals } from './features/media/removals';
+import { dispatchAiWork, drainAiProductQueue } from './features/ai-products/workflow';
 
 /**
  * Worker entrypoint.
@@ -74,11 +75,19 @@ async function runScheduledSweeps(): Promise<void> {
 
 export default {
   fetch: handle,
+  async queue(batch) {
+    await drainAiProductQueue();
+    batch.ackAll();
+  },
 
   // Each sweep catches its own errors, so one failing job never strands the
   // others. waitUntil keeps the invocation alive for the whole pass.
   scheduled(_controller, _env, ctx) {
     ctx.waitUntil(runScheduledSweeps());
+    if (env.AI_PRODUCT_QUEUE) {
+      // Recover expired leases or a write committed before its queue send.
+      ctx.waitUntil(dispatchAiWork().catch(() => console.error('AI queue recovery notification failed')));
+    }
   },
   // Bindings are reached through the `cloudflare:workers` env import (as every
   // other module here does), so the handler itself needs no Env generic.

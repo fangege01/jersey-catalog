@@ -17,6 +17,7 @@ import { defaultWeightUnit, isWeightUnit, type WeightUnit } from '../shipping/we
 /** Keys we store. Kept narrow on purpose — most config remains build-time. */
 export type SettingKey =
   | 'setup_complete' // '1' once the wizard has been finished
+  | 'ai_product_workflow'
   | 'ad_pixels'
   | 'contact_popup'
   | 'seo_controls'

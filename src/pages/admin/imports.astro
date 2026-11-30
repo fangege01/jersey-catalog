@@ -2,44 +2,280 @@
 import { env } from 'cloudflare:workers';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getConfig } from '../../config';
-import { publicOrigin } from '../../features/http/origin';
-import { productImportConfigured } from '../../features/admin/importConfig';
+import { vaultReady } from '../../features/secrets/store';
+import { getProduct, listProductImages } from '../../features/products/db';
+import { mediaUrl } from '../../features/media/url';
+import { policies, workflowSettings } from '../../features/ai-products/settings';
+import { publicationIssues, suggestedTiers } from '../../features/ai-products/review';
+import type { ImageReview, ReferencePhoto, WorkflowJob } from '../../features/ai-products/workflow';
+import type { ImageFacts } from '../../features/ai-products/models';
+import type { SourceProduct } from '../../features/ai-products/source';
 
-if (!getConfig().features.catalogOnly) return Astro.redirect('/admin/products', 303);
-
-const origin = publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
-const ready = productImportConfigured(env.PRODUCT_IMPORT_TOKEN);
-let result: { total: number; pending: number } | null = null;
-try {
-  result = await env.DB.prepare(`SELECT COUNT(*) AS total,
-    COUNT(CASE WHEN p.active = 0 THEN 1 END) AS pending
-    FROM product_import_sources s JOIN products p ON p.id = s.product_id`).first<{ total: number; pending: number }>();
-} catch (error) {
-  console.error('Imported product counts unavailable', error);
-  Astro.response.status = 503;
-}
+if (!getConfig().features.catalogOnly) return Astro.redirect('/admin/products',303);
+const action='/api/admin/ai-products';
+const rawId=Astro.url.searchParams.get('job')??'';
+const settingsTab=Astro.url.searchParams.get('tab')==='settings';
+const tab=settingsTab ? 'settings' : 'jobs';
+const settings=await workflowSettings();
+const job=/^[a-f0-9-]{36}$/u.test(rawId)?await env.DB.prepare('SELECT * FROM ai_product_jobs WHERE id=?').bind(rawId).first<WorkflowJob>():null;
+const product=job?.product_id?await getProduct(env.DB,job.product_id):null;
+const ready=!!product&&!product.active;
+const source=job?.source_json?JSON.parse(job.source_json) as SourceProduct:null;
+const references=job?JSON.parse(job.reference_json) as ReferencePhoto[]:[];
+const gallery=product?await listProductImages(env.DB,product.id):[];
+const rows=product?await env.DB.prepare('SELECT r.* FROM ai_product_image_reviews r JOIN product_images i ON i.id=r.image_id WHERE i.product_id=?').bind(product.id).all<ImageReview>():null;
+const reviews=new Map(rows?.results.map(row=>[row.image_id,row]));
+const issues=ready&&product?await publicationIssues(product,product.id):[];
+const suggestions=source?suggestedTiers(source.offers,settings.referenceAdjustment):[];
+const steps=job?(await env.DB.prepare('SELECT stage,status FROM ai_product_steps WHERE job_id=? ORDER BY updated_at').bind(job.id)
+  .all<{stage:'source'|'reference'|'copy';status:'running'|'done'|'retrying'|'failed'}>()).results:[];
+const jobs=!rawId&&!settingsTab?(await env.DB.prepare('SELECT j.id,j.source_url,j.status,j.stage,j.error,j.attempts,j.updated_at,p.name,p.active FROM ai_product_jobs j LEFT JOIN products p ON p.id=j.product_id ORDER BY j.created_at DESC,j.id LIMIT 60').all<WorkflowJob & {name:string|null;active:number|null}>()).results:[];
+const pending=!rawId&&!settingsTab?await env.DB.prepare('SELECT COUNT(*) AS count FROM ai_product_jobs j JOIN products p ON p.id=j.product_id WHERE p.active=0').first<number>('count'):0;
+const error=Astro.url.searchParams.get('error');
+const message=Astro.url.searchParams.get('success');
+const stageLabels={source:'读取来源页',reference:'识别来源图片',copy:'生成英文文案和 SEO',done:'草稿已生成'};
+const stateLabels={queued:'排队中',running:'处理中',failed:'失败',done:'已完成'};
+const matchLabels={high:'证据较多 · 建议匹配',medium:'证据有限 · 请核对',low:'未找到可靠匹配 · 手动核对'};
+const reviewLabels={queued:'等待识别',running:'识别中',ready:'可审核',failed:'识别失败'};
+const field='mt-1 w-full rounded-md border border-line bg-paper px-3 py-2';
+const panel='space-y-4 rounded-xl border border-line bg-surface p-4 sm:p-5';
+const primary='rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white';
+const secondary='rounded-md border border-line bg-paper px-3 py-2 text-sm font-semibold';
+const productHref=product?'/admin/products/'+product.public_id+'/edit':'';
+const preview=(index:number)=>action+'?job='+job?.id+'&reference='+index;
+const normalizedAlts=gallery.map(row=>(row.alt??'').trim().toLowerCase()).filter(Boolean);
+const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.indexOf(alt)!==index));
 ---
-<AdminLayout title="批量导入" active="imports">
-  <div class="max-w-4xl space-y-5">
-    <h1 class="text-3xl font-bold tracking-tight">批量导入</h1>
-    <section class="space-y-3 rounded-xl border border-line bg-surface p-5" aria-labelledby="connection">
-      <h2 id="connection" class="text-lg font-bold">采集助手连接</h2>
-      <div class="flex flex-wrap items-center gap-3">
-        <strong class:list={['rounded-full px-3 py-1 text-sm', ready ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-900']}>{ready ? '导入接口已配置' : '导入接口待配置'}</strong>
-        <code class="break-all text-sm text-muted">{origin}/api/import/products</code>
-      </div>
-      <p class="text-sm leading-relaxed text-muted">在采集助手中填写网站地址和导入密钥。成功导入的商品会进入待上架商品库。</p>
-      {!ready && <p class="text-sm text-muted">在 Cloudflare Worker 的 Secrets 中设置 <code>PRODUCT_IMPORT_TOKEN</code> 后，再连接采集助手。</p>}
-    </section>
-    <section class="space-y-3 rounded-xl border border-line bg-surface p-5" aria-labelledby="review">
-      <h2 id="review" class="text-lg font-bold">导入与待上架</h2>
-      {result ? (
-        <dl class="grid grid-cols-2 gap-3 rounded-lg bg-paper p-4 text-sm">
-          <div><dt>累计导入商品</dt><dd class="mt-1 text-xl font-semibold">{result.total}</dd></div>
-          <div><dt>导入后待上架</dt><dd class="mt-1 text-xl font-semibold">{result.pending}</dd></div>
-        </dl>
-      ) : <p role="alert" class="text-sm text-red-700">暂时无法读取导入统计。</p>}
-      <a href="/admin/products?status=inactive" class="inline-flex rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">查看待上架商品</a>
-    </section>
+
+<AdminLayout title="AI 商品工作流" active="imports">
+  <div class="mx-auto max-w-6xl space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-3xl font-bold tracking-tight">AI 商品工作流</h1>
+      <a href="/admin/products?status=inactive" class={secondary}>待发布商品</a>
+    </div>
+    <nav class="flex flex-wrap gap-3 text-sm" aria-label="工作流页面">
+      <a href="/admin/imports" aria-current={!rawId&&tab==='jobs'?'page':undefined} class={secondary}>商品任务</a>
+      <a href="/admin/imports?tab=settings" aria-current={tab==='settings'?'page':undefined} class={secondary}>AI 模型设置</a>
+      {rawId&&<a href="/admin/imports" class="self-center text-brand">返回任务列表</a>}
+    </nav>
+    {error&&<p data-admin-mutation-error role="alert" class="rounded-md bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+    {message&&<p role="status" class="rounded-md bg-green-50 p-3 text-sm text-green-800">{message}</p>}
+    {settingsTab?<section class={panel}>
+      <h2 class="text-lg font-semibold">模型与来源</h2>
+      {!vaultReady()&&<p class="text-sm text-muted">后台保存密钥前，请先在 Worker Secrets 配置 <code>SECRETS_KEK</code>。</p>}
+      <form action={action} method="post" data-admin-mutation class="space-y-4">
+        <input type="hidden" name="action" value="settings" />
+        <label class="block text-sm">DeepSeek API Base URL<input name="base" type="url" required value={settings.baseUrl} class={field} /></label>
+        <div class="grid gap-4 sm:grid-cols-2">
+          {(['text','vision'] as const).map(role=><fieldset class="min-w-0 space-y-3 rounded-lg border border-line p-4">
+            <legend class="px-1 text-sm font-semibold">{role==='text'?'文字模型':'图片视觉模型'}</legend>
+            <label class="block text-sm">Model ID<input name={role+'_model'} required value={role==='text'?settings.textModel:settings.visionModel} class={field} /></label>
+            <label class="block text-sm">DeepSeek API Key<input name={role+'_key'} type="password" disabled={!vaultReady()} autocomplete="new-password"
+              placeholder={role==='text'?'留空保留原密钥':'留空时复用文字 API Key'} class={field} /></label>
+            <p class="break-words text-sm text-muted">{settings.test?.[role]??'未连接 · 尚未测试'}</p>
+          </fieldset>)}
+        </div>
+        <label class="block text-sm">允许采集的商品页主机
+          <textarea name="hosts" rows="3" class={field} placeholder="每行一个主机名，例如 www.example.com">{settings.hosts.join('\n')}</textarea>
+        </label>
+        <label class="block text-sm">允许采集的图片 CDN 主机
+          <textarea name="image_hosts" rows="3" class={field} placeholder="每行一个主机名。同一主机提供图片时也请在这里填写。">{settings.imageHosts.join('\n')}</textarea>
+        </label>
+        <label class="block text-sm">禁用表达
+          <textarea name="banned" rows="3" class={field} placeholder="每行一种表达">{settings.banned.join('\n')}</textarea>
+        </label>
+        <fieldset class="space-y-3 rounded-lg border border-line p-4">
+          <legend class="px-1 text-sm font-semibold">FXFSource 商业政策</legend>
+          <div class="grid gap-3 sm:grid-cols-2">
+            {policies.map(([name,label])=><label class="block text-sm">{label}
+              <textarea name={name} rows="2" maxlength={name==='whatsapp'?16:1200} class={field}>{settings.policies[name]}</textarea>
+            </label>)}
+          </div>
+          <label class="block text-sm">同档来源报价每件减额（USD，留空关闭建议）
+            <input name="reference_adjustment" type="number" min="0" max="999.99" step="0.01" value={settings.referenceAdjustment===null?'':settings.referenceAdjustment/100} class={field} />
+          </label>
+        </fieldset>
+        <button class={primary}>保存并测试两个模型</button>
+      </form>
+      <form method="post" action={action} data-admin-mutation class="flex flex-wrap items-center gap-3">
+        <button name="action" value="test" class={secondary}>测试两个模型</button>
+        {env.AI_SECRETS_KEK_PREVIOUS&&<button name="action" value="rotate-keys" class={secondary}>重新加密 AI 密钥并测试</button>}
+        {settings.test&&<time datetime={settings.test.at} class="text-sm text-muted">最近测试 {new Date(settings.test.at).toLocaleString('zh-CN',{timeZone:Astro.locals.settings?.timeZone??'Asia/Shanghai'})}</time>}
+      </form>
+    </section>:job?<div class="space-y-5">
+      <section class={panel}>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-lg font-semibold">{product?.name??source?.title??'来源任务'}</h2>
+          {product&&<a href={productHref} class={primary}>打开现有商品编辑器</a>}
+        </div>
+        <p class="break-all text-sm"><a href={job.source_url} target="_blank" rel="noopener noreferrer" class="text-brand underline">{job.source_url}</a></p>
+        <p class="text-sm">{stateLabels[job.status]} · {stageLabels[job.stage]} · 已重试 {job.attempts} 次</p>
+        {steps.length>0&&<ul class="flex flex-wrap gap-3 text-sm text-muted">
+          {steps.map(step=><li>{stageLabels[step.stage]} · {({running:'进行中',done:'完成',retrying:'等待重试',failed:'失败'})[step.status]}</li>)}
+        </ul>}
+        {job.error&&<p class="text-sm text-red-800">{job.error}</p>}
+        {job.status==='failed'&&<form action={action} method="post" data-admin-mutation>
+          <input type="hidden" name="job" value={job.id} /><button name="action" value="retry" class={secondary}>重试任务</button>
+        </form>}
+        {job.status==='failed'&&job.stage==='source'&&<details>
+          <summary class="cursor-pointer text-sm font-semibold">手动补充资料</summary>
+          <form action={action} method="post" data-admin-mutation class="mt-3 space-y-3">
+            <input type="hidden" name="job" value={job.id} />
+            <label class="block text-sm">来源标题<input class={field} name="title" required maxlength="300" /></label>
+            <label class="block text-sm">真实商品描述<textarea class={field} name="description" required maxlength="8000" rows="4"></textarea></label>
+            <button name="action" value="manual" class={primary}>提交资料</button>
+          </form>
+        </details>}
+        {source&&<details><summary class="cursor-pointer text-sm font-semibold">查看来源文字和属性</summary>
+          <div class="mt-2 whitespace-pre-wrap break-words text-sm">{source.description}</div>
+          <dl class="mt-2 grid gap-2 text-sm sm:grid-cols-2">{Object.entries(source.facts).map(([key,value])=><div><dt class="font-semibold">{key}</dt><dd class="break-words">{value}</dd></div>)}</dl>
+        </details>}
+      </section>
+      <details class={panel} open>
+        <summary class="cursor-pointer text-lg font-semibold">来源图片参考图集 · {references.length} 张</summary>
+        {references.length===0&&<p class="text-sm text-muted">暂无已识别的来源图片。</p>}
+        <ul class="grid gap-3 sm:grid-cols-2">
+          {references.map((item,index)=><li class="min-w-0 rounded-md border border-line bg-paper p-3 text-sm">
+            {item.facts&&<img src={preview(index)} alt="" class="mb-2 h-24 w-24 rounded bg-surface object-contain" loading="lazy" />}
+            <a class="font-semibold text-brand underline" href={item.url} target="_blank" rel="noopener noreferrer">参考图 {index+1} ↗</a>
+            <p class="mt-1 break-words">{item.facts?.alt??item.error??'等待识别'}</p>
+            {item.facts&&<p class="text-xs text-muted">{[item.facts.view,item.facts.color,item.facts.pattern,item.facts.detail].filter(Boolean).join(' · ')}</p>}
+          </li>)}
+        </ul>
+      </details>
+      {ready&&product&&<>
+        <section class={panel}>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-lg font-semibold">实际商品图片与 ALT</h2>
+            <form action={action} method="post" data-admin-mutation>
+              <input type="hidden" name="job" value={job.id} /><button name="action" value="analyze" class={secondary}>识别或重新匹配全部图片</button>
+            </form>
+          </div>
+          {gallery.length===0&&<p class="text-sm text-muted">在商品编辑页上传并排序自己的商品图片，再回来审核。</p>}
+          <div class="grid gap-4 lg:grid-cols-2">
+            {gallery.map((image,index)=>{
+              const review=reviews.get(image.id);
+              const current=review?.image_key===image.image_key?review:undefined;
+              const facts=current?.analysis_json?JSON.parse(current.analysis_json) as ImageFacts:null;
+              const saved=current?.reviewed_alt===image.alt&&!!image.alt;
+              const proposal=image.alt||(current?.match_level!=='low'?facts?.alt:'')||'';
+              return <article class="min-w-0 space-y-2 rounded-lg border border-line bg-paper p-3">
+                <div class="flex items-start gap-3">
+                  <img src={mediaUrl(image.image_key,getConfig().images.baseUrl)} alt="" class="h-20 w-20 shrink-0 rounded object-contain" loading="lazy" />
+                  {current?.reference_index!=null&&<img src={preview(current.reference_index)} alt="匹配的参考图" class="h-20 w-20 shrink-0 rounded object-contain" loading="lazy" />}
+                  <div class="min-w-0 break-words text-sm">
+                    <strong>图片 {index+1}</strong>
+                    <p class="text-muted">{saved?'ALT 已确认':current?reviewLabels[current.state]:'等待提交识别'}</p>
+                    {current?.match_level&&<p>{matchLabels[current.match_level]}</p>}
+                    {current?.error&&<p class="text-red-700">{current.error}</p>}
+                    {facts&&<p>{facts.alt}</p>}
+                    {image.alt&&duplicates.has(image.alt.trim().toLowerCase())&&<p class="text-amber-800">ALT 与其他图片重复</p>}
+                  </div>
+                </div>
+                <form action={action} method="post" data-admin-mutation class="space-y-2">
+                  <input type="hidden" name="job" value={job.id} /><input type="hidden" name="image" value={image.public_id} />
+                  <input type="hidden" name="current_alt" value={image.alt??''} />
+                  <label class="block text-sm">最终英文 ALT<textarea name="alt" rows="2" maxlength="180" class={field}>{proposal}</textarea></label>
+                  <label class="block text-sm">参考图<select name="reference" class={field}>
+                    <option value="">无对应参考图</option>
+                    {references.map((item,i)=><option value={i} selected={current?.reference_index===i}>图 {i+1} · {item.facts?.view??'待分析'}</option>)}
+                  </select></label>
+                  <div class="flex flex-wrap gap-2">
+                    <button name="action" value="confirm-alt" class={primary}>确认并保存 ALT</button>
+                    <button name="action" value="analyze" class={secondary}>重新识别</button>
+                  </div>
+                </form>
+              </article>;
+            })}
+          </div>
+        </section>
+        <section class={panel}>
+          <h2 class="text-lg font-semibold">批发价格确认</h2>
+          <p class="text-sm text-muted">在商品编辑页填写实际阶梯报价。保存后，商品描述的 Wholesale Pricing 区块会自动同步。</p>
+          <details>
+            <summary class="cursor-pointer text-sm font-semibold">查看来源参考价格和同档建议</summary>
+            {!!source?.offers.length&&<ul class="space-y-1 pt-2 text-sm">
+              {source.offers.map(row=>{
+                const suggestion=suggestions.find(value=>row.currency==='USD'&&value.min===row.min&&value.max===row.max);
+                return <li>{row.min===null?'未注明数量':(row.max===null?row.min+'+':row.min+'–'+row.max)+' 件'} · 来源 {row.currency} {row.amount.toFixed(2)}{suggestion&&' · 建议 USD '+suggestion.suggested.toFixed(2)}</li>;
+              })}
+            </ul>}
+            {!suggestions.length&&<p class="py-2 text-sm text-muted">{settings.referenceAdjustment===null?'价格建议尚未启用。':'没有可核实的同档位美元单价。'}</p>}
+            <form action={action} method="post" data-admin-mutation class="mt-2">
+              <input type="hidden" name="job" value={job.id} /><button name="action" value="refresh-price" class={secondary}>重新读取参考价格</button>
+            </form>
+          </details>
+          <a href={productHref} class={secondary}>编辑实际阶梯报价</a>
+        </section>
+        <section class={panel}>
+          <h2 class="text-lg font-semibold">发布前检查</h2>
+          {issues.length?<ul class="list-disc space-y-1 ps-5 text-sm text-amber-900">{issues.map(issue=><li>{issue}</li>)}</ul>:<p class="text-sm">资料检查已通过，请在商品编辑页人工确认事实并上架。</p>}
+          <a href={productHref} class={secondary}>打开商品编辑器</a>
+        </section>
+      </>}
+    </div>:rawId?<p class="text-sm text-muted">未找到该任务。</p>:<>
+      <section class={panel}>
+        <h2 class="text-lg font-semibold">提交商品来源链接</h2>
+        {!env.AI_PRODUCT_QUEUE&&<p class="text-sm text-muted">此环境尚未绑定 AI 商品任务队列。</p>}
+        <form action={action} method="post" data-admin-mutation class="space-y-3" data-source-queue data-hosts={JSON.stringify(settings.hosts)}>
+          <label class="block text-sm">每行一个公开 HTTPS 商品链接
+            <textarea name="links" rows="5" required maxlength="24000" class={field} placeholder="https://www.example.com/product/01"></textarea>
+          </label>
+          <p class="text-sm text-muted" data-link-count aria-live="polite">每批最多 10 个链接。来源和图片主机可在模型设置中添加。</p>
+          <button name="action" value="submit" class={primary}>开始 AI 分析</button>
+        </form>
+      </section>
+      <section class={panel}>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-lg font-semibold">最近处理记录</h2><span class="text-sm text-muted">AI 待发布商品 {pending??0} 件</span>
+        </div>
+        {jobs.length===0?<p class="text-sm text-muted">暂无商品处理任务。</p>:<>
+          <form id="discard-jobs" action={action} method="post" data-admin-mutation data-admin-confirm="确定删除所选的未完成任务？">
+            <button name="action" value="discard-many" class={secondary}>删除所选未完成任务</button>
+          </form>
+          <ul class="space-y-2">
+            {jobs.map(row=><li class="flex flex-wrap items-start gap-3 rounded-md border border-line bg-paper p-3 text-sm">
+              {['queued','failed'].includes(row.status)&&<input type="checkbox" name="jobs" form="discard-jobs" value={row.id} aria-label="选择任务" />}
+              <div class="min-w-0 grow basis-48">
+                <a href={'/admin/imports?job='+row.id} class="block break-all font-semibold text-brand">{row.name??row.source_url}</a>
+                <p data-job-state={row.id}>{row.active?'已发布':stateLabels[row.status]} · {stageLabels[row.stage]}</p>
+                {row.error&&<p class="text-red-800">{row.error}</p>}
+              </div>
+              {row.status==='failed'&&<form action={action} method="post" data-admin-mutation>
+                <input type="hidden" name="job" value={row.id} /><button name="action" value="retry" class={secondary}>重试</button>
+              </form>}
+            </li>)}
+          </ul>
+        </>}
+      </section>
+    </>}
   </div>
 </AdminLayout>
+<script>
+  import { classifyLinks } from '../../features/ai-products/source';
+  const form=document.querySelector<HTMLFormElement>('[data-source-queue]');
+  const counter=form?.querySelector<HTMLElement>('[data-link-count]');
+  form?.querySelector('textarea')?.addEventListener('input',event=>{
+    if(!counter)return;
+    const input=event.currentTarget as HTMLTextAreaElement;
+    const {links,invalid,duplicate}=classifyLinks(input.value,JSON.parse(form.dataset.hosts??'[]'));
+    counter.textContent='有效 '+links.length+' 个 · 无效 '+invalid+' 个 · 重复 '+duplicate+' 个。每批最多 10 个链接。';
+  });
+  const states=document.querySelectorAll<HTMLElement>('[data-job-state]');
+  if(states.length && [...states].some(row=>/排队中|处理中/u.test(row.textContent??''))) {
+    const status:Record<string,string>={queued:'排队中',running:'处理中',failed:'失败 · 查看详情',done:'已完成 · 查看草稿'};
+    const stages:Record<string,string>={source:'读取来源页',reference:'识别来源图片',copy:'生成英文文案和 SEO',done:'草稿已生成'};
+    const timer=window.setInterval(async()=>{
+      try{
+        const response=await fetch('/api/admin/ai-products');
+        if(!response.ok)return;
+        const jobs=await response.json() as Array<{id:string;status:string;stage:string}>;
+        for(const job of jobs){
+          const row=[...states].find(item=>item.dataset.jobState===job.id);
+          if(row&&!row.textContent?.startsWith('已发布'))row.textContent=status[job.status]+' · '+stages[job.stage];
+        }
+        if(!jobs.some(job=>job.status==='queued'||job.status==='running'))window.clearInterval(timer);
+      }catch{/* keep the current status until the next refresh */}
+    },10000);
+  }
+</script>

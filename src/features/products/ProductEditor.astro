@@ -27,6 +27,9 @@ const saveLabel = creating ? '创建商品' : '保存修改';
 const action = product ? '/api/admin/products/' + product.public_id : '/api/admin/products';
 const galleryAction = action + '/images';
 const publicId = product?.public_id;
+const aiJob = product && !product.active && getConfig().features.catalogOnly
+  ? await env.DB.prepare('SELECT id FROM ai_product_jobs WHERE product_id=?').bind(product.id).first<string>('id')
+  : null;
 const categoryOptions = flattenTree(buildTree(await listCategories(env.DB)));
 const publication = product ? await env.DB.prepare('SELECT published_at, image_count FROM product_publications WHERE product_id = ?')
   .bind(product.id).first<{ published_at: string; image_count: number }>().catch(() => null) : null;
@@ -87,6 +90,13 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
   <p data-product-save-error role="alert" hidden class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"></p>
   {Astro.url.searchParams.has('created') && <p role="status" class="text-sm text-brand">商品已创建。</p>}
   {Astro.url.searchParams.has('saved') && <p role="status" class="text-sm text-brand">商品已保存。</p>}
+  {aiJob && <section class="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface p-4 text-sm">
+    <a href={'/admin/imports?job='+aiJob} class="font-semibold text-brand underline">审核 AI 图片、报价和发布清单</a>
+    <label class="flex items-center gap-2">
+      <input type="checkbox" name="approve_ai_publish" value="1" form="product-form" />
+      我已核实商品事实、图片及报价
+    </label>
+  </section>}
   <section id="product-content" aria-labelledby="product-content-title" class="scroll-mt-20 rounded-xl border border-line bg-paper p-4 sm:p-6">
     <h2 id="product-content-title" class="mb-4 text-lg font-semibold">商品资料</h2>
     <ProductForm

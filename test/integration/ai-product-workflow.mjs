@@ -1,0 +1,218 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFileSync,readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { Miniflare } from 'miniflare';
+import { unstable_splitSqlQuery } from 'wrangler';
+import { hashPassword } from '../../src/features/auth/password.ts';
+
+const dist=resolve(process.env.CATALOG_TEST_DIST||'dist');
+const jpgLike=readFileSync('public/teal/football-kits-540.webp');
+const second=readFileSync('public/teal/jersey-customization.webp');
+const unknown=readFileSync('public/teal/football-kits-900.webp');
+const example='https://catalog-fixtures.com/item';
+const caption=(view,color,pattern,detail,alt)=>({view,color,pattern,detail,alt});
+const front=caption('front','blue','geometric','blue chest panel','Front view of blue geometric football jersey');
+const back=caption('back','blue','plain','plain upper back','Back view of blue football jersey');
+const unrelated=caption('sleeve','white','plain','black cuff','Close-up of white sleeve and black cuff');
+const secret='fixture-secret-only-not-production';
+const swatches=Object.fromEntries([...readFileSync('src/features/ai-products/modelProbe.ts','utf8').matchAll(/\['(\w+)', '(iVBOR[^']+)'\]/g)].map(([,name,png])=>[png,name]));
+const mock=async request=>{
+  const url=new URL(request.url);
+  if(url.hostname==='cloudflare-dns.com'){
+    const name=url.searchParams.get('name');
+    return MockResponse.json({Status:0,Answer:url.searchParams.get('type')==='AAAA'?[]:[{type:1,data:name==='private-fixtures.com'?'127.0.0.1':'93.184.216.34'}]});
+  }
+  if(url.hostname==='images-fixtures.com'){
+    if(url.pathname==='/front.webp')return new MockResponse(Uint8Array.from(atob(jpgLike),x=>x.charCodeAt(0)),{headers:{'content-type':'image/webp'}});
+    if(url.pathname==='/back.webp')return new MockResponse(Uint8Array.from(atob(second),x=>x.charCodeAt(0)),{headers:{'content-type':'image/webp'}});
+  }
+  if(url.hostname==='catalog-fixtures.com'){
+    if(url.pathname==='/private')return new MockResponse('',{status:403});
+    if(url.pathname==='/rate-limit')return new MockResponse('',{status:429});
+    if(url.pathname==='/redirect')return MockResponse.redirect('https://private-fixtures.com/private');
+    const product={'@type':'Product',name:'Argentina 2026 Special Edition 03 Football Shirt',description:'Blue geometric football shirt from a mock catalog.',image:['https://images-fixtures.com/front.webp','https://images-fixtures.com/back.webp','https://catalog-fixtures.com/blocked.webp'],additionalProperty:[{name:'Team',value:'Argentina'}],
+      offers:{price:'99.99',priceCurrency:'USD',eligibleQuantity:{minValue:1,maxValue:9}}};
+    return new MockResponse('<html><h1>Source fixture</h1><script type="application/ld+json">'+JSON.stringify(product)+'</script></html>',{headers:{'content-type':'text/html'}});
+  }
+  if(url.hostname==='api.deepseek.com'){
+    if(request.headers.get('authorization')!=='Bearer '+secret)return new MockResponse('',{status:401});
+    const body=await request.json();
+    const image=Array.isArray(body.messages[1].content)?body.messages[1].content[1]?.image_url?.url:null;
+    if(image&&body.model==='fixture-vision-failure')return new MockResponse('',{status:429});
+    const png=image?.split(',')[1], input=body.messages[1].content;
+    const answer=body.messages[0].content.includes('exact challenge')?{check:JSON.parse(input).challenge}:swatches[png]?(
+      body.model==='fixture-vision-ignores-image'?{ok:true}:{color:swatches[png]}
+    ):image?(
+      image.endsWith(jpgLike)?front:
+        image.endsWith(second)?back:unrelated
+    ):{
+      name:'Argentina 2026 Blue Geometric Edition 03 Football Jersey',
+      intro:'Blue panels give this Argentina football jersey a distinct geometric design.',
+      highlights:['Geometric chest panels in blue'],
+      seoTitle:'Argentina 2026 Blue Geometric Football Jersey Edition 03',
+      metaDescription:'Discover the blue geometric design of the Argentina 2026 Edition 03 football jersey. Contact us to discuss wholesale quantities and customization.',
+      slug:'argentina-2026-geometric-edition-03-football-jersey',
+    };
+    return MockResponse.json({choices:[{message:{content:JSON.stringify(answer)}}]});
+  }
+  throw Error('Unexpected fixture outbound host '+url.hostname);
+};
+const mockScript=[
+  'const MockResponse=Response;',
+  'const jpgLike='+JSON.stringify(jpgLike.toString('base64'))+',second='+JSON.stringify(second.toString('base64'))+';',
+  'const front='+JSON.stringify(front)+',back='+JSON.stringify(back)+',unrelated='+JSON.stringify(unrelated)+',secret='+JSON.stringify(secret)+';',
+  'const swatches='+JSON.stringify(swatches)+';',
+  'export default {fetch:'+mock.toString()+'};',
+].join('\n');
+const mf=new Miniflare({
+  host:'127.0.0.1',port:0,unsafeTriggerHandlers:true,
+  workers:[{
+  name:'shop',
+  host:'127.0.0.1',port:0,modules:true,modulesRoot:resolve(dist,'server'),scriptPath:resolve(dist,'server/entry.mjs'),
+  assets:{directory:resolve(dist,'client'),binding:'ASSETS',routerConfig:{has_user_worker:true}},
+  compatibilityDate:'2026-07-20',compatibilityFlags:['nodejs_compat'],
+  d1Databases:['DB'],r2Buckets:['BUCKET','FILES'],kvNamespaces:['SESSION'],
+  queueProducers:{AI_PRODUCT_QUEUE:'fixture-ai'},queueConsumers:{'fixture-ai':{maxBatchSize:1,maxBatchTimeout:0}},
+  bindings:{AUTH_SECRET:randomUUID(),SECRETS_KEK:Buffer.alloc(32,7).toString('base64')},
+  outboundService:'fixture-provider',
+  },{name:'fixture-provider',modules:true,script:mockScript,compatibilityDate:'2026-07-20'}],
+});
+try{
+  const db=await mf.getD1Database('DB','shop');
+  const migrate=async file=>db.batch(unstable_splitSqlQuery(readFileSync('migrations/'+file,'utf8')).map(sql=>db.prepare(sql)));
+  const migrations=readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort();
+  for(const file of migrations.filter(x=>x<'0064'))await migrate(file);
+  const old=await db.prepare("INSERT INTO products (name,slug,public_id,price_cents,active) VALUES ('Legacy','legacy','prod_aaaaaaaaaa',900,1) RETURNING id").first();
+  await db.prepare("INSERT INTO product_import_sources(source_hash,product_id,source_sku) VALUES ('historical-reference',?,'OLD')").bind(old.id).run();
+  for(const file of migrations.filter(x=>x>='0064'))await migrate(file);
+  assert.deepEqual(await db.prepare("SELECT name,price_cents FROM products WHERE id=?").bind(old.id).first(),{name:'Legacy',price_cents:900});
+  assert.equal(await db.prepare("SELECT source_sku FROM product_import_sources WHERE product_id=?").bind(old.id).first('source_sku'),'OLD');
+
+  const password=randomUUID();
+  await db.prepare("INSERT INTO settings(key,value) VALUES ('setup_complete','1'),('admin_password_hash',?)").bind(await hashPassword(password)).run();
+  const origin=(await mf.ready).origin;
+  const request=(path,init={})=>fetch(origin+path,{redirect:'manual',...init});
+  const login=await request('/admin/login',{method:'POST',headers:{origin},body:new URLSearchParams({password})});
+  const cookie=login.headers.getSetCookie().find(x=>x.startsWith('admin_session='))?.split(';')[0];
+  assert.ok(cookie);
+  const get=path=>request(path,{headers:{cookie}});
+  const post=(path,data)=>request(path,{method:'POST',headers:{cookie,origin},body:data instanceof FormData?data:new URLSearchParams(data)});
+  const operation=data=>post('/api/admin/ai-products',data);
+  const successful=async operation=>{
+    const result=await operation;
+    assert.equal(result.status,303);
+    assert.match(result.headers.get('location'), /(?:\?|&)success=/);
+    return result;
+  };
+  const jobs=()=>db.prepare('SELECT * FROM ai_product_jobs ORDER BY source_url').all().then(r=>r.results);
+  const ready=async (predicate)=>{
+    for(let i=0;i<140;i++){if(await predicate())return;await new Promise(r=>setTimeout(r,75));}
+    throw Error('Queue did not reach target: '+JSON.stringify(await jobs()));
+  };
+
+  assert.notEqual((await request('/api/admin/ai-products')).status,200);
+  assert.equal((await request('/api/import/product-translation')).status,401);
+  const home=await(await get('/admin/imports')).text();
+  assert.match(home,/AI 商品工作流/);
+  assert.doesNotMatch(home,/采集助手连接|PRODUCT_IMPORT_TOKEN/);
+  const modelSettings={action:'settings',base:'https://api.deepseek.com',text_model:'deepseek-flash',vision_model:'deepseek-flash',
+    hosts:'catalog-fixtures.com\nprivate-fixtures.com',image_hosts:'images-fixtures.com',banned:'unsupported-claim',shipping:'DHL with tracking'};
+  assert.match((await operation({...modelSettings,vision_model:'fixture-vision-failure',text_key:secret})).headers.get('location'), /error=/);
+  const stored=await db.prepare("SELECT value FROM settings WHERE key='enc:deepseek_product_key'").first('value');
+  assert.match(stored,/^ai-v1:[a-f0-9]{16}:gcm\$/);
+  assert.ok(!stored.includes(secret));
+  assert.doesNotMatch(await (await get('/admin/imports?tab=settings')).text(),new RegExp(secret));
+  assert.match((await operation({action:'test'})).headers.get('location'), /error=/);
+  const tested=await db.prepare("SELECT value FROM settings WHERE key='ai_product_workflow'").first('value');
+  assert.match(JSON.parse(tested).test.vision,/HTTP 429/);
+  assert.match((await operation({...modelSettings,vision_model:'fixture-vision-ignores-image'})).headers.get('location'), /error=/);
+  await successful(operation(modelSettings));
+  await successful(operation({action:'test'}));
+
+  await successful(operation({action:'submit',links:[example,example+'?utm_source=foo','https://catalog-fixtures.com/private','https://127.0.0.1/private'].join('\n')}));
+  assert.equal((await jobs()).length,2);
+  await ready(async()=>{const rows=await jobs();return rows.some(x=>x.status==='done')&&rows.some(x=>x.status==='failed');});
+  const first=(await jobs()).find(row=>row.source_url===example);
+  const failed=(await jobs()).find(row=>row.status==='failed');
+  assert.match(failed.error,/HTTP 403/);
+  await successful(operation({action:'retry',job:failed.id}));
+  await ready(async()=>(await jobs()).some(row=>row.id===failed.id&&row.status==='failed'&&row.attempts===1));
+  assert.equal((await jobs()).find(row=>row.id===failed.id).product_id,null);
+  await successful(operation({action:'submit',links:'https://catalog-fixtures.com/redirect\nhttps://catalog-fixtures.com/rate-limit'}));
+  await ready(async()=>{const rows=await jobs();return rows.some(row=>row.source_url.endsWith('/redirect')&&row.status==='failed')&&rows.some(row=>row.source_url.endsWith('/rate-limit')&&row.retries===1);});
+  assert.match((await jobs()).find(row=>row.source_url.endsWith('/redirect')).error,/非公网/);
+  assert.ok(await db.prepare("SELECT 1 FROM ai_product_steps WHERE job_id=? AND stage='source' AND status='retrying'").bind((await jobs()).find(row=>row.source_url.endsWith('/rate-limit')).id).first());
+  const draft=await db.prepare('SELECT * FROM products WHERE id=?').bind(first.product_id).first();
+  assert.equal(draft.active,0);
+  assert.equal(draft.price_cents,0);
+  assert.equal(draft.release_year,2026);
+  assert.match(draft.description,/Pricing is pending confirmation/);
+  assert.doesNotMatch(draft.description,/99\.99/);
+  assert.match(draft.description,/DHL with tracking/);
+  assert.ok(draft.seo_title&&draft.meta_description);
+  assert.equal(JSON.parse(first.reference_json).length,2);
+  const referencePath='/api/admin/ai-products?job='+first.id+'&reference=0';
+  assert.notEqual((await request(referencePath)).headers.get('content-type'),'image/webp');
+  const preview=await get(referencePath);
+  assert.equal(preview.status,200);
+  assert.equal(preview.headers.get('content-type'),'image/webp');
+  assert.equal(preview.headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()),jpgLike);
+  const sourceKey=JSON.parse(first.reference_json)[0].objectKey;
+  assert.ok(await (await mf.getR2Bucket('FILES','shop')).get(sourceKey));
+  assert.equal(await (await mf.getR2Bucket('BUCKET','shop')).get(sourceKey),null);
+  assert.equal(await db.prepare('SELECT count(*) AS n FROM product_images WHERE product_id=?').bind(draft.id).first('n'),0);
+  assert.equal((await request('/products/'+draft.slug)).status,404);
+  await successful(operation({action:'submit',links:example}));
+  assert.equal((await jobs()).length,4);
+
+  const parent=await db.prepare("INSERT INTO categories(name,slug,public_id) VALUES ('Teams','teams','cat_bbbbbbbbbb') RETURNING id").first();
+  const imagePath='/api/admin/products/'+draft.public_id+'/images';
+  const invalid=new FormData();invalid.set('_action','add');
+  invalid.append('images',new File([Uint8Array.from([1,2,3])],'fake.webp',{type:'image/webp'}));
+  assert.match((await post(imagePath,invalid)).headers.get('location'),/error=/);
+  const upload=new FormData();upload.set('_action','add');
+  for(const [bytes,name] of [[jpgLike,'front'],[unknown,'other'],[second,'back']]){
+    upload.append('images',new File([bytes],name+'.webp',{type:'image/webp'}));
+  }
+  assert.doesNotMatch((await post(imagePath,upload)).headers.get('location'),/error=/);
+  const gallery=(await db.prepare('SELECT * FROM product_images WHERE product_id=? ORDER BY position').bind(draft.id).all()).results;
+  assert.equal(gallery.length,3);
+  assert.ok(gallery.every(row=>row.image_key.endsWith('.webp')&&!row.alt));
+  await ready(async()=>await db.prepare("SELECT count(*) AS n FROM ai_product_image_reviews WHERE state='ready'").first('n')===3);
+  const reviews=await Promise.all(gallery.map(row=>db.prepare('SELECT * FROM ai_product_image_reviews WHERE image_id=?').bind(row.id).first()));
+  assert.deepEqual(reviews.map(x=>x.match_level),['high','low','high']);
+  assert.deepEqual(reviews.map(x=>x.reference_index),[0,null,1]);
+  assert.equal((await db.prepare('SELECT max(length(alt)) AS n FROM product_images WHERE product_id=?').bind(draft.id).first('n')),0);
+  for(let i=0;i<gallery.length;i++){
+    await successful(operation({action:'confirm-alt',job:first.id,image:gallery[i].public_id,current_alt:'',
+      alt:JSON.parse(reviews[i].analysis_json).alt,reference:reviews[i].reference_index??''}));
+  }
+  assert.equal(await db.prepare('SELECT count(*) AS n FROM ai_product_image_reviews WHERE length(reviewed_alt)>0').first('n'),3);
+  const form={name:draft.name,description:draft.description+'\n\n## Notes\n\nMerchant wording.',slug:draft.slug,seo_title:draft.seo_title,meta_description:draft.meta_description,
+    release_year:'2026',price:'12',wholesale_10:'10',wholesale_50:'9',wholesale_200:'8',active:'on',primary_category:'cat_bbbbbbbbbb'};
+  const product='/api/admin/products/'+draft.public_id;
+  assert.match((await post(product,form)).headers.get('location'),/error=/);
+  const published=await post(product,{...form,approve_ai_publish:'1'});
+  assert.equal(published.headers.get('location'),'/admin/products');
+  assert.deepEqual(await db.prepare('SELECT active,price_cents,catalog_category_id FROM products WHERE id=?').bind(draft.id).first(),
+    {active:1,price_cents:1200,catalog_category_id:parent.id});
+  const description=await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description');
+  assert.match(description,/\$12\.00/);
+  assert.match(description,/200\+ pieces: \$8\.00/);
+  assert.match(description,/Merchant wording\./);
+  await post(product,{...form,description,price:'13',wholesale_200:'7'});
+  const revised=await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description');
+  assert.match(revised,/\$13\.00/);
+  assert.match(revised,/200\+ pieces: \$7\.00/);
+  assert.match(revised,/Merchant wording\./);
+  assert.equal((await request('/products/'+draft.slug)).status,200);
+  const publicHtml=await(await request('/products/'+draft.slug)).text();
+  assert.match(publicHtml,/Front view of blue geometric football jersey/);
+  assert.match(publicHtml,/Close-up of white sleeve and black cuff/);
+  assert.doesNotMatch(publicHtml,/catalog-fixtures\.com/);
+  console.log('AI workflow passed: legacy data, encrypted key, model errors, independent source jobs, visual image data, draft, WebP, match confidence, ALT, pricing, manual publish and public HTML.');
+}finally{
+  await mf.dispose();
+}

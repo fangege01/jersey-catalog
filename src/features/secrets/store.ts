@@ -20,7 +20,9 @@ export type SecretName =
   | 'resend_api_key'
   | 'turnstile_secret_key'
   | 'lnbits_api_key'
-  | 'phoenixd_password';
+  | 'phoenixd_password'
+  | 'deepseek_product_key'
+  | 'deepseek_vision_key';
 
 export const SECRET_NAMES: readonly SecretName[] = [
   'stripe_secret_key',
@@ -43,6 +45,13 @@ function kek(): string | null {
   return nonEmpty(env.SECRETS_KEK);
 }
 
+const isAiKey = (name: SecretName) => name === 'deepseek_product_key' || name === 'deepseek_vision_key';
+
+async function version(key: string) {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
+  return Array.from(bytes.slice(0, 8), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** Whether the encrypted-secret vault is usable (a SECRETS_KEK is configured). */
 export function vaultReady(): boolean {
   return kek() !== null;
@@ -58,6 +67,16 @@ export async function getSecret(db: D1Database, name: SecretName): Promise<strin
   if (!k) return null;
   const blob = await getSetting(db, encKey(name));
   if (!blob) return null;
+  if (isAiKey(name)) {
+    const previous = nonEmpty(env.AI_SECRETS_KEK_PREVIOUS);
+    const match = blob.match(/^ai-v1:([a-f0-9]{16}):(.+)$/u);
+    for (const readable of [k, previous]) {
+      if (!readable || (match && match[1] !== await version(readable))) continue;
+      const key = await decryptSecret(readable, match?.[2] ?? blob);
+      if (key) return key;
+    }
+    return null;
+  }
   return decryptSecret(k, blob); // null if the KEK was rotated / ciphertext tampered
 }
 
@@ -76,5 +95,6 @@ export async function setSecret(
     await setSetting(db, encKey(name), null);
     return;
   }
-  await setSetting(db, encKey(name), await encryptSecret(k, plaintext.trim()));
+  const encrypted=await encryptSecret(k, plaintext.trim());
+  await setSetting(db, encKey(name), isAiKey(name) ? `ai-v1:${await version(k)}:${encrypted}` : encrypted);
 }

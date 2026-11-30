@@ -113,6 +113,8 @@ declare namespace Cloudflare {
     // in D1 — set it with `wrangler secret put SECRETS_KEK` (e.g.
     // `openssl rand -base64 32`); provision-cf/-local set it automatically.
     SECRETS_KEK?: string;
+    AI_SECRETS_KEK_PREVIOUS?: string;
+    AI_PRODUCT_QUEUE?: Queue<{ kind: 'drain' }>;
     // Cloudflare Email Sending binding — present only when a sender domain is
     // onboarded (Workers paid plan). Optional so getEmailProvider() can no-op.
     // (The Resend API key is NOT an env var — it's set in the admin dashboard and

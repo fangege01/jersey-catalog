@@ -19,6 +19,8 @@ import { purgeCacheTags } from '../../../../../features/cache/purge';
 import { productImageAlt, productImageFilenameFromKey } from '../../../../../features/products/imageSeo';
 import { selectedProductWebp, storeProductWebp, strictProductWebp } from '../../../../../features/products/productImageUpload';
 import { PRODUCT_IMAGE_BATCH, PRODUCT_IMAGE_BATCH_BYTES, ProductImageInputError } from '../../../../../features/products/webp';
+import { queueProductImages } from '../../../../../features/ai-products/review';
+import { dispatchAiWork } from '../../../../../features/ai-products/workflow';
 
 export const prerender = false;
 
@@ -34,7 +36,7 @@ export const prerender = false;
 //   _action=move     → swap image `image_id` up/down one slot
 //   _action=alt      → set image `image_id`'s alt text
 //   _action=delete   → remove image `image_id` (association only)
-export const POST: APIRoute = async ({ request, params, redirect }) => {
+export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   const json = request.headers.get('accept')?.includes('application/json');
   const reject = (error: string, status: number) => Response.json({ error }, {
     status, headers: { 'cache-control': 'private, no-store' },
@@ -104,6 +106,14 @@ export const POST: APIRoute = async ({ request, params, redirect }) => {
       return back('图片上传未完成，请重试。');
     }
     await purgeProduct();
+    if (!product.active) {
+      const job = await env.DB.prepare('SELECT id FROM ai_product_jobs WHERE product_id=?').bind(id).first();
+      if (job) {
+        const identify = queueProductImages(id, undefined, true).then(()=>dispatchAiWork())
+          .catch(() => console.error('AI product image dispatch failed'));
+        locals.cfContext?.waitUntil(identify);
+      }
+    }
     return back();
   }
 

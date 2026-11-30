@@ -43,6 +43,8 @@ import { purgeCacheTags } from '../../../../features/cache/purge';
 import { saveCopyInEnglish } from '../../../../features/i18n/adminCopy';
 import { parseProductTaxonomy } from '../../../../features/categories/productTaxonomy';
 import { productEditorResponse } from '../../../../features/products/editorResponse';
+import { publicationIssues, syncWholesaleDescription } from '../../../../features/ai-products/review';
+import type { WorkflowJob } from '../../../../features/ai-products/workflow';
 
 export const prerender = false;
 
@@ -163,6 +165,26 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
       { title: existing.name, body: existing.description, publicId });
   const url = await adminProductSlug(env.DB, String(form.get('slug') ?? ''), copy.title, existing);
   if ('error' in url) return fail(url.error);
+  const seo = productSeoFields(form);
+  const aiJob = catalogOnly
+    ? await env.DB.prepare('SELECT * FROM ai_product_jobs WHERE product_id=?').bind(id).first<WorkflowJob>()
+    : null;
+  const description = aiJob ? syncWholesaleDescription(copy.body, {
+    price_cents: parsed.data.price_cents,
+    wholesale_prices: parsed.data.wholesale_prices ?? existing.wholesale_prices,
+    currency: existing.currency,
+  }) : copy.body;
+  if (aiJob && !existing.active && parsed.data.active) {
+    if (form.get('approve_ai_publish') !== '1') return fail('请人工确认商品事实、图片及报价，再上架 AI 草稿。');
+    if (form.get('image') instanceof File && (form.get('image') as File).size) {
+      return fail('请先保存新图片并确认对应 ALT，再上架。');
+    }
+    const issues = await publicationIssues({
+      ...existing, ...parsed.data, ...taxonomy.data, ...seo,
+      name: copy.title, description, slug: url.slug,
+    }, id);
+    if (issues.length) return fail(issues.join(' '));
+  }
   const details = prepareProductDetailSections(env.DB, env.AI, sections.source, existing.detail_sections);
 
   // The uploaded key is NOT written to products.image_key here: that reference
@@ -206,10 +228,9 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     }
   }
 
-  const seo = productSeoFields(form);
   try {
     await updateProduct(env.DB, id, { ...parsed.data, ...taxonomy.data, ...seo, name: copy.title,
-      description: copy.body, image_key, slug: url.slug, detail_sections: details?.value },
+      description, image_key, slug: url.slug, detail_sections: details?.value },
       copy.source && { publicId, source: copy.source });
   } catch (error) {
     if (isProductSlugConflict(error)) return fail('此商品网址已使用，请换一个网址。');

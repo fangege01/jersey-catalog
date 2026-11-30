@@ -69,8 +69,8 @@ const groups: { label: string; links: Item[] }[] = [
   ] },
   { label: '商品与素材', links: [
     { key: 'products', label: '商品管理', href: '/admin/products' },
-    ...(catalogOnly ? [{ key: 'imports' as const, label: '批量导入', href: '/admin/imports' }] : []),
-    { key: 'pending', label: '待上架商品', href: '/admin/products?status=inactive' },
+    ...(catalogOnly ? [{ key: 'imports' as const, label: 'AI 商品工作流', href: '/admin/imports' }] : []),
+    { key: 'pending', label: '待发布商品', href: '/admin/products?status=inactive' },
     { key: 'categories', label: '分类管理', href: '/admin/categories' },
     { key: 'media', label: '图片素材库', href: '/admin/media' },
   ] },
