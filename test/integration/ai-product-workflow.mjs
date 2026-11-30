@@ -32,7 +32,11 @@ const mock=async request=>{
     if(url.pathname==='/rate-limit')return new MockResponse('',{status:429});
     if(url.pathname==='/redirect')return MockResponse.redirect('https://private-fixtures.com/private');
     const product={'@type':'Product',name:'Argentina 2026 Special Edition 03 Football Shirt',description:'Blue geometric football shirt from a mock catalog.',image:['https://images-fixtures.com/front.webp','https://images-fixtures.com/back.webp','https://catalog-fixtures.com/blocked.webp'],additionalProperty:[{name:'Team',value:'Argentina'}],
-      offers:{price:'99.99',priceCurrency:'USD',eligibleQuantity:{minValue:1,maxValue:9}}};
+      offers:{'@type':'AggregateOffer',priceCurrency:'USD',lowPrice:'49.99',highPrice:'99.99',priceSpecification:[
+        {price:'99.99',referenceQuantity:{value:1,unitCode:'C62'},description:'Sample: 1-9 pcs'},
+        {price:'49.99',referenceQuantity:{value:10,unitCode:'C62'},description:'Wholesale: 10+ pcs'},
+        {price:'1.00',referenceQuantity:{value:20,unitCode:'C62'},description:'Wholesale: 10-49 pcs'},
+      ]}};
     return new MockResponse('<html><h1>Source fixture</h1><script type="application/ld+json">'+JSON.stringify(product)+'</script></html>',{headers:{'content-type':'text/html'}});
   }
   if(url.hostname==='api.deepseek.com'){
@@ -137,6 +141,10 @@ try{
   assert.equal((await jobs()).length,2);
   await ready(async()=>{const rows=await jobs();return rows.some(x=>x.status==='done')&&rows.some(x=>x.status==='failed');});
   const first=(await jobs()).find(row=>row.source_url===example);
+  assert.deepEqual(JSON.parse(first.source_json).offers,[
+    {amount:99.99,currency:'USD',min:1,max:9},
+    {amount:49.99,currency:'USD',min:10,max:null},
+  ]);
   const failed=(await jobs()).find(row=>row.status==='failed');
   assert.match(failed.error,/HTTP 403/);
   await successful(operation({action:'retry',job:failed.id}));
