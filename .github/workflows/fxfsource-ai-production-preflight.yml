@@ -27,6 +27,8 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: '1f7fda319f11e4b620008f39554d0279'
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -35,7 +37,7 @@ jobs:
       - run: npm run build
       - run: npm run deploy -- --skip-build --preflight-only
       - name: Check production resources with read-only requests
-        if: ${{ !inputs.prepare && github.event.head_commit.message != 'Disable production Version URLs and stage AI candidate' }}
+        if: ${{ !inputs.prepare && github.event.head_commit.message != 'Disable production Version URLs and stage AI candidate' && github.event.head_commit.message != 'Publish verified FXFSource AI candidate' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node scripts/fxfsource-production.mjs check-ai
@@ -47,4 +49,20 @@ jobs:
           FXFSOURCE_DISABLE_VERSION_URLS: ${{ github.event.head_commit.message == 'Disable production Version URLs and stage AI candidate' && '1' || '0' }}
         run: node scripts/fxfsource-production.mjs prepare-ai
       - name: Package the production configuration locally
+        if: github.event.head_commit.message != 'Publish verified FXFSource AI candidate'
         run: npx --no-install wrangler versions upload --dry-run --config dist/server/fxfsource-production.json
+      - name: Publish the verified AI candidate
+        if: github.ref == 'refs/heads/feat/ai-product-workflow' && github.event.head_commit.message == 'Publish verified FXFSource AI candidate'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FXFSOURCE_PUBLISH_AI: '1'
+        run: |
+          git diff --exit-code eab064a9ab0fa4fea6797713443035867e5c5953 HEAD -- . ':(exclude)scripts/fxfsource-production.mjs' ':(exclude).github/workflows/fxfsource-ai-production-preflight.yml'
+          node scripts/fxfsource-production.mjs publish-ai
+      - name: Retain the production recovery point
+        if: ${{ always() && github.event.head_commit.message == 'Publish verified FXFSource AI candidate' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-d1-recovery-point
+          path: ${{ runner.temp }}/fxfsource-d1-bookmark.json
+          retention-days: 30
