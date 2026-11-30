@@ -22,14 +22,19 @@ const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const token = process.env.CLOUDFLARE_API_TOKEN;
 const mode = process.argv[2];
 const prepare = mode === 'prepare-ai';
-const aiCheck = prepare || mode === 'check-ai';
+const publishAi = mode === 'publish-ai';
+const aiCheck = prepare || publishAi || mode === 'check-ai';
 
-assert.ok(aiCheck || mode === 'check' || mode === 'publish', 'Expected check, check-ai, prepare-ai or publish');
+assert.ok(aiCheck || mode === 'check' || mode === 'publish', 'Unknown production operation');
 assert.equal(process.env.CLOUDFLARE_ACCOUNT_ID, account, 'Wrong Cloudflare account');
 assert.ok(token, 'CLOUDFLARE_API_TOKEN is missing from GitHub Secrets');
 if (prepare) {
   assert.equal(process.env.GITHUB_REF, 'refs/heads/feat/ai-product-workflow');
   assert.equal(process.env.FXFSOURCE_PREPARE_AI, '1');
+}
+if (publishAi) {
+  assert.equal(process.env.GITHUB_REF, 'refs/heads/feat/ai-product-workflow');
+  assert.equal(process.env.FXFSOURCE_PUBLISH_AI, '1');
 }
 if (mode === 'publish') {
   assert.ok(['refs/heads/main', 'refs/heads/release/fxfsource-20261130'].includes(process.env.GITHUB_REF));
@@ -116,6 +121,7 @@ async function check() {
   ]);
   const bindings = new Map(settings.bindings.map(binding => [binding.name, binding]));
   let needsKek = false;
+  let queueId;
   assert.equal(bindings.get('DB')?.id, database);
   for (const item of config.r2_buckets) assert.equal(bindings.get(item.binding)?.bucket_name, item.bucket_name);
   for (const item of config.kv_namespaces) {
@@ -138,7 +144,7 @@ async function check() {
     }
     const secrets = await cloudflare(`${scriptPath}/secrets`);
     needsKek = !secrets.some(secret => secret.name === 'SECRETS_KEK' && secret.type === 'secret_text');
-    if (needsKek && !prepare) problems.push('SECRETS_KEK is missing');
+    if (needsKek && !prepare && !publishAi) problems.push('SECRETS_KEK is missing');
     if (!needsKek) note('SECRETS_KEK binding exists. Its value was not requested.');
     if (queues.status === 'rejected') {
       problems.push(queues.reason.message);
@@ -150,6 +156,7 @@ async function check() {
       if (!queue) {
         problems.push(`Production queue ${aiQueue} is missing`);
       } else {
+        queueId = queue.queue_id;
         const consumers = await cloudflare(`/accounts/${account}/queues/${queue.queue_id}/consumers`);
         if (consumers.some(consumer => consumer.type !== 'worker' || consumer.script_name !== worker)) {
           problems.push(`Unexpected consumer on ${aiQueue}`);
@@ -176,7 +183,7 @@ async function check() {
   }
   writeFileSync(releaseConfig, JSON.stringify(config, null, 2));
   note('Cloudflare resource checks passed.');
-  return { previousVersion: previous[0].version_id, data, needsKek };
+  return { previousVersion: previous[0].version_id, data, needsKek, queueId };
 }
 
 async function stageAiVersion(previousVersion, needsKek) {
@@ -242,12 +249,85 @@ async function smoke() {
     assert.equal(new URL(response.url).hostname, new URL(origin).hostname, 'Unexpected redirect off the production host');
     if (path === '/about' || path === '/zh/about') {
       assert.match(await response.text(), /id="about-company"/, `New About page was not served at ${path}`);
+    } else if (publishAi && path.startsWith('/products/')) {
+      const html = await response.text();
+      assert.match(html, /Get a quote on WhatsApp/);
+      assert.match(html, /Email for a quote/);
     } else await response.body?.cancel();
     note(`${path} HTTP 200. CF-Ray: ${response.headers.get('cf-ray') ?? 'missing'}. Cache: ${response.headers.get('cf-cache-status') ?? 'none'}.`);
   }
 }
 
-const { previousVersion, data, needsKek } = await check();
+async function releaseAi({ previousVersion, data, queueId }) {
+  const version = '8340c171-0c88-436b-81ac-edff1227178b';
+  const rollback = '646dae52-628e-499c-8647-e533c36280b8';
+  assert.ok([version, rollback].includes(previousVersion), 'Unexpected live version; review the release candidate and rollback target');
+  assert.ok(/^[a-f0-9]{32}$/i.test(queueId), 'Unverified production queue ID');
+  const consumersPath = `/accounts/${account}/queues/${queueId}/consumers`;
+  const [details, subdomain, originalConsumers] = await Promise.all([
+    cloudflare(`${scriptPath}/versions/${version}`), cloudflare(`${scriptPath}/subdomain`), cloudflare(consumersPath),
+  ]);
+  assert.equal(subdomain.previews_enabled, false);
+  const bindings = Object.values(details.resources?.bindings ?? {});
+  assert.ok(bindings.some(binding => binding.name === 'SECRETS_KEK' && binding.type === 'secret_text'));
+  assert.ok(bindings.some(binding => binding.name === aiQueueBinding && binding.type === 'queue'));
+  assert.ok(details.resources?.script?.handlers?.includes('queue'), 'Candidate does not export a queue handler');
+  assert.ok(originalConsumers.length <= 1 && originalConsumers.every(item => item.type === 'worker' && item.script_name === worker));
+
+  const bookmark = await cloudflare(`${databasePath}/time_travel/bookmark`);
+  assert.ok(bookmark.bookmark, 'Production D1 recovery point unavailable');
+  const recordedAt = new Date().toISOString();
+  writeFileSync(join(process.env.RUNNER_TEMP, 'fxfsource-d1-bookmark.json'),
+    JSON.stringify({ ...bookmark, recordedAt, previousVersion, data }), { mode: 0o600 });
+  note(`Production D1 recovery point recorded at ${recordedAt}.`);
+
+  if (data.migration !== aiMigration) {
+    const args = ['DB', '--remote', '--config', releaseConfig];
+    const pending = wrangler(['d1', 'migrations', 'list', ...args], true);
+    const names = [...new Set(pending.match(/\b\d{4}_[a-z0-9_]+\.sql\b/g))];
+    assert.deepEqual(names, [aiMigration], 'Unexpected pending production migrations');
+    wrangler(['d1', 'migrations', 'apply', ...args]);
+  }
+  assert.deepEqual(await baseline(), { ...data, migration: aiMigration }, 'Production counts changed during the migration');
+  note('Migration 0064 applied. Product, category, price and image totals match the baseline.');
+
+  const deploy = target => wrangler(['versions', 'deploy', `${target}@100%`, '--config', releaseConfig, '--yes']);
+  const consumerArgs = [aiQueue, worker, '--config', releaseConfig];
+  try {
+    if (previousVersion !== version) deploy(version);
+    if (!originalConsumers.length) {
+      wrangler(['queues', 'consumer', 'add', ...consumerArgs, '--batch-size', '1', '--batch-timeout', '2',
+        '--message-retries', '3', '--max-concurrency', '1', '--retry-delay-secs', '30']);
+    }
+    const consumers = await cloudflare(consumersPath);
+    assert.equal(consumers.length, 1);
+    assert.equal(consumers[0].script_name, worker);
+    const { deployments } = await cloudflare(`${scriptPath}/deployments`);
+    assert.deepEqual(deployments[0]?.versions?.map(item => item.version_id), [version]);
+    for (let attempt = 0; ; attempt++) {
+      try { await smoke(); break; }
+      catch (error) {
+        if (attempt === 3) throw error;
+        await delay(4_000 * (attempt + 1));
+      }
+    }
+    note(`Production AI Worker ${version} is live and its queue consumer is verified.`);
+  } catch (error) {
+    note(`Release verification failed. Restoring Worker version ${rollback}.`);
+    try {
+      if (!originalConsumers.length && (await cloudflare(consumersPath)).some(item => item.script_name === worker)) {
+        wrangler(['queues', 'consumer', 'remove', ...consumerArgs]);
+      }
+    } finally {
+      deploy(rollback);
+    }
+    throw error;
+  }
+}
+
+const checked = await check();
+const { previousVersion, data, needsKek } = checked;
+if (publishAi) await releaseAi(checked);
 if (prepare) {
   await stageAiVersion(previousVersion, needsKek);
   const after = await baseline();
