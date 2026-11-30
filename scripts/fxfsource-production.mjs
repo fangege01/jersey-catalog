@@ -95,6 +95,10 @@ function wrangler(args, capture = false) {
   return result.stdout;
 }
 
+function consumerWorker(consumer) {
+  return consumer.script_name ?? consumer.script ?? consumer.service;
+}
+
 async function check() {
   const [verification, remoteDatabase, deployments, settings, data] = await Promise.all([
     aiCheck ? null : cloudflare(`/accounts/${account}/tokens/verify`),
@@ -158,11 +162,11 @@ async function check() {
       } else {
         queueId = queue.queue_id;
         const consumers = await cloudflare(`/accounts/${account}/queues/${queue.queue_id}/consumers`);
-        if (consumers.some(consumer => consumer.type !== 'worker' || consumer.script_name !== worker)) {
+        if (consumers.some(consumer => consumer.type !== 'worker' || consumerWorker(consumer) !== worker)) {
           problems.push(`Unexpected consumer on ${aiQueue}`);
         }
         if (queue.settings?.delivery_paused) problems.push(`Delivery is paused on ${aiQueue}`);
-        note(`Production queue ${aiQueue} exists. Consumer: ${consumers.length ? consumers.map(item => item.script_name ?? item.type).join(', ') : 'not attached; attach during release'}.`);
+        note(`Production queue ${aiQueue} exists. Consumer: ${consumers.length ? consumers.map(item => consumerWorker(item) ?? item.type).join(', ') : 'not attached; attach during release'}.`);
       }
     }
     assert.equal(problems.length, 0, problems.join('\n'));
@@ -272,7 +276,7 @@ async function releaseAi({ previousVersion, data, queueId }) {
   assert.ok(bindings.some(binding => binding.name === 'SECRETS_KEK' && binding.type === 'secret_text'));
   assert.ok(bindings.some(binding => binding.name === aiQueueBinding && binding.type === 'queue'));
   assert.ok(details.resources?.script?.handlers?.includes('queue'), 'Candidate does not export a queue handler');
-  assert.ok(originalConsumers.length <= 1 && originalConsumers.every(item => item.type === 'worker' && item.script_name === worker));
+  assert.ok(originalConsumers.length <= 1 && originalConsumers.every(item => item.type === 'worker' && consumerWorker(item) === worker));
 
   const bookmark = await cloudflare(`${databasePath}/time_travel/bookmark`);
   assert.ok(bookmark.bookmark, 'Production D1 recovery point unavailable');
@@ -301,7 +305,8 @@ async function releaseAi({ previousVersion, data, queueId }) {
     }
     const consumers = await cloudflare(consumersPath);
     assert.equal(consumers.length, 1);
-    assert.equal(consumers[0].script_name, worker);
+    assert.equal(consumers[0].type, 'worker');
+    assert.equal(consumerWorker(consumers[0]), worker);
     const { deployments } = await cloudflare(`${scriptPath}/deployments`);
     assert.deepEqual(deployments[0]?.versions?.map(item => item.version_id), [version]);
     for (let attempt = 0; ; attempt++) {
@@ -315,7 +320,7 @@ async function releaseAi({ previousVersion, data, queueId }) {
   } catch (error) {
     note(`Release verification failed. Restoring Worker version ${rollback}.`);
     try {
-      if (!originalConsumers.length && (await cloudflare(consumersPath)).some(item => item.script_name === worker)) {
+      if ((await cloudflare(consumersPath)).some(item => item.type === 'worker' && consumerWorker(item) === worker)) {
         wrangler(['queues', 'consumer', 'remove', ...consumerArgs]);
       }
     } finally {
