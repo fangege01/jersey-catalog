@@ -1,5 +1,7 @@
 import { productImageFormat } from '../products/webp';
 import { readImageDimensions } from '../media/dimensions';
+import { readSourcePrices, type PriceReference } from './sourcePricing';
+export type { PriceReference } from './sourcePricing';
 
 const MAX_HTML = 2 * 1024 * 1024;
 const MAX_SOURCE_IMAGES = 30;
@@ -154,7 +156,6 @@ function productsInJson(value: unknown): JsonRecord[] {
   return products;
 }
 
-export interface PriceReference { amount: number; currency: string; min: number | null; max: number | null }
 export interface SourceProduct {
   title: string;
   description: string;
@@ -228,18 +229,7 @@ export async function collectProduct(raw: string, hosts: readonly string[], imag
     const value = trim(item?.[key],160);
     if (value) facts[key] = value;
   }
-  const offers = many(item?.offers).slice(0,30).flatMap(offer => {
-    const row = object(offer);
-    const qty = object(row?.eligibleQuantity);
-    const amount = Number(row?.price);
-    const currency = trim(row?.priceCurrency,3).toUpperCase();
-    const min = qty?.minValue == null ? null : Number(qty.minValue);
-    const max = qty?.maxValue == null ? null : Number(qty.maxValue);
-    if (!Number.isFinite(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency) ||
-        (min !== null && (!Number.isSafeInteger(min) || min < 1)) ||
-        (max !== null && (min === null || !Number.isSafeInteger(max) || max < min))) return [];
-    return [{ amount, currency, min, max }];
-  });
+  const offers = readSourcePrices(item?.offers);
   return { title: foundTitle, description: foundDescription.replace(/<[^>]*>/g,' ').trim(), facts, images, offers };
 }
 
