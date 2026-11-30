@@ -49,7 +49,12 @@ const mock=async request=>{
     const image=Array.isArray(body.messages[1].content)?body.messages[1].content[1]?.image_url?.url:null;
     if(image&&body.model==='fixture-vision-failure')return new MockResponse('',{status:429});
     const png=image?.split(',')[1], input=body.messages[1].content;
-    const answer=body.messages[0].content.includes('exact challenge')?{check:JSON.parse(input).challenge}:swatches[png]?(
+    const answer=body.messages[0].content.includes('exact challenge')?{check:JSON.parse(input).challenge}:
+      body.messages[0].content.includes('Polish the saved English catalog copy')?{
+        name:'Argentina 2026 Special Edition 03 Blue Geometric Football Jersey',
+        seoTitle:'Argentina 2026 Edition 03 Blue Geometric Football Jersey',
+        metaDescription:'Explore the blue geometric chest design on the Argentina 2026 Edition 03 football jersey and ask about wholesale quantities.',
+      }:swatches[png]?(
       body.model==='fixture-vision-ignores-image'?{ok:true}:{color:swatches[png]}
     ):image?(
       image.endsWith(jpgLike)?front:
@@ -174,6 +179,13 @@ try{
   assert.match(defaults.source.shippingPayment,/Shipping & Payment/);
   assert.match(draft.description,/DHL with tracking/);
   assert.ok(draft.seo_title&&draft.meta_description);
+  await successful(operation({action:'refresh-seo',job:first.id}));
+  const optimized=await db.prepare('SELECT name,seo_title,description,slug,price_cents FROM products WHERE id=?').bind(draft.id).first();
+  assert.equal(optimized.name,'Argentina 2026 Special Edition 03 Blue Geometric Football Jersey');
+  assert.match(optimized.seo_title,/Argentina 2026 Edition 03 Blue Geometric Football Jersey/);
+  assert.equal(optimized.description,draft.description);
+  assert.equal(optimized.slug,draft.slug);
+  assert.equal(optimized.price_cents,0);
   assert.equal(JSON.parse(first.reference_json).length,2);
   const referencePath='/api/admin/ai-products?job='+first.id+'&reference=0';
   assert.notEqual((await request(referencePath)).headers.get('content-type'),'image/webp');
@@ -228,7 +240,8 @@ try{
       alt:JSON.parse(reviews[i].analysis_json).alt,reference:reviews[i].reference_index??''}));
   }
   assert.equal(await db.prepare('SELECT count(*) AS n FROM ai_product_image_reviews WHERE length(reviewed_alt)>0').first('n'),3);
-  const form={name:draft.name,description:draft.description+'\n\n## Notes\n\nMerchant wording.',slug:draft.slug,seo_title:draft.seo_title,meta_description:draft.meta_description,
+  const sourceDescription=draft.description.replace('Pricing is pending confirmation.','- For 50+ pieces, save $1.50.\n- For 100+ pieces, save $3.00.');
+  const form={name:optimized.name,description:sourceDescription+'\n\n## Notes\n\nMerchant wording.',slug:draft.slug,seo_title:optimized.seo_title,meta_description:draft.meta_description,
     release_year:'2026',price:'12',wholesale_10:'10',wholesale_50:'9',wholesale_200:'8',active:'on',primary_category:'cat_bbbbbbbbbb'};
   const product='/api/admin/products/'+draft.public_id;
   const {active,...pending}=form;
@@ -252,11 +265,15 @@ try{
   const description=await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description');
   assert.match(description,/\$12\.00/);
   assert.match(description,/200\+ pieces: \$8\.00/);
+  assert.match(description,/10–49 pieces: \$10\.00 per piece \(save \$2\.00/);
+  assert.match(description,/200\+ pieces: \$8\.00 per piece \(save \$4\.00/);
+  assert.doesNotMatch(description,/\$1\.50|For 100\+ pieces/);
   assert.match(description,/Merchant wording\./);
   await post(product,{...form,description,price:'13',wholesale_200:'7'});
   const revised=await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description');
   assert.match(revised,/\$13\.00/);
   assert.match(revised,/200\+ pieces: \$7\.00/);
+  assert.match(revised,/200\+ pieces: \$7\.00 per piece \(save \$6\.00/);
   assert.match(revised,/Merchant wording\./);
   assert.equal((await request('/products/'+draft.slug)).status,200);
   const publicHtml=await(await request('/products/'+draft.slug)).text();

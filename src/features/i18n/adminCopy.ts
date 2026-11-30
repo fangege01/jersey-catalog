@@ -11,6 +11,7 @@ import { productMarkdownSource } from '../products/richFormat';
 export async function saveCopyInEnglish(
   db: D1Database, ai: Ai | undefined, entity: LocaleEntity, source: SourceCopy,
   current?: SourceCopy & { publicId: string },
+  finalizeEnglishBody?: (body: string | null) => string,
 ) {
   const prior = current ? (await translations(db, 'zh-CN', entity, [current.publicId])).get(current.publicId) : undefined;
   const fields = { title: source.title, body: source.body ?? '' };
@@ -20,7 +21,7 @@ export async function saveCopyInEnglish(
       english: { title: current.title, body: current.body ?? '' } }, Object.keys(fields));
   if (entity === 'product' && pending.body) pending.body = productMarkdownSource(pending.body);
   const title = fallback.title || ({ product: 'Football jersey', category: 'Product category', page: 'Page' }[entity]);
-  const body = fallback.body || null;
+  const body = finalizeEnglishBody ? finalizeEnglishBody(fallback.body || null) : fallback.body || null;
   return {
     title, body,
     source: prior || title !== source.title || body !== source.body ? source : undefined,
@@ -33,8 +34,9 @@ export async function saveCopyInEnglish(
         }[entity];
         const bodyChange = bodyColumn ? `, ${bodyColumn}=?` : '';
         const bodyGuard = bodyColumn ? `AND ${bodyColumn} IS ?` : '';
-        const translatedBody = entity === 'product' && translated.body && source.body
+        let translatedBody = entity === 'product' && translated.body && source.body
           ? restoreProductTranslation(source.body, translated.body) : translated.body;
+        if (translatedBody && finalizeEnglishBody) translatedBody = finalizeEnglishBody(translatedBody);
         const result = await db.prepare(`UPDATE ${table} SET ${titleColumn}=?${bodyChange}
           WHERE id=? AND ${titleColumn} IS ? ${bodyGuard} AND EXISTS (
             SELECT 1 FROM storefront_translations s WHERE s.public_id=${table}.public_id AND s.entity=?

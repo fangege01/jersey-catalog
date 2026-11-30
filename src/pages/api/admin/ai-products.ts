@@ -7,6 +7,7 @@ import { classifyLinks, collectProduct, type SourceProduct } from '../../../feat
 import { modelKey, rotateModelKeys, saveModelTests, updateWorkflowSettings, workflowSettings } from '../../../features/ai-products/settings';
 import { dispatchAiWork, queueSources, workflowError, type ReferencePhoto, type WorkflowJob } from '../../../features/ai-products/workflow';
 import { confirmImageAlt, queueProductImages } from '../../../features/ai-products/review';
+import { refreshSeoCopy } from '../../../features/ai-products/models';
 
 const home='/admin/imports';
 const endpoint=(job?:string)=>job?home+'?job='+encodeURIComponent(job):home;
@@ -116,6 +117,16 @@ export const POST:APIRoute=async({request,redirect})=>{
     }
     const product=job.product_id?await getProduct(env.DB,job.product_id):null;
     if(!product||product.active)throw new Error('此操作仅适用于待发布商品。');
+    if(action==='refresh-seo'){
+      const [settings,key]=await Promise.all([workflowSettings(),modelKey()]);
+      if(settings.test?.text!=='已连接')throw new Error('请先通过 DeepSeek 文字模型测试。');
+      const copy=await refreshSeoCopy(settings,key,product.name,product.description);
+      const updated=await env.DB.prepare(`UPDATE products SET name=?,seo_title=?,meta_description=?
+        WHERE id=? AND active=0 AND name=? AND description IS ? AND seo_title IS ? AND meta_description IS ?`)
+        .bind(copy.name,copy.seoTitle,copy.metaDescription,product.id,product.name,product.description,product.seo_title,product.meta_description).run();
+      if(!updated.meta.changes)throw new Error('草稿已被修改，请刷新后重试。');
+      return success('商品标题和 SEO 文案已更新，请核对新标题。');
+    }
     if(action==='analyze'){
       await queueProductImages(product.id,String(form.get('image')??'')||undefined);
       await run();

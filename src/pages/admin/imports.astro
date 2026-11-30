@@ -190,8 +190,21 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
           </div>
         </section>
         <section class={panel}>
+          <h2 class="text-lg font-semibold">商品标题与 SEO</h2>
+          <dl class="space-y-2 text-sm">
+            <div><dt class="font-semibold">商品标题</dt><dd>{product.name}</dd></div>
+            <div><dt class="font-semibold">SEO 标题</dt><dd>{product.seo_title}</dd></div>
+            <div><dt class="font-semibold">Meta Description</dt><dd>{product.meta_description}</dd></div>
+          </dl>
+          <p class="text-sm text-muted">DeepSeek 会根据已保存的商品资料优化这三个字段。请先核对并保存商品事实。</p>
+          <form action={action} method="post" data-admin-mutation>
+            <input type="hidden" name="job" value={job.id} />
+            <button name="action" value="refresh-seo" class={secondary}>用 DeepSeek 更新标题和 SEO</button>
+          </form>
+        </section>
+        <section class={panel}>
           <h2 class="text-lg font-semibold">批发价格确认</h2>
-          <p class="text-sm text-muted">商品编辑页会为未保存报价的草稿预填可核实的同档单价。核对后保存，商品描述的 Wholesale Pricing 区块会自动同步。</p>
+          <p class="text-sm text-muted">商品编辑页会为未保存报价的草稿预填可核实的同档单价。保存后，正文会按实际阶梯报价计算每件比 1–9 件档省多少。</p>
           <details>
             <summary class="cursor-pointer text-sm font-semibold">查看来源参考价格和同档建议</summary>
             {!!source?.offers.length&&<ul class="space-y-1 pt-2 text-sm">
