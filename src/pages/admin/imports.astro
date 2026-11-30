@@ -127,6 +127,9 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
           </form>
         </details>}
         {source&&<details><summary class="cursor-pointer text-sm font-semibold">查看来源文字和属性</summary>
+          <p class="mt-2 text-sm text-muted">{source.details
+            ? `读取了来源商品详情的 ${source.details.blocks.length} 个文字块${source.details.incomplete?'，正文超出处理范围，请补齐':''}。`
+            : '当前仅有来源摘要或手动填写的参考文字，请核对来源正文。'}</p>
           <div class="mt-2 whitespace-pre-wrap break-words text-sm">{source.description}</div>
           <dl class="mt-2 grid gap-2 text-sm sm:grid-cols-2">{Object.entries(source.facts).map(([key,value])=><div><dt class="font-semibold">{key}</dt><dd class="break-words">{value}</dd></div>)}</dl>
         </details>}
@@ -144,6 +147,18 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
         </ul>
       </details>
       {ready&&product&&<>
+        <details class={panel}>
+          <summary class="cursor-pointer text-lg font-semibold">来源正文改写</summary>
+          <p class="text-sm text-muted">按来源段落和列表生成正文建议。价格、定制、运输及联系信息使用本站确认的资料。</p>
+          {source?.detailReview&&<label class="block text-sm">改写后的商品正文（可复制）
+            <textarea class={field} readonly rows="9">{source.detailReview.markdown}</textarea>
+            <span class="text-xs text-muted">仅供核对。{source.detailReview.skipped>0&&`来源报价、商业政策或无法核实的文字共 ${source.detailReview.skipped} 块，保留在来源参考里。`}</span>
+          </label>}
+          <form action={action} method="post" data-admin-mutation>
+            <input type="hidden" name="job" value={job.id} />
+            <button name="action" value="refresh-description" class={secondary}>重新读取并生成正文建议</button>
+          </form>
+        </details>
         <section class={panel}>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-lg font-semibold">实际商品图片与 ALT</h2>
