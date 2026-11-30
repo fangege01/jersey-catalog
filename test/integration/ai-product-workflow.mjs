@@ -60,6 +60,9 @@ const mock=async request=>{
         'Sizes S–4XL.':'Available in sizes S–4XL.','Fit & Finish':'Fit and Finish',
         'Sleeve: short sleeve construction.':'Finished with short sleeves.','Panelled chest design.':'The chest uses a panelled design.'};
       if(blocks.some(block=>!edits[block.text]))throw Error('Unexpected source detail sent to rewriting');
+      if(!body.messages[0].content.includes('Your previous response')) {
+        return MockResponse.json({choices:[{message:{content:JSON.stringify({blocks:blocks.map(({id})=>({id,text:'Authentic 1:1 Thai quality.'}))})}}]});
+      }
       return MockResponse.json({choices:[{message:{content:JSON.stringify({blocks:blocks.map(({id,text})=>({id,text:edits[text]})).reverse()})}}]});
     }
     const answer=body.messages[0].content.includes('exact challenge')?{check:JSON.parse(input).challenge}:
@@ -203,6 +206,10 @@ try{
   assert.match(defaults.source.specifications,/Product Specifications/);
   assert.match(defaults.source.shippingPayment,/Shipping & Payment/);
   assert.match(draft.description,/DHL with tracking/);
+  assert.match(draft.description,/Name and number printing:\*\* \+\$1 per piece/);
+  assert.match(draft.description,/Sponsor logo printing:\*\* \+\$1–\$2 per piece/);
+  assert.match(draft.description,/\*\*Contact us via WhatsApp with your order quantity/);
+  assert.doesNotMatch(draft.description,/## Contact Us|Authentic 1:1/);
   assert.ok(draft.seo_title&&draft.meta_description);
   assert.equal(draft.name,'Argentina 2026 Special Edition 03 Football Shirt');
   assert.equal(draft.seo_title,draft.name);

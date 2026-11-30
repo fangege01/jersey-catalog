@@ -13,8 +13,14 @@ export const detailSectionFields = {
 } as const;
 type Key = keyof typeof detailSectionFields;
 type Fields = Record<Key, string>;
+export const defaultProductCommercialTerms = {
+  playerPrint: '+$1',
+  sponsorPrint: '+$1–$2',
+  shipping: 'Worldwide DHL or FedEx shipping with tracking, with an estimated transit time of 5–12 days door to door.',
+  ddp: 'Most US and EU orders ship DDP, with duties prepaid.',
+} as const;
 export const defaultProductDetailCopy: Fields = {
-  quoteNote: richProductValue('**Customization:** Add player names and numbers for +$1/pc; sponsor logo printing costs +$1–$2/pc. Most US/EU orders are shipped DDP, with duties prepaid and no unexpected customs charges.'),
+  quoteNote: richProductValue(`**Customization:** Add player names and numbers for ${defaultProductCommercialTerms.playerPrint}/pc; sponsor logo printing costs ${defaultProductCommercialTerms.sponsorPrint}/pc. Most US/EU orders are shipped DDP, with duties prepaid and no unexpected customs charges.`),
   specifications: richProductValue(`## Product Specifications
 
 - [x] AAA-grade fan replica · Breathable polyester fabric
