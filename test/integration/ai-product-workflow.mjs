@@ -196,7 +196,18 @@ try{
   assert.deepEqual(reviews.map(x=>x.match_level),['high','low','high']);
   assert.deepEqual(reviews.map(x=>x.reference_index),[0,null,1]);
   assert.equal((await db.prepare('SELECT max(length(alt)) AS n FROM product_images WHERE product_id=?').bind(draft.id).first('n')),0);
+  assert.equal((await request(imagePath)).status,401);
+  const suggestions=await (await get(imagePath)).json();
+  assert.equal(suggestions.find(row=>row.imageId===gallery[1].public_id).suggestion,unrelated.alt);
+  const editPage=await (await get('/admin/products/'+draft.public_id+'/edit')).text();
+  assert.match(editPage,/AI ALT 建议/);
+  assert.match(editPage,/Close-up of white sleeve and black cuff/);
+  const confirmed=await request(imagePath,{method:'POST',headers:{cookie,origin,accept:'application/json'},
+    body:new URLSearchParams({_action:'seo',image_id:gallery[1].public_id,confirm_ai_alt:'1',alt:unrelated.alt,current_alt:'',reference:''})});
+  assert.equal(confirmed.status,200);
+  assert.equal((await confirmed.json()).alt,unrelated.alt);
   for(let i=0;i<gallery.length;i++){
+    if(i===1)continue;
     await successful(operation({action:'confirm-alt',job:first.id,image:gallery[i].public_id,current_alt:'',
       alt:JSON.parse(reviews[i].analysis_json).alt,reference:reviews[i].reference_index??''}));
   }

@@ -19,7 +19,7 @@ export async function saveImageSeoFromEditor(form: HTMLFormElement) {
   for (const [field, value] of new FormData(form)) {
     if (typeof value === 'string') data.set(field, value);
   }
-  data.set('alt', altInput.value);
+  data.set('alt', altInput.value.trim());
   let failed = false;
   try {
     const response = await fetch(form.action, {
@@ -38,6 +38,8 @@ export async function saveImageSeoFromEditor(form: HTMLFormElement) {
         saved.filename !== data.get('image_filename') || saved.alt !== data.get('alt')) {
       throw new Error(saved?.error || '服务器未确认保存，请重试。');
     }
+    const previouslySaved = form.querySelector<HTMLInputElement>('[name="current_alt"]');
+    if (previouslySaved) previouslySaved.value = saved.alt ?? '';
     notifyAdmin('success', altInput.value === saved.alt ? '图片 SEO 已保存。' : '图片 SEO 已保存。还有新改动，请再次保存。');
   } catch (error) {
     failed = true;
@@ -49,6 +51,6 @@ export async function saveImageSeoFromEditor(form: HTMLFormElement) {
     pending.delete(form);
     form.removeAttribute('aria-busy');
     button.disabled = false;
-    button.textContent = failed ? '重新保存' : '保存图片 SEO';
+    button.textContent = failed ? '重新保存' : form.elements.namedItem('confirm_ai_alt') ? '确认并保存 ALT' : '保存图片 SEO';
   }
 }
