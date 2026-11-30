@@ -116,17 +116,20 @@ try{
   const home=await(await get('/admin/imports')).text();
   assert.match(home,/AI 商品工作流/);
   assert.doesNotMatch(home,/采集助手连接|PRODUCT_IMPORT_TOKEN/);
-  const modelSettings={action:'settings',base:'https://api.deepseek.com',text_model:'deepseek-flash',vision_model:'deepseek-flash',
+  const modelSettings={action:'settings',base:'https://api.deepseek.com',model:'deepseek-flash',
     hosts:'catalog-fixtures.com\nprivate-fixtures.com',image_hosts:'images-fixtures.com',banned:'unsupported-claim',shipping:'DHL with tracking'};
-  assert.match((await operation({...modelSettings,vision_model:'fixture-vision-failure',text_key:secret})).headers.get('location'), /error=/);
+  assert.match((await operation({...modelSettings,model:'fixture-vision-failure',text_key:secret})).headers.get('location'), /error=/);
   const stored=await db.prepare("SELECT value FROM settings WHERE key='enc:deepseek_product_key'").first('value');
   assert.match(stored,/^ai-v1:[a-f0-9]{16}:gcm\$/);
   assert.ok(!stored.includes(secret));
-  assert.doesNotMatch(await (await get('/admin/imports?tab=settings')).text(),new RegExp(secret));
+  const settingsHtml=await (await get('/admin/imports?tab=settings')).text();
+  assert.doesNotMatch(settingsHtml,new RegExp(secret));
+  assert.equal([...settingsHtml.matchAll(/name="model"/g)].length,1);
+  assert.doesNotMatch(settingsHtml,/name="(?:vision_model|vision_key)"/);
   assert.match((await operation({action:'test'})).headers.get('location'), /error=/);
   const tested=await db.prepare("SELECT value FROM settings WHERE key='ai_product_workflow'").first('value');
   assert.match(JSON.parse(tested).test.vision,/HTTP 429/);
-  assert.match((await operation({...modelSettings,vision_model:'fixture-vision-ignores-image'})).headers.get('location'), /error=/);
+  assert.match((await operation({...modelSettings,model:'fixture-vision-ignores-image'})).headers.get('location'), /error=/);
   await successful(operation(modelSettings));
   await successful(operation({action:'test'}));
 

@@ -1,6 +1,6 @@
 # FXFSource AI 商品工作流
 
-后台「AI 商品工作流」复用原管理路径 `/admin/imports`。模型设置分别校验文字挑战和两张实际 PNG 的颜色。DeepSeek 当前默认模型为 `deepseek-flash`，其他视觉模型须通过相同测试。视觉密钥留空时复用文字密钥。密钥由 `SECRETS_KEK` 使用 AES-GCM 和随机 IV 加密，支持读取 `AI_SECRETS_KEK_PREVIOUS` 加密的旧记录。迁移密钥时先保留旧 KEK，重新保存两个生效密钥并测试后再移除旧 KEK。其他 vault 项仍遵循自身轮换流程。
+后台「AI 商品工作流」复用原管理路径 `/admin/imports`。管理员只配置一个模型和一个 API Key，默认使用 `deepseek-flash`。保存时分别验证文字挑战和两张实际 PNG 的颜色。选择其他模型时，也必须通过两项测试。密钥由 `SECRETS_KEK` 使用 AES-GCM 和随机 IV 加密，支持读取 `AI_SECRETS_KEK_PREVIOUS` 加密的旧记录。轮换时先保留旧 KEK，使用后台的重新加密操作并测试后再移除旧 KEK。其他 vault 项仍遵循自身轮换流程。
 
 任务生成待发布草稿。商品编辑器上传自有图片，工作流按稳定图片 ID 保存实际图片分析、匹配建议和人工确认的 ALT。来源参考图保存在私有 `FILES` 的 `ai-reference/` 前缀，经后台鉴权读取。来源商品页与图片 CDN 使用各自的精确 HTTPS 白名单。每次出站请求依次验证主机、A/AAAA 公网地址、重定向和文件类型。普通 Workers fetch 不提供任意第三方 DNS 固定功能，隔离环境使用默认公网出站且不绑定私网。要求在网络层防止重绑定时，需要具有地址固定能力的出站代理，并在真实验证前保持采集关闭。
 

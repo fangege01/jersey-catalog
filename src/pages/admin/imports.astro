@@ -67,14 +67,14 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
         <input type="hidden" name="action" value="settings" />
         <label class="block text-sm">DeepSeek API Base URL<input name="base" type="url" required value={settings.baseUrl} class={field} /></label>
         <div class="grid gap-4 sm:grid-cols-2">
-          {(['text','vision'] as const).map(role=><fieldset class="min-w-0 space-y-3 rounded-lg border border-line p-4">
-            <legend class="px-1 text-sm font-semibold">{role==='text'?'文字模型':'图片视觉模型'}</legend>
-            <label class="block text-sm">Model ID<input name={role+'_model'} required value={role==='text'?settings.textModel:settings.visionModel} class={field} /></label>
-            <label class="block text-sm">DeepSeek API Key<input name={role+'_key'} type="password" disabled={!vaultReady()} autocomplete="new-password"
-              placeholder={role==='text'?'留空保留原密钥':'留空时复用文字 API Key'} class={field} /></label>
-            <p class="break-words text-sm text-muted">{settings.test?.[role]??'未连接 · 尚未测试'}</p>
-          </fieldset>)}
+          <label class="block text-sm">模型 ID<input name="model" required value={settings.model} class={field} /></label>
+          <label class="block text-sm">DeepSeek API Key<input name="text_key" type="password" disabled={!vaultReady()} autocomplete="new-password"
+            placeholder="留空保留原密钥" class={field} /></label>
         </div>
+        <dl class="grid gap-2 rounded-lg border border-line p-3 text-sm sm:grid-cols-2">
+          <div><dt class="font-medium">文字生成</dt><dd class="break-words text-muted">{settings.test?.text??'尚未测试'}</dd></div>
+          <div><dt class="font-medium">图片识别</dt><dd class="break-words text-muted">{settings.test?.vision??'尚未测试'}</dd></div>
+        </dl>
         <label class="block text-sm">允许采集的商品页主机
           <textarea name="hosts" rows="3" class={field} placeholder="每行一个主机名，例如 www.example.com">{settings.hosts.join('\n')}</textarea>
         </label>
@@ -95,10 +95,10 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
             <input name="reference_adjustment" type="number" min="0" max="999.99" step="0.01" value={settings.referenceAdjustment===null?'':settings.referenceAdjustment/100} class={field} />
           </label>
         </fieldset>
-        <button class={primary}>保存并测试两个模型</button>
+        <button class={primary}>保存并测试</button>
       </form>
       <form method="post" action={action} data-admin-mutation class="flex flex-wrap items-center gap-3">
-        <button name="action" value="test" class={secondary}>测试两个模型</button>
+        <button name="action" value="test" class={secondary}>重新测试文字和图片</button>
         {env.AI_SECRETS_KEK_PREVIOUS&&<button name="action" value="rotate-keys" class={secondary}>重新加密 AI 密钥并测试</button>}
         {settings.test&&<time datetime={settings.test.at} class="text-sm text-muted">最近测试 {new Date(settings.test.at).toLocaleString('zh-CN',{timeZone:Astro.locals.settings?.timeZone??'Asia/Shanghai'})}</time>}
       </form>
