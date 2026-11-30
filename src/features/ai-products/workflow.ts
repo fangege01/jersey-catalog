@@ -116,8 +116,8 @@ async function completeJob(job:WorkflowJob, lease:string) {
   await env.DB.batch([
     env.DB.prepare("INSERT INTO products(public_id,name,slug,description,price_cents,currency,active,release_year,seo_title,meta_description,detail_sections) SELECT ?,?,?,?,0,?,0,?,?,?,? WHERE EXISTS(SELECT 1 FROM ai_product_jobs WHERE id=? AND lease=? AND product_id IS NULL)")
       .bind(publicId,copy.name,slug,copy.description,currency,year,copy.seoTitle,copy.metaDescription,details,job.id,lease),
-    env.DB.prepare("UPDATE ai_product_jobs SET product_id=(SELECT id FROM products WHERE public_id=?),stage='done',status='done',error=NULL,lease=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease=? AND product_id IS NULL")
-      .bind(publicId,job.id,lease),
+    env.DB.prepare("UPDATE ai_product_jobs SET product_id=(SELECT id FROM products WHERE public_id=?),source_json=?,stage='done',status='done',error=NULL,lease=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease=? AND product_id IS NULL")
+      .bind(publicId,JSON.stringify({...source,detailReview:copy.detailReview}),job.id,lease),
   ]);
 }
 

@@ -7,7 +7,7 @@ import { classifyLinks, collectProduct, type SourceProduct } from '../../../feat
 import { modelKey, rotateModelKeys, saveModelTests, updateWorkflowSettings, workflowSettings } from '../../../features/ai-products/settings';
 import { dispatchAiWork, queueSources, workflowError, type ReferencePhoto, type WorkflowJob } from '../../../features/ai-products/workflow';
 import { confirmImageAlt, queueProductImages } from '../../../features/ai-products/review';
-import { refreshSeoCopy } from '../../../features/ai-products/models';
+import { refreshSeoCopy, rewriteSourceDetails } from '../../../features/ai-products/models';
 
 const home='/admin/imports';
 const endpoint=(job?:string)=>job?home+'?job='+encodeURIComponent(job):home;
@@ -117,6 +117,20 @@ export const POST:APIRoute=async({request,redirect})=>{
     }
     const product=job.product_id?await getProduct(env.DB,job.product_id):null;
     if(!product||product.active)throw new Error('此操作仅适用于待发布商品。');
+    if(action==='refresh-description'){
+      const [settings,key]=await Promise.all([workflowSettings(),modelKey()]);
+      if(settings.test?.text!=='已连接')throw new Error('请先通过 DeepSeek 文字模型测试。');
+      const existing=JSON.parse(job.source_json??'null') as SourceProduct|null;
+      if(!existing)throw new Error('没有可更新的来源资料。');
+      const fresh=await collectProduct(job.source_url,settings.hosts,settings.imageHosts);
+      const detailReview=await rewriteSourceDetails(settings,key,fresh);
+      if(!detailReview?.markdown)throw new Error('来源页没有可改写的商品详情正文，请人工补充。');
+      const updated=await env.DB.prepare(`UPDATE ai_product_jobs SET source_json=?,updated_at=CURRENT_TIMESTAMP
+        WHERE id=? AND source_json IS ? AND EXISTS(SELECT 1 FROM products WHERE id=product_id AND active=0)`)
+        .bind(JSON.stringify({...existing,description:fresh.description,details:fresh.details,detailReview}),jobId,job.source_json).run();
+      if(!updated.meta.changes)throw new Error('任务已变化，请刷新后重试。');
+      return success('已重新读取来源并生成正文建议，请核对后使用。');
+    }
     if(action==='refresh-seo'){
       const [settings,key]=await Promise.all([workflowSettings(),modelKey()]);
       if(settings.test?.text!=='已连接')throw new Error('请先通过 DeepSeek 文字模型测试。');

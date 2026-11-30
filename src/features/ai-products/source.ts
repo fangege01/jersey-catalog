@@ -1,6 +1,7 @@
 import { productImageFormat } from '../products/webp';
 import { readImageDimensions } from '../media/dimensions';
 import { readSourcePrices, readVisibleSourcePrices, type PriceReference } from './sourcePricing';
+import { readSourceDetails, type SourceDetails } from './sourceDetails';
 export type { PriceReference } from './sourcePricing';
 
 const MAX_HTML = 2 * 1024 * 1024;
@@ -159,6 +160,8 @@ function productsInJson(value: unknown): JsonRecord[] {
 export interface SourceProduct {
   title: string;
   description: string;
+  details?: SourceDetails;
+  detailReview?: { markdown: string; skipped: number };
   facts: Record<string, string>;
   images: string[];
   offers: PriceReference[];
@@ -227,8 +230,10 @@ export async function collectProduct(raw: string, hosts: readonly string[], imag
 
   const item = structured.find(row => trim(row.name, 1));
   const foundTitle = trim(item?.name ?? meta.get('og:title') ?? title, 300);
-  const foundDescription = trim(item?.description,8000) || trim(description,8000) ||
-    trim(meta.get('og:description') ?? meta.get('description'), 8000);
+  const details = await readSourceDetails(bytes);
+  const foundDescription = details?.blocks.map(block => block.kind === 'item' ? '• ' + block.text : block.text).join('\n') ||
+    (trim(item?.description,8000) || trim(description,8000) ||
+      trim(meta.get('og:description') ?? meta.get('description'), 8000)).replace(/<[^>]*>/g,' ').trim();
   if (!foundTitle || (!item && meta.get('og:type') !== 'product' && !gallery.length) ||
       (!foundDescription && !item)) {
     throw new Error('商品页面读取失败，请检查链接或手动补充商品资料。');
@@ -256,7 +261,7 @@ export async function collectProduct(raw: string, hosts: readonly string[], imag
   }
   const prices = [...readSourcePrices(item?.offers), ...priceTables.flatMap(readVisibleSourcePrices)];
   const offers = [...new Map(prices.map(price => [JSON.stringify(price), price])).values()];
-  return { title: foundTitle, description: foundDescription.replace(/<[^>]*>/g,' ').trim(), facts, images, offers };
+  return { title: foundTitle, description: foundDescription, details, facts, images, offers };
 }
 
 export async function readSourceImage(raw: string, hosts: readonly string[]) {
