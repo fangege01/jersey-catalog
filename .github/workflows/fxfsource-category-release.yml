@@ -1,0 +1,47 @@
+name: FXFSource category production release
+
+on:
+  push:
+    branches: [codex/category-translation-seo]
+    paths: [.github/workflows/fxfsource-category-release.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fxfsource-production-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/codex/category-translation-seo' && github.event.head_commit.message == 'Publish verified FXFSource category changes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_ACCOUNT_ID: '1f7fda319f11e4b620008f39554d0279'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: git diff --exit-code bd34bf4b97428d40dc274a5a3baed9dc78b7080e HEAD -- . ':(exclude)scripts/fxfsource-production.mjs' ':(exclude).github/workflows/fxfsource-category-release.yml'
+      - run: npm ci
+      - run: npm run build
+      - run: npm run deploy -- --skip-build --preflight-only
+      - name: Publish the verified category changes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FXFSOURCE_PUBLISH_CATEGORIES: '1'
+        run: node scripts/fxfsource-production.mjs publish-categories
+      - name: Retain the production recovery point
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-d1-recovery-point
+          path: ${{ runner.temp }}/fxfsource-d1-bookmark.json
+          retention-days: 30
