@@ -92,22 +92,18 @@ const inputClass =
     </label>
   </fieldset>
 
-  {category && <details class="space-y-3 rounded-lg border border-line bg-paper p-4" open={status === 'failed'}>
-    <summary class="cursor-pointer text-sm font-semibold">英文译文 · {translationLabels[status]}</summary>
-    {translation?.error && <p role="status" class="text-sm text-red-700">{translation.error}</p>}
-    <label class="block text-sm">英文名称
-      <input class={inputClass} name="english_name" maxlength="150" value={englishCategoryText(category.name)} />
-    </label>
-    <label class="block text-sm">英文分类介绍
-      <textarea class={inputClass} name="english_description" rows="4" maxlength="4000">{englishCategoryText(category.description)}</textarea>
-    </label>
-    <label class="block text-sm">英文 SEO 标题（建议 50–60 个字符）
-      <input class={inputClass} name="english_seo_title" maxlength="200" value={englishCategoryText(category.seo_title)} />
-    </label>
-    <label class="block text-sm">英文 SEO 描述（建议 140–160 个字符）
-      <textarea class={inputClass} name="english_meta_description" rows="3" maxlength="500">{englishCategoryText(category.meta_description)}</textarea>
-    </label>
-    <label class="block text-sm"><input type="checkbox" name="save_english" value="1" /> 保存上述人工译文</label>
+  {category && <details class="space-y-3 rounded-lg border border-line bg-paper p-4">
+    <summary class="cursor-pointer text-sm font-semibold">英文内容预览 · {translationLabels[status]}</summary>
+    <dl class="space-y-3 text-sm">
+      {[
+        ['英文名称', category.name], ['英文分类介绍', category.description],
+        ['英文 SEO 标题', category.seo_title], ['英文 SEO 描述', category.meta_description],
+      ].map(([label, value]) => <div>
+        <dt class="font-medium">{label}</dt>
+        <dd class="whitespace-pre-wrap break-words text-muted">{englishCategoryText(value) || '—'}</dd>
+      </div>)}
+    </dl>
+    {status === 'stale' && <p class="text-sm text-muted">已保留确认过的英文内容。</p>}
   </details>}
 
   <fieldset class="min-w-0 space-y-4 rounded-lg border border-line bg-paper p-4">
@@ -163,11 +159,12 @@ const inputClass =
   </div>
 </form>
 
-{category && <form method="POST" action={action} data-admin-mutation class="mx-auto mt-4 max-w-5xl text-sm">
-  <input type="hidden" name="_action" value="translate" />
-  {translation?.manual === 1 && <label class="mr-3"><input type="checkbox" name="confirm_retranslation" value="1" required /> 确认用成功的新译文替换人工译文</label>}
-  <button type="submit" class="rounded-md border border-line px-3 py-2" disabled={status === 'pending' && !!translation || status === 'running'}>重新翻译已保存的中文内容</button>
-</form>}
+{status === 'failed' && <div class="mx-auto mt-4 max-w-5xl space-y-2 text-sm" role="status">
+  <p class="text-red-700">{translation?.error || '自动翻译失败，请重试。'}</p>
+  {!translation?.manual && <form method="POST" action={action} data-admin-mutation>
+    <button type="submit" name="_action" value="retry-translation" class="rounded-md border border-line px-3 py-2">重新尝试翻译</button>
+  </form>}
+</div>}
 
 <script>
   import { categoryEnglishName, categorySlugCandidate, validManualCategorySlug } from './translationCopy';
