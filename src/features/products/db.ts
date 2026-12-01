@@ -407,7 +407,8 @@ export async function getProductBySlug(db: D1Database, slug: string): Promise<Pr
 }
 
 /** Insert a product and return its new id (needed for category links). */
-export async function createProduct(db: D1Database, p: ProductInput, source?: SourceCopy): Promise<number> {
+export async function createProduct(db: D1Database, p: ProductInput, source?: SourceCopy,
+  related?: (publicId:string)=>D1PreparedStatement[]): Promise<number> {
   return withPublicId('product', async (publicId) => {
     const insert = db
       .prepare(
@@ -420,7 +421,8 @@ export async function createProduct(db: D1Database, p: ProductInput, source?: So
         p.weight_grams, p.requires_shipping, publicId, p.wholesale_prices ?? null, p.detail_sections ?? null,
         p.release_year ?? null, p.seo_title ?? null, p.meta_description ?? null,
         p.catalog_category_id ?? null, p.team ?? null, p.product_type ?? null, p.sleeve_type ?? null, p.product_tags ?? null);
-    const row = source ? (await db.batch<{ id: number }>([insert, sourceCopyStatement(db, 'product', publicId, source)]))[0].results[0]
+    const statements=[...(source?[sourceCopyStatement(db, 'product', publicId, source)]:[]),...(related?.(publicId)??[])];
+    const row = statements.length ? (await db.batch<{ id: number }>([insert,...statements]))[0].results[0]
       : await insert.first<{ id: number }>();
     return row!.id;
   });

@@ -21,6 +21,7 @@ import { selectedProductWebp, storeProductWebp, strictProductWebp } from '../../
 import { PRODUCT_IMAGE_BATCH, PRODUCT_IMAGE_BATCH_BYTES, ProductImageInputError } from '../../../../../features/products/webp';
 import { confirmImageAlt, imageSuggestions, queueProductImages } from '../../../../../features/ai-products/review';
 import { dispatchAiWork, workflowError } from '../../../../../features/ai-products/workflow';
+import type { SourceProduct } from '../../../../../features/ai-products/source';
 
 export const prerender = false;
 
@@ -69,6 +70,9 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     purgeCacheTags([CACHE_TAG.catalog, CACHE_TAG.product(publicId)]);
 
   if (action === 'add' || action === 'attach') {
+    const job=!product.active?await env.DB.prepare('SELECT id,source_json FROM ai_product_jobs WHERE product_id=?').bind(id)
+      .first<{id:string;source_json:string|null}>():null;
+    const packageInfo=job?.source_json?(JSON.parse(job.source_json) as SourceProduct|null)?.package:undefined;
     const uploaded: { id: number; image_key: string }[] = [];
     try {
       let files: File[];
@@ -93,7 +97,8 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
       for (const [index, file] of files.entries()) {
         const media = await storeProductWebp(env.DB, storage, file, product.slug || product.name, gallery.length + index, originalName);
         uploaded.push(media);
-        const attached = await attachMediaToProduct(env.DB, id, media.id, '');
+        const suggested=packageInfo?.alts.find(entry=>entry.position===gallery.length+index+1)?.alt??'';
+        const attached = await attachMediaToProduct(env.DB, id, media.id, suggested);
         if (!attached.ok) throw new ProductImageInputError(attached.error);
       }
       await syncPrimaryImage(env.DB, id);
@@ -116,13 +121,10 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
       return back('图片上传未完成，请重试。');
     }
     await purgeProduct();
-    if (!product.active) {
-      const job = await env.DB.prepare('SELECT id FROM ai_product_jobs WHERE product_id=?').bind(id).first();
-      if (job) {
+    if (job&&!packageInfo) {
         const identify = queueProductImages(id, undefined, true).then(()=>dispatchAiWork())
           .catch(() => console.error('AI product image dispatch failed'));
         locals.cfContext?.waitUntil(identify);
-      }
     }
     return back();
   }

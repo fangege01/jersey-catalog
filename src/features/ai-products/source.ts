@@ -159,6 +159,10 @@ function productsInJson(value: unknown): JsonRecord[] {
 }
 
 export interface SourceProduct {
+  package?: { id:string; checksum:string; fileName:string; alts:{index:number;position:number;filename:string;alt:string;detail:string}[];
+    quality:{total_score:number;recommendations:string[]}; primaryKeyword:string; secondaryKeywords:string[];
+    tiers:{min:number;max:number|null;original:string;cents:number}[]; amounts:(number|null)[];
+    keywords:string[][]; links:{href:string;category:string;anchor:string;type:string}[]; analysis:string };
   title: string;
   description: string;
   details?: SourceDetails;
