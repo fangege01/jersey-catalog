@@ -66,6 +66,8 @@ export type LoadedProductDetail =
     };
 
 export interface ProductDetailOptions {
+  /** Only the authenticated admin preview route supplies an already-loaded draft. */
+  draftPreview?: Product;
   slug: string | undefined;
   searchParams: URLSearchParams;
   settings: StoreSettings | undefined;
@@ -108,8 +110,8 @@ export async function loadProductDetail(
   db: D1Database,
   options: ProductDetailOptions,
 ): Promise<LoadedProductDetail> {
-  let product = options.slug ? await getProductBySlug(db, options.slug) : null;
-  if (!product?.active) return { status: 'not_found' };
+  let product = options.draftPreview ?? (options.slug ? await getProductBySlug(db, options.slug) : null);
+  if (!product||(!product.active&&!options.draftPreview)) return { status: 'not_found' };
 
   // Independent once the product is known. Run together so an uncached render
   // pays one concurrent wait instead of a serial chain.

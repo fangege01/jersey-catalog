@@ -12,6 +12,7 @@ import { productMarkdownSource } from '../../features/products/richFormat';
 import type { ImageReview, ReferencePhoto, WorkflowJob } from '../../features/ai-products/workflow';
 import type { ImageFacts } from '../../features/ai-products/models';
 import type { SourceProduct } from '../../features/ai-products/source';
+import ProductPackageImport from '../../features/ai-products/ProductPackageImport.astro';
 
 if (!getConfig().features.catalogOnly) return Astro.redirect('/admin/products',303);
 const action='/api/admin/ai-products';
@@ -26,6 +27,8 @@ const source=job?.source_json?JSON.parse(job.source_json) as SourceProduct:null;
 const suggestedDescription=product&&source?.detailReview?.markdown
   ? productMarkdownSource(aiProductDescription(source.detailReview.markdown,settings.policies,product)) : '';
 const references=job?JSON.parse(job.reference_json) as ReferencePhoto[]:[];
+const packageInfo=source?.package;
+const referenceCount=packageInfo?.alts.length??references.length;
 const gallery=product?await listProductImages(env.DB,product.id):[];
 const rows=product?await env.DB.prepare('SELECT r.* FROM ai_product_image_reviews r JOIN product_images i ON i.id=r.image_id WHERE i.product_id=?').bind(product.id).all<ImageReview>():null;
 const reviews=new Map(rows?.results.map(row=>[row.image_id,row]));
@@ -33,7 +36,13 @@ const issues=ready&&product?await publicationIssues(product,product.id):[];
 const suggestions=source?suggestedTiers(source.offers,settings.referenceAdjustment):[];
 const steps=job?(await env.DB.prepare('SELECT stage,status FROM ai_product_steps WHERE job_id=? ORDER BY updated_at').bind(job.id)
   .all<{stage:'source'|'reference'|'copy';status:'running'|'done'|'retrying'|'failed'}>()).results:[];
-const jobs=!rawId&&!settingsTab?(await env.DB.prepare('SELECT j.id,j.source_url,j.status,j.stage,j.error,j.attempts,j.updated_at,p.name,p.active FROM ai_product_jobs j LEFT JOIN products p ON p.id=j.product_id ORDER BY j.created_at DESC,j.id LIMIT 60').all<WorkflowJob & {name:string|null;active:number|null}>()).results:[];
+const jobs=!rawId&&!settingsTab?(await env.DB.prepare(`SELECT j.id,j.source_url,j.status,j.stage,j.error,j.attempts,j.updated_at,j.created_at,p.name,p.active,
+  CASE WHEN json_valid(j.source_json) THEN json_extract(j.source_json,'$.package.fileName') END AS package_file,
+  CASE WHEN json_valid(j.source_json) THEN json_extract(j.source_json,'$.package.quality.total_score') END AS package_score,
+  p.price_cents,p.seo_title,(SELECT COUNT(*) FROM product_images i WHERE i.product_id=p.id) AS images
+  FROM ai_product_jobs j LEFT JOIN products p ON p.id=j.product_id ORDER BY j.created_at DESC,j.id LIMIT 60`).all<WorkflowJob & {
+    name:string|null;active:number|null;package_file:string|null;package_score:number|null;price_cents:number|null;seo_title:string|null;images:number
+  }>()).results:[];
 const pending=!rawId&&!settingsTab?await env.DB.prepare('SELECT COUNT(*) AS count FROM ai_product_jobs j JOIN products p ON p.id=j.product_id WHERE p.active=0').first<number>('count'):0;
 const error=Astro.url.searchParams.get('error');
 const message=Astro.url.searchParams.get('success');
@@ -138,7 +147,21 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
           <dl class="mt-2 grid gap-2 text-sm sm:grid-cols-2">{Object.entries(source.facts).map(([key,value])=><div><dt class="font-semibold">{key}</dt><dd class="break-words">{value}</dd></div>)}</dl>
         </details>}
       </section>
-      <details class={panel} open>
+      {packageInfo?<section class={panel}>
+        <h2 class="text-lg font-semibold">ZIP 资料包</h2>
+        <p class="break-all text-sm">{packageInfo.fileName} · SEO 评分 {packageInfo.quality.total_score}/100 · {packageInfo.alts.length} 条 ALT</p>
+        {packageInfo.quality.total_score<90&&<p class="text-sm text-amber-800">SEO 评分低于 90，请核对后发布。</p>}
+        <p class="text-sm">主关键词 {packageInfo.primaryKeyword} · 次关键词 {packageInfo.secondaryKeywords.join('、')}</p>
+        {packageInfo.quality.recommendations.length>0&&<ul class="list-disc pl-5 text-sm">{packageInfo.quality.recommendations.map(item=><li>{item}</li>)}</ul>}
+        <details class="space-y-2 text-sm">
+          <summary class="cursor-pointer font-medium">原始报价、关键词研究与内链建议</summary>
+          <p>原始报价 {packageInfo.tiers.map(item=>(item.max==null?item.min+'+':item.min+'–'+item.max)+' 件 '+item.original).join(' / ')||'未提供'}</p>
+          <p>导入时确认的四档 USD {packageInfo.amounts.map(amount=>amount==null?'留空':amount/100).join(' / ')}</p>
+          <ul>{packageInfo.keywords.map(item=><li class="break-words">{item.join(' · ')}</li>)}</ul>
+          <ul>{packageInfo.links.map(item=><li class="break-words">{item.anchor} · {item.href}</li>)}</ul>
+          <p class="max-h-56 overflow-auto whitespace-pre-wrap break-words">{packageInfo.analysis}</p>
+        </details>
+      </section>:<details class={panel} open>
         <summary class="cursor-pointer text-lg font-semibold">来源图片参考图集 · {references.length} 张</summary>
         {references.length===0&&<p class="text-sm text-muted">暂无已识别的来源图片。</p>}
         <ul class="grid gap-3 sm:grid-cols-2">
@@ -150,7 +173,7 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
           </li>)}
         </ul>
       </details>
-      {ready&&product&&<>
+      }{ready&&product&&<>
         <details class={panel}>
           <summary class="cursor-pointer text-lg font-semibold">来源正文改写</summary>
           <p class="text-sm text-muted">按来源段落和列表生成正文建议。价格、定制、运输及联系信息使用本站确认的资料。</p>
@@ -166,42 +189,47 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
         <section class={panel}>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-lg font-semibold">实际商品图片与 ALT</h2>
-            <form action={action} method="post" data-admin-mutation>
+            {!packageInfo&&<form action={action} method="post" data-admin-mutation>
               <input type="hidden" name="job" value={job.id} /><button name="action" value="analyze" class={secondary}>识别或重新匹配全部图片</button>
-            </form>
+            </form>}
           </div>
           {gallery.length===0&&<p class="text-sm text-muted">在商品编辑页上传并排序自己的商品图片，再回来审核。</p>}
+          {gallery.length>0&&gallery.length!==referenceCount&&<p role="status" class="text-sm text-amber-800">已上传 {gallery.length} 张，{packageInfo?'资料包 ALT':'来源参考图'} {referenceCount} 张。请逐张核对实际图片及对应 ALT。</p>}
           <div class="grid gap-4 lg:grid-cols-2">
             {gallery.map((image,index)=>{
               const review=reviews.get(image.id);
               const current=review?.image_key===image.image_key?review:undefined;
               const facts=current?.analysis_json?JSON.parse(current.analysis_json) as ImageFacts:null;
               const saved=current?.reviewed_alt===image.alt&&!!image.alt;
-              const proposal=image.alt||(current?.match_level!=='low'?facts?.alt:'')||'';
+              const slot=packageInfo?.alts.findIndex(item=>item.position===index+1)??-1;
+              const positional=slot>=0?packageInfo?.alts[slot].alt:'';
+              const previousAuto=!!image.alt&&!saved&&packageInfo?.alts.some(item=>item.alt===image.alt);
+              const proposal=(previousAuto?positional:image.alt||positional)||(current?.match_level!=='low'?facts?.alt:'')||'';
               return <article class="min-w-0 space-y-2 rounded-lg border border-line bg-paper p-3">
                 <div class="flex items-start gap-3">
                   <img src={mediaUrl(image.image_key,getConfig().images.baseUrl)} alt="" class="h-20 w-20 shrink-0 rounded object-contain" loading="lazy" />
-                  {current?.reference_index!=null&&<img src={preview(current.reference_index)} alt="匹配的参考图" class="h-20 w-20 shrink-0 rounded object-contain" loading="lazy" />}
+                  {!packageInfo&&current?.reference_index!=null&&<img src={preview(current.reference_index)} alt="匹配的参考图" class="h-20 w-20 shrink-0 rounded object-contain" loading="lazy" />}
                   <div class="min-w-0 break-words text-sm">
                     <strong>图片 {index+1}</strong>
-                    <p class="text-muted">{saved?'ALT 已确认':current?reviewLabels[current.state]:'等待提交识别'}</p>
+                    <p class="text-muted">{saved?'ALT 已确认':packageInfo?(proposal?'请核对资料包 ALT 建议':'请填写此图片的英文 ALT'):current?reviewLabels[current.state]:'等待提交识别'}</p>
                     {current?.match_level&&<p>{matchLabels[current.match_level]}</p>}
                     {current?.error&&<p class="text-red-700">{current.error}</p>}
                     {facts&&<p>{facts.alt}</p>}
                     {image.alt&&duplicates.has(image.alt.trim().toLowerCase())&&<p class="text-amber-800">ALT 与其他图片重复</p>}
                   </div>
                 </div>
-                <form action={action} method="post" data-admin-mutation class="space-y-2">
+                <form action={action} method="post" data-admin-mutation data-package-alt={packageInfo?'true':undefined} class="space-y-2">
                   <input type="hidden" name="job" value={job.id} /><input type="hidden" name="image" value={image.public_id} />
                   <input type="hidden" name="current_alt" value={image.alt??''} />
                   <label class="block text-sm">最终英文 ALT<textarea name="alt" rows="2" maxlength="180" class={field}>{proposal}</textarea></label>
                   <label class="block text-sm">参考图<select name="reference" class={field}>
                     <option value="">无对应参考图</option>
-                    {references.map((item,i)=><option value={i} selected={current?.reference_index===i}>图 {i+1} · {item.facts?.view??'待分析'}</option>)}
+                    {packageInfo?packageInfo.alts.map((item,i)=><option value={i} data-alt={item.alt} selected={(current?.reference_index??slot)===i}>位置 {item.position} · {item.alt}</option>):
+                      references.map((item,i)=><option value={i} selected={current?.reference_index===i}>图 {i+1} · {item.facts?.view??'待分析'}</option>)}
                   </select></label>
                   <div class="flex flex-wrap gap-2">
                     <button name="action" value="confirm-alt" class={primary}>确认并保存 ALT</button>
-                    <button name="action" value="analyze" class={secondary}>重新识别</button>
+                    {!packageInfo&&<button name="action" value="analyze" class={secondary}>重新识别</button>}
                   </div>
                 </form>
               </article>;
@@ -246,7 +274,8 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
         </section>
       </>}
     </div>:rawId?<p class="text-sm text-muted">未找到该任务。</p>:<>
-      <section class={panel}>
+      <nav class="flex flex-wrap gap-3"><a href="#source-links" class={secondary}>同行商品链接分析</a><a href="#product-package" class={secondary}>商品资料包 ZIP 导入</a></nav>
+      <section class={panel} id="source-links">
         <h2 class="text-lg font-semibold">提交商品来源链接</h2>
         {!env.AI_PRODUCT_QUEUE&&<p class="text-sm text-muted">此环境尚未绑定 AI 商品任务队列。</p>}
         <form action={action} method="post" data-admin-mutation class="space-y-3" data-source-queue data-hosts={JSON.stringify(settings.hosts)}>
@@ -257,6 +286,7 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
           <button name="action" value="submit" class={primary}>开始 AI 分析</button>
         </form>
       </section>
+      <ProductPackageImport {panel} {field} {primary} {secondary} />
       <section class={panel}>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-lg font-semibold">最近处理记录</h2><span class="text-sm text-muted">AI 待发布商品 {pending??0} 件</span>
@@ -271,6 +301,8 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
               <div class="min-w-0 grow basis-48">
                 <a href={'/admin/imports?job='+row.id} class="block break-all font-semibold text-brand">{row.name??row.source_url}</a>
                 <p data-job-state={row.id}>{row.active?'已发布':stateLabels[row.status]} · {stageLabels[row.stage]}</p>
+                <p class="break-all text-muted">{row.package_file?'ZIP · '+row.package_file:'链接 · '+row.source_url} · {row.created_at}</p>
+                {row.name&&<p class="text-muted">{row.price_cents?'已填基础报价':'基础报价待填'} · {row.seo_title?'SEO 已填写':'SEO 待填写'}{row.package_score!=null?' · 评分 '+row.package_score:''} · 图片 {row.images} 张</p>}
                 {row.error&&<p class="text-red-800">{row.error}</p>}
               </div>
               {row.status==='failed'&&<form action={action} method="post" data-admin-mutation>
@@ -284,6 +316,14 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
   </div>
 </AdminLayout>
 <script>
+  document.querySelectorAll<HTMLFormElement>('[data-package-alt]').forEach(form=>{
+    form.querySelector('select')?.addEventListener('change',event=>{
+      const select=event.currentTarget as HTMLSelectElement;
+      const alt=select.selectedOptions[0]?.dataset.alt;
+      const textarea=form.querySelector('textarea');
+      if(alt&&textarea)textarea.value=alt;
+    });
+  });
   import { classifyLinks } from '../../features/ai-products/source';
   const form=document.querySelector<HTMLFormElement>('[data-source-queue]');
   const counter=form?.querySelector<HTMLElement>('[data-link-count]');

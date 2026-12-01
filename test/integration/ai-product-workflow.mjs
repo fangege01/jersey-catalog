@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { unstable_splitSqlQuery } from 'wrangler';
 import { hashPassword } from '../../src/features/auth/password.ts';
+import { packageContents, zipProductPackage } from './product-package-fixture.mjs';
 
 const dist=resolve(process.env.CATALOG_TEST_DIST||'dist');
 const jpgLike=readFileSync('public/teal/football-kits-540.webp');
@@ -313,7 +314,61 @@ try{
   assert.match(publicHtml,/Front view of blue geometric football jersey/);
   assert.match(publicHtml,/Close-up of white sleeve and black cuff/);
   assert.doesNotMatch(publicHtml,/catalog-fixtures\.com/);
-  console.log('AI workflow passed: legacy data, encrypted key, model errors, independent source jobs, visual image data, draft, WebP, match confidence, ALT, pricing, manual publish and public HTML.');
+  const pack=zipProductPackage(packageContents({category:'teams'}));
+  const packRequest=(mode,bytes=pack,options,authenticated=true)=>request('/api/admin/product-package?mode='+mode,
+    {method:'POST',headers:{origin,...(authenticated?{cookie}:{}),'content-type':'application/zip','x-fxf-filename':'fxf.zip',
+      ...(options?{'x-fxf-confirm':JSON.stringify(options)}:{})},body:bytes});
+  assert.equal((await packRequest('preview',pack,null,false)).status,401);
+  const packPreview=await packRequest('preview');
+  assert.equal(packPreview.status,200,await packPreview.clone().text());
+  const proposed=await packPreview.json();
+  assert.deepEqual(proposed.amounts,[1600,1400,1200,1000]);
+  assert.equal(proposed.altCount,10);
+  const packOptions={checksum:proposed.checksum,amounts:['16','14','12','10']};
+  const racing=await Promise.all([packRequest('confirm',pack,packOptions),packRequest('confirm',pack,packOptions)]);
+  assert.deepEqual(racing.map(r=>r.status).sort(),[201,409],await racing.find(r=>r.status!==409)?.clone().text());
+  const packageDraft=await db.prepare('SELECT * FROM products WHERE slug=?').bind(proposed.slug).first();
+  assert.equal(packageDraft.active,0);
+  assert.equal(packageDraft.price_cents,1600);
+  assert.deepEqual(JSON.parse(packageDraft.wholesale_prices),[1400,1200,1000]);
+  assert.match(packageDraft.description,/blue panels/);
+  assert.equal(packageDraft.seo_title,proposed.seoTitle);
+  assert.equal(packageDraft.meta_description,proposed.metaDescription);
+  assert.equal(packageDraft.catalog_category_id,parent.id);
+  assert.equal((await request('/products/'+proposed.slug)).status,404);
+  const privatePreview='/admin/products/'+packageDraft.public_id+'/preview';
+  assert.notEqual((await request(privatePreview)).status,200);
+  const draftPreview=await get(privatePreview);
+  assert.equal(draftPreview.status,200);
+  assert.match(draftPreview.headers.get('cache-control'),/private.*no-store/);
+  assert.match(draftPreview.headers.get('x-robots-tag'),/noindex/);
+  assert.match(await draftPreview.text(),/Example 2026 Football Jersey/);
+  assert.doesNotMatch(await (await request('/sitemap.xml')).text(),new RegExp(proposed.slug));
+  assert.match((await post('/api/admin/products/'+packageDraft.public_id,{name:proposed.name,description:packageDraft.description,slug:proposed.slug,
+    seo_title:proposed.seoTitle,meta_description:proposed.metaDescription,primary_category:'cat_bbbbbbbbbb',active:'on',approve_ai_publish:'1',
+    currency:'usd',price:'16',wholesale_10:'14',wholesale_50:'12',wholesale_200:'10'})).headers.get('location'),/error=/);
+  const packageJob=await db.prepare('SELECT * FROM ai_product_jobs WHERE product_id=?').bind(packageDraft.id).first();
+  assert.equal(JSON.parse(packageJob.source_json).package.alts.length,10);
+  assert.match(await (await get('/admin/imports')).text(),/商品资料包 ZIP 导入/);
+  const ownImages=new FormData();ownImages.set('_action','add');
+  for(let i=1;i<=10;i++)ownImages.append('images',new File([jpgLike],'own-'+i+'.webp',{type:'image/webp'}));
+  const ownImagePath='/api/admin/products/'+packageDraft.public_id+'/images';
+  assert.doesNotMatch((await post(ownImagePath,ownImages)).headers.get('location'),/error=/);
+  const ten=(await db.prepare('SELECT public_id,alt FROM product_images WHERE product_id=? ORDER BY position').bind(packageDraft.id).all()).results;
+  assert.deepEqual(ten.map(i=>i.alt),Array.from({length:10},(_,i)=>'Football jersey detail '+(i+1)));
+  await successful(operation({action:'confirm-alt',job:packageJob.id,image:ten[0].public_id,current_alt:ten[0].alt,
+    alt:'Front view of the uploaded blue football jersey',reference:'0'}));
+  const unusual=zipProductPackage(packageContents({id:'range-other',name:'Different 2026 Football Jersey',slug:'different-2026-football-jersey',
+    source:'https://example.com/jerseys/2',prices:['$20+','$18+',null,'$14+'],ranges:[[1,5],[10,49],[50,199],[200,null]]}));
+  const rangePreview=await (await packRequest('preview',unusual)).json();
+  assert.equal(rangePreview.mappingRequired,true);
+  const manual={checksum:rangePreview.checksum,amounts:['20','18','','14']};
+  assert.equal((await packRequest('confirm',unusual,manual)).status,400);
+  assert.equal((await packRequest('confirm',unusual,{...manual,map:true})).status,201);
+  const rangeDraft=await db.prepare('SELECT price_cents,wholesale_prices FROM products WHERE slug=?').bind(rangePreview.slug).first();
+  assert.equal(rangeDraft.price_cents,2000);
+  assert.deepEqual(JSON.parse(rangeDraft.wholesale_prices),[1800,null,1400]);
+  console.log('AI workflow passed: link jobs, package preview, atomic duplicate rejection, draft visibility, exact price mapping, ten-image ALT and manual confirmation.');
 }finally{
   await mf.dispose();
 }

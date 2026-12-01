@@ -147,7 +147,8 @@ export const POST:APIRoute=async({request,redirect})=>{
       return success('图片已加入识别队列。已有 ALT 会保留到你确认。');
     }
     if(action==='confirm-alt'){
-      await confirmImageAlt(product,form,references.length);
+      const source=JSON.parse(job.source_json??'null') as SourceProduct|null;
+      await confirmImageAlt(product,form,source?.package?.alts.length??references.length);
       return success('图片 ALT 已确认并保存。');
     }
     if(action==='refresh-price'){

@@ -1,0 +1,27 @@
+---
+import { env } from 'cloudflare:workers';
+import Layout from '../../../../layouts/Layout.astro';
+import ProductDetail from '#theme/ProductDetail.astro';
+import { getConfig } from '../../../../config';
+import { getProductByPublicId } from '../../../../features/products/db';
+import { parsePublicId } from '../../../../features/ids/publicId';
+import { loadProductDetail } from '../../../../features/storefront/productDetail';
+
+const id=parsePublicId(Astro.params.id,'product');
+const product=id?await getProductByPublicId(env.DB,id):null;
+const config=getConfig();
+Astro.response.headers.set('Cache-Control','private, no-store');
+Astro.response.headers.set('X-Robots-Tag','noindex, nofollow');
+if(!product||product.active||!config.features.catalogOnly)return new Response('未找到待发布商品。',{status:404});
+const loaded=await loadProductDetail(env.DB,{draftPreview:product,slug:product.slug,locale:'en',catalogOnly:true,
+  separateCatalog:import.meta.env.MINSHOP_THEME==='teal',searchParams:new URLSearchParams(),settings:Astro.locals.settings,
+  imageBaseUrl:config.images.baseUrl,delivery:Astro.locals.settings?.imageDelivery,currency:product.currency,
+  origin:Astro.url.origin,pathname:Astro.url.pathname});
+if(loaded.status!=='ok')return new Response('未找到待发布商品。',{status:404});
+---
+<Layout title={loaded.seo.title} description={loaded.seo.description??undefined} robots="noindex, nofollow" exactTitle exactDescription>
+  <p class="mx-auto max-w-[75rem] rounded-md bg-paper px-4 py-3 text-sm text-ink">
+    草稿预览 · 仅登录后台的管理员可访问
+  </p>
+  <ProductDetail model={loaded.model} purchase={loaded.purchase} />
+</Layout>
