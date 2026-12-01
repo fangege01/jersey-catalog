@@ -5,7 +5,7 @@ import { categoryCover, parseCategoryForm, validateStandardCategory } from '../.
 import { categorySlugTaken, uniqueCategorySlug } from '../../../features/categories/slug';
 import { categoryDraftPrefix, categoryEnglishName, validManualCategorySlug } from '../../../features/categories/translationCopy';
 import { standardCategoryIdentity } from '../../../features/categories/taxonomy';
-import { invalidateCategoryContent, queueMissingCategoryTranslations, scheduleCategoryTranslations } from '../../../features/categories/translation';
+import { invalidateCategoryContent, scheduleCategoryTranslations } from '../../../features/categories/translation';
 import { saveCopyInEnglish } from '../../../features/i18n/adminCopy';
 
 export const prerender = false;
@@ -15,11 +15,6 @@ const fail = (msg: string) => `/admin/categories/new?error=${encodeURIComponent(
 // POST /api/admin/categories — create a category, then redirect to the list.
 export const POST: APIRoute = async ({ request, redirect, locals }) => {
   const form = await request.formData();
-  if (form.get('_action') === 'translate-missing') {
-    const count = await queueMissingCategoryTranslations();
-    if (count) scheduleCategoryTranslations(locals.cfContext);
-    return redirect(`/admin/categories?translationQueued=${count}`, 303);
-  }
   const parsed = parseCategoryForm(form);
   if ('error' in parsed) return redirect(fail(parsed.error), 303);
 
@@ -45,7 +40,7 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
     return redirect(fail('此网址别名无效、已使用或已保留，请填写其他英文别名。'), 303);
   }
   const slug = requested || (title ? await uniqueCategorySlug(env.DB, title) : categoryDraftPrefix + crypto.randomUUID());
-  const needsTranslation = !!source && parsed.data.chineseOnly && (!title || !!source.body || !!source.seoTitle || !!source.metaDescription);
+  const needsTranslation = !!source && parsed.data.chineseOnly;
   let id: number;
   try {
     id = await createCategory(env.DB, {

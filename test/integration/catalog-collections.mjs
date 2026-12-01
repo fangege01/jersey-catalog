@@ -17,8 +17,9 @@ const fixtureProvider = `export default { async fetch(request) {
   const copy = JSON.parse(payload.messages[1].content);
   if (copy.body === '模拟额度不足') return new Response(null, { status: 402 });
   if (copy.body === '模拟超时') return new Response(null, { status: 504 });
-  const answer = { name: copy.standardName || 'International Training Kits', body: 'Browse the Argentina football shirt collection.',
-    seoTitle: 'Argentina Football Shirts for Teams and Retailers', metaDescription: 'Explore Argentina football shirts for teams and retailers.' };
+  const name = copy.standardName || 'International Training Kits';
+  const answer = { name, body: 'Browse the ' + name + ' football shirt collection.',
+    seoTitle: name + ' Football Shirts for Teams and Retailers', metaDescription: 'Explore ' + name + ' football shirts for teams and retailers.' };
   return Response.json({ choices: [{ message: { content: JSON.stringify(answer) } }] });
 } };`;
 const mf = new Miniflare({
@@ -88,6 +89,17 @@ try {
     return collection(fields.slug);
   };
   const edit = (item, fields) => resultLocation('/api/admin/categories/' + item.public_id, fields);
+  const job = id => db.prepare('SELECT * FROM category_translation_jobs WHERE category_id=?').bind(id).first();
+  const until = async (read, predicate) => {
+    for (let i = 0; i < 60; i++) {
+      const value = await read();
+      if (predicate(value)) return value;
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    assert.fail('Translation did not reach the expected state: ' + JSON.stringify(await read()));
+  };
+  const modelConfig = await post('/api/admin/ai-products', { action: 'settings', base: 'https://api.deepseek.com', model: 'category-fixture', text_key: fixtureKey });
+  assert.ok([200, 303].includes(modelConfig.status));
   assert.equal((await request('/admin/categories')).status, 303);
   assert.notEqual((await request('/api/admin/categories', { method: 'POST', body: new URLSearchParams({name:'Blocked'}), headers:{origin} })).status, 200);
   const review = await html('/admin/products?categoryReview=1');
@@ -96,10 +108,17 @@ try {
   assert.equal(await resultLocation('/api/admin/categories', { name_zh: '国家队' }), '/admin/categories');
   const newNational = await collection('national-teams');
   assert.equal(newNational.name, 'National Teams');
+  await until(() => job(newNational.id), value => value?.status === 'done');
+  const savedNational = await collection('national-teams');
+  assert.match(savedNational.description, /National Teams/);
+  assert.match(savedNational.seo_title, /National Teams/);
+  assert.match(savedNational.meta_description, /National Teams/);
+  assert.match(await html('/collections/national-teams/'), /Browse the National Teams football shirt collection/);
   assert.equal(await resultLocation('/api/admin/categories', { name_zh: '阿根廷', parent_id: newNational.public_id }), '/admin/categories');
   const newArgentina = await collection('argentina');
   assert.equal(newArgentina.name, 'Argentina');
   assert.equal(newArgentina.parent_id, newNational.id);
+  await until(() => job(newArgentina.id), value => value?.status === 'done');
   assert.equal(await edit(newArgentina, { _action: 'delete' }), '/admin/categories');
   assert.equal(await edit(newNational, { _action: 'delete' }), '/admin/categories');
 
@@ -357,17 +376,9 @@ try {
   assert.match(await html('/collections/category/'), /name="robots" content="noindex, follow"/);
   assert.match(await html('/admin/categories'), /标准分类与历史映射预览/);
   assert.match(await resultLocation('/api/admin/categories', { name_zh: '国家队' }), /error=/);
-  const retryTranslation = (row, confirmed = false) => edit(row, { _action: 'translate', confirm_retranslation: confirmed ? '1' : '' });
-  const job = id => db.prepare('SELECT * FROM category_translation_jobs WHERE category_id=?').bind(id).first();
-  const until = async (read, predicate) => {
-    for (let i = 0; i < 60; i++) {
-      const value = await read();
-      if (predicate(value)) return value;
-      await new Promise(resolve => setTimeout(resolve, 30));
-    }
-    assert.fail('Translation did not reach the expected state: ' + JSON.stringify(await read()));
-  };
-  await retryTranslation(national);
+  const retryTranslation = row => edit(row, { _action: 'retry-translation' });
+  assert.match(await retryTranslation(national), /error=/);
+  assert.equal(await edit(national, { name_zh: '国家队' }), '/admin/categories');
   await until(() => job(national.id), value => value?.status === 'done');
   assert.equal((await collection('category')).name, 'National Teams');
   assert.equal(await edit(national, { name_zh: '国家队', slug: 'national-teams' }), '/admin/categories');
@@ -387,14 +398,16 @@ try {
   assert.equal((await collection('real-madrid')).parent_id, clubTeams.id);
   assert.match(await edit(clubTeams, { _action: 'delete' }), /error=/);
 
-  const modelConfig = await post('/api/admin/ai-products', { action: 'settings', base: 'https://api.deepseek.com', model: 'category-fixture', text_key: fixtureKey });
-  assert.ok([200, 303].includes(modelConfig.status));
+  assert.equal(await resultLocation('/api/admin/categories', { name_zh: '国际训练球衣', parent_id: national.public_id }), '/admin/categories');
+  const translatedSlug = await until(() => collection('international-training-kits'), Boolean);
+  assert.equal(translatedSlug.name, 'International Training Kits');
+  assert.equal(translatedSlug.parent_id, national.id);
   const argentina = await collection('argentina');
   const argentinaCopy = { name_zh: '阿根廷', parent_id: national.public_id, description_zh: '查看阿根廷球衣。', seo_title_zh: '阿根廷足球球衣', meta_description_zh: '浏览阿根廷足球球衣系列。' };
+  await db.prepare("INSERT INTO category_translation_jobs(category_id,revision,status) VALUES (?,'auto-fixture','done')").bind(argentina.id).run();
   await db.prepare("INSERT INTO products(name,slug,price_cents,active,public_id,catalog_category_id) VALUES ('Argentina Taxonomy Fixture','tax-fixture',990,1,'prod_taxfx12345',?)").bind(argentina.id).run();
   const oldArgLinks = await baseline();
   assert.equal(await edit(argentina, argentinaCopy), '/admin/categories');
-  await retryTranslation(argentina, true);
   await until(() => job(argentina.id), value => value?.status === 'done');
   assert.deepEqual(await baseline(), oldArgLinks);
   const english = await html('/collections/argentina/');
@@ -406,23 +419,32 @@ try {
   assert.doesNotMatch(english, /data-language-switch|hreflang=|查看阿根廷球衣/);
   assert.match(await html('/collections/national-teams/'), /Argentina Taxonomy Fixture/);
   assert.match(await html('/sitemap.xml'), /https:\/\/www\.fxfsource\.com\/collections\/argentina\//);
-  const manual = { ...argentinaCopy, save_english: '1', english_name: 'Argentina', english_description: 'Handwritten English description.' };
-  assert.equal(await edit(argentina, manual), '/admin/categories');
+  const editorPath = `/admin/categories/${argentina.public_id}/edit`;
+  const normalForm = await html(editorPath);
+  assert.match(normalForm, /英文内容预览/);
+  assert.doesNotMatch(normalForm, /name="english_|重新尝试翻译|保存上述人工译文/);
   assert.equal(await edit(argentina, { ...argentinaCopy, description_zh: '模拟额度不足' }), '/admin/categories');
-  assert.equal((await job(argentina.id)).status, 'stale');
-  assert.match(await retryTranslation(argentina), /error=/);
-  await retryTranslation(argentina, true);
   await until(() => job(argentina.id), value => value?.status === 'failed');
   assert.match((await job(argentina.id)).error, /402/);
-  assert.equal((await collection('argentina')).description, 'Handwritten English description.');
-  assert.match(await html(`/admin/categories/${argentina.public_id}/edit`), /模拟额度不足|翻译失败/);
+  assert.equal((await collection('argentina')).description, 'Browse the Argentina football shirt collection.');
+  assert.match(await html(editorPath), /重新尝试翻译/);
+  assert.match(await html(editorPath), /模拟额度不足/);
+  assert.equal(await retryTranslation(argentina), editorPath);
+  await until(() => job(argentina.id), value => value?.status === 'failed');
   assert.equal(await edit(argentina, { ...argentinaCopy, description_zh: '模拟超时' }), '/admin/categories');
-  await retryTranslation(argentina, true);
   await until(() => job(argentina.id), value => value?.status === 'pending' && value.attempts === 1 && /504/.test(value.error));
-  assert.equal((await collection('argentina')).description, 'Handwritten English description.');
+  assert.equal((await collection('argentina')).description, 'Browse the Argentina football shirt collection.');
   assert.equal(await edit(argentina, argentinaCopy), '/admin/categories');
-  await retryTranslation(argentina, true);
   await until(() => job(argentina.id), value => value?.status === 'done');
+  assert.match(await retryTranslation(argentina), /error=/);
+  await db.prepare("UPDATE categories SET description='Handwritten English description.' WHERE id=?").bind(argentina.id).run();
+  await db.prepare('UPDATE category_translation_jobs SET manual=1 WHERE category_id=?').bind(argentina.id).run();
+  assert.equal(await edit(argentina, { ...argentinaCopy, description_zh: '更新中文原文。' }), '/admin/categories');
+  assert.equal((await job(argentina.id)).status, 'stale');
+  await db.prepare("UPDATE category_translation_jobs SET status='failed' WHERE category_id=?").bind(argentina.id).run();
+  assert.match(await retryTranslation(argentina), /error=/);
+  assert.doesNotMatch(await html(editorPath), /重新尝试翻译/);
+  assert.equal((await collection('argentina')).description, 'Handwritten English description.');
   const insertPageProducts = (first, last) => db.batch(Array.from({ length: last - first + 1 }, (_, i) => {
     const number = String(first + i).padStart(2, '0');
     return db.prepare('INSERT INTO products (name, slug, price_cents, active, public_id) VALUES (?, ?, 1000, ?, ?)')

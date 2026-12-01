@@ -39,7 +39,6 @@ for (const row of rows) {
   children.set(row.parent_id, current);
 }
 const visibleIds = new Set(visible.map((item) => item.id));
-const queued = Astro.url.searchParams.get('translationQueued');
 const origin = categoryOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
 const categoryMatches = (name: string) => categories.filter(row => [row.name, chineseName(row.public_id)].some(value =>
   standardCategoryIdentity(value) === standardCategoryIdentity(name)));
@@ -67,10 +66,6 @@ const mapping = standardCategoryTree.flatMap(([root, children]) => [
     <button class="rounded-md border border-line px-3 py-2 text-sm">搜索</button>
     {query && <a class="px-2 py-2 text-sm text-brand" href="/admin/categories">清除搜索</a>}
     <a class="px-2 py-2 text-sm text-brand" href="/admin/products?categoryReview=1">待确认主分类的商品</a>
-  </form>
-  {queued !== null && <p role="status" class="mb-4 text-sm">{Number(queued) ? `已安排 ${Number(queued)} 个分类翻译，可刷新查看进度。` : '没有发现可自动补全的历史分类。'}</p>}
-  <form method="POST" action="/api/admin/categories" data-admin-mutation class="mb-4">
-    <button name="_action" value="translate-missing" class="rounded-md border border-line px-3 py-2 text-sm">补全缺失的历史英文译文</button>
   </form>
   <details class="mb-5 rounded-lg border border-line p-4">
     <summary class="cursor-pointer text-sm font-semibold">标准分类与历史映射预览</summary>

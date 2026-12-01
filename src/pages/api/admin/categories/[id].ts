@@ -9,8 +9,8 @@ import {
   type CategoryTranslationChange,
 } from '../../../../features/categories/db';
 import { categoryCover, parseCategoryForm, validateStandardCategory } from '../../../../features/categories/form';
-import { categorySlugTaken, uniqueCategorySlug } from '../../../../features/categories/slug';
-import { categoryDraftPrefix, englishCategoryText, validManualCategorySlug } from '../../../../features/categories/translationCopy';
+import { categorySlugTaken } from '../../../../features/categories/slug';
+import { englishCategoryText, validManualCategorySlug } from '../../../../features/categories/translationCopy';
 import { standardCategoryIdentity } from '../../../../features/categories/taxonomy';
 import { invalidateCategoryContent, originalCategoryCopy, scheduleCategoryTranslations } from '../../../../features/categories/translation';
 import { parsePublicId } from '../../../../features/ids/publicId';
@@ -52,19 +52,11 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   ]);
   const prior = sourceRows.get(publicId);
   const state = states.get(id);
-  if (action === 'translate') {
-    if (state?.status === 'running' || state?.status === 'pending') return fail('翻译已经在处理，请稍后刷新。');
-    if (state?.manual && form.get('confirm_retranslation') !== '1') return fail('请确认用自动译文替换人工译文。');
-    const original = originalCategoryCopy(category, prior);
-    if (!original.title) return fail('请先保存中文分类名称。');
-    // Touch the job and source only. A translation request must not rewrite the editable fields.
-    await env.DB.batch([
-      ...(!prior ? [env.DB.prepare(`INSERT OR IGNORE INTO storefront_translations (locale, entity, public_id, title, body)
-        VALUES ('zh-CN', 'category', ?, ?, ?)`).bind(publicId, original.title, original.body)] : []),
-      env.DB.prepare(`INSERT INTO category_translation_jobs(category_id,revision,status) VALUES (?,?,'pending')
-        ON CONFLICT(category_id) DO UPDATE SET revision=excluded.revision,status='pending',attempts=0,
-        available_at=unixepoch(),error=NULL WHERE status NOT IN ('pending','running')`).bind(id, crypto.randomUUID()),
-    ]);
+  if (action === 'retry-translation') {
+    const queued = await env.DB.prepare(`UPDATE category_translation_jobs SET revision=?, status='pending', attempts=0,
+      available_at=unixepoch(), error=NULL WHERE category_id=? AND status='failed' AND manual=0 RETURNING category_id`)
+      .bind(crypto.randomUUID(), id).first();
+    if (!queued) return fail('仅失败且没有已确认译文的自动翻译可以重试。');
     scheduleCategoryTranslations(locals.cfContext, id);
     return redirect(`/admin/categories/${publicId}/edit`, 303);
   }
@@ -100,31 +92,23 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
       { title: parsed.data.name, body },
       { title: category.name, body: category.description ?? null, publicId });
   const source = parsed.data.chinese ?? legacy?.source;
-  const manual = form.get('save_english') === '1';
-  const english = manual ? ['english_name', 'english_description', 'english_seo_title', 'english_meta_description']
-    .map(key => String(form.get(key) ?? '').trim()) : [];
-  if (manual && (!english[0] || english.some((value, i) => !!value && (!englishCategoryText(value) || value.length > [150,4000,200,500][i])))) {
-    return fail('请填写有效的英文译文和分类名称，并检查长度限制。');
-  }
-  const title = manual ? english[0] : parsed.data.chineseOnly ? category.name : legacy?.title ?? parsed.data.name;
-  const description = manual ? english[1] || null : parsed.data.chineseOnly ? category.description : legacy ? legacy.body : body;
+  const title = parsed.data.chineseOnly ? category.name : legacy?.title ?? parsed.data.name;
+  const description = parsed.data.chineseOnly ? category.description : legacy ? legacy.body : body;
   const requestedSlug = parsed.data.slugInput;
   if (requestedSlug && requestedSlug !== category.slug && (!validManualCategorySlug(requestedSlug) || await categorySlugTaken(env.DB, requestedSlug, id))) {
     return fail('此网址别名无效、已使用或已保留，请填写其他英文别名。');
   }
-  const slug = requestedSlug || (manual && category.slug.startsWith(categoryDraftPrefix)
-    ? await uniqueCategorySlug(env.DB, title, id) : category.slug);
+  const slug = requestedSlug || category.slug;
   const oldSource = originalCategoryCopy(category, prior);
-  const changed = parsed.data.chinese && (!prior || JSON.stringify(parsed.data.chinese) !== JSON.stringify(oldSource));
+  const changed = parsed.data.chinese && (!prior || (!state && !englishCategoryText(category.name)) || JSON.stringify(parsed.data.chinese) !== JSON.stringify(oldSource));
   const protectedCopy = !!state?.manual || (!state && !!englishCategoryText(category.name));
-  const change: CategoryTranslationChange | undefined = manual ? { status: 'done', manual: true }
-    : changed ? { status: protectedCopy ? 'stale' : 'pending', manual: protectedCopy } : undefined;
+  const change: CategoryTranslationChange | undefined = changed ? { status: protectedCopy ? 'stale' : 'pending', manual: protectedCopy } : undefined;
   try {
     await updateCategory(env.DB, id, {
       ...parsed.data, name: title, description,
       cover_media_id: cover.id === undefined ? category.cover_media_id : cover.id,
-      seo_title: manual ? english[2] || null : form.has('seo_title') ? parsed.data.seo_title : category.seo_title,
-      meta_description: manual ? english[3] || null : form.has('meta_description') ? parsed.data.meta_description : category.meta_description,
+      seo_title: form.has('seo_title') ? parsed.data.seo_title : category.seo_title,
+      meta_description: form.has('meta_description') ? parsed.data.meta_description : category.meta_description,
       enabled: parsed.data.enabled ?? category.enabled,
       sort_order: parsed.data.sort_order ?? category.sort_order,
       robots_index: parsed.data.robots_index ?? category.robots_index,
@@ -133,7 +117,7 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
       parent_id: parentId,
       standard_key: parsed.data.chineseOnly && parsed.data.name !== oldSource.title ? standardCategoryIdentity(parsed.data.name) || null : undefined,
     }, source && { publicId, source }, change, {
-      english: parsed.data.chineseOnly && !manual,
+      english: parsed.data.chineseOnly,
       slug: slug === category.slug,
     });
   } catch (error) {
