@@ -5,12 +5,12 @@ import { uniqueSlug } from '../products/slug';
 import { defaultProductDetailCopy } from '../products/detailSections';
 import { productImageFormat } from '../products/webp';
 import { collectProduct, readSourceImage, RetryableSourceError, type SourceProduct } from './source';
-import { visualProvider, type ImageFacts } from './models';
+import { visualProvider, type ImageFacts, type ModelCall } from './models';
 import { advanceEditorial, editorialCopy } from './editorial';
-import { aiProductDescription } from './descriptionCopy';
+import { aiProductDescription, auditCommercialCopy } from './descriptionCopy';
 import { defaultDraftWholesaleUsd, modelKey, workflowSettings } from './settings';
 
-export interface ReferencePhoto { url:string; objectKey?:string; facts?:ImageFacts; error?:string }
+export interface ReferencePhoto { url:string; objectKey?:string; facts?:ImageFacts; error?:string; calls?:ModelCall[] }
 export interface WorkflowJob {
   id:string; source_url:string; product_id:number|null; stage:'source'|'reference'|'copy'|'done';
   status:'queued'|'running'|'done'|'failed'; source_json:string|null; reference_json:string;
@@ -88,15 +88,15 @@ async function completeJob(job:WorkflowJob, lease:string) {
   const photos=JSON.parse(job.reference_json) as ReferencePhoto[];
   if(job.stage==='reference') {
     if(!key) throw new Error('请配置 DeepSeek API Key 后重试。');
-    const visual=visualProvider(settings,key);
     const remaining=photos.map((photo,index)=>({photo,index})).filter(({photo})=>!photo.facts&&!photo.error).slice(0,3);
     const results=await Promise.all(remaining.map(async ({photo,index})=>{
       try {
         const image=await readSourceImage(photo.url,settings.imageHosts);
-        photo.facts=await visual.analyze(image);
-        const key=`ai-reference/${job.id}/${index}`;
-        await env.FILES.put(key,image.bytes,{httpMetadata:{contentType:image.type,cacheControl:'private, no-store'}});
-        photo.objectKey=key;
+        photo.calls??=[];
+        photo.facts=await visualProvider(settings,key,entry=>photo.calls?.push(entry)).analyze(image);
+        const objectKey=`ai-reference/${job.id}/${index}`;
+        await env.FILES.put(objectKey,image.bytes,{httpMetadata:{contentType:image.type,cacheControl:'private, no-store'}});
+        photo.objectKey=objectKey;
         return false;
       } catch(error){
         delete photo.facts;
@@ -131,6 +131,15 @@ async function completeJob(job:WorkflowJob, lease:string) {
   }
   const copy=editorialCopy(editorial,settings.banned);
   if(!copy) throw new Error('缺少商品策划结果，请重试。');
+  const altCounts=new Map<string,number>();
+  for(const photo of photos){
+    const alt=photo.facts?.alt.trim().toLowerCase();
+    if(alt)altCounts.set(alt,(altCounts.get(alt)??0)+1);
+  }
+  if(editorial.audit&&[...altCounts.values()].some(count=>count>1)){
+    editorial.audit.issues.push('参考图存在相同 ALT 候选，请按图片编号分别核对。');
+    editorial.audit.requiresReview=true;
+  }
   const slug=await uniqueSlug(env.DB,copy.slug);
   const publicId=generatePublicId('product');
   const currency=getConfig().currency;
@@ -138,6 +147,11 @@ async function completeJob(job:WorkflowJob, lease:string) {
   const wholesaleUsd=settings.draftWholesaleUsd??defaultDraftWholesaleUsd;
   const [base,...tiers]=wholesaleUsd;
   const description=aiProductDescription(copy.markdown,settings.policies,{price_cents:base,wholesale_prices:JSON.stringify(tiers),currency:'USD'});
+  editorial.commercialIssues=auditCommercialCopy(description,settings.policies,wholesaleUsd);
+  if(editorial.audit&&editorial.commercialIssues.length) {
+    editorial.audit.issues.push(...editorial.commercialIssues);
+    editorial.audit.requiresReview=true;
+  }
   await env.DB.batch([
     env.DB.prepare("INSERT INTO products(public_id,name,slug,description,price_cents,currency,active,release_year,seo_title,meta_description,detail_sections) SELECT ?,?,?,?,0,?,0,?,?,?,? WHERE EXISTS(SELECT 1 FROM ai_product_jobs WHERE id=? AND lease=? AND product_id IS NULL)")
       .bind(publicId,copy.name,slug,description,currency,copy.year,copy.seoTitle,copy.metaDescription,details,job.id,lease),

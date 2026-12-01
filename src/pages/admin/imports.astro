@@ -32,9 +32,10 @@ const suggestedDescription=product&&source?.detailReview?.markdown
 const references=job?JSON.parse(job.reference_json) as ReferencePhoto[]:[];
 const assessment=source?.editorial?.audit;
 const evidence=source?.editorial?editorialEvidence(source,references):[];
+const promptVersion=source?.editorial?.promptVersion;
 const scoreCards=assessment?[
   ['商品标题',assessment.title,['商品理解','设计特点','同系列差异化','SEO 相关性','英文可读性','信息完整性']],
-  ['商品描述',assessment.description,['事实准确性','设计卖点','信息完整性','英文可读性','批发表达','原创性']],
+  ['商品描述',assessment.description,promptVersion?['事实准确性','设计细节','卖点完整性','原创表达','英文可读性','内容结构','SEO 自然度']:['事实准确性','设计卖点','信息完整性','英文可读性','批发表达','原创性']],
 ] as const:[];
 const gallery=product?await listProductImages(env.DB,product.id):[];
 const rows=product?await env.DB.prepare('SELECT r.* FROM ai_product_image_reviews r JOIN product_images i ON i.id=r.image_id WHERE i.product_id=?').bind(product.id).all<ImageReview>():null;
@@ -157,6 +158,13 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
       {source?.editorial&&<details class={panel}>
         <summary class="cursor-pointer text-lg font-semibold">商品事实档案与质量审核{assessment&&(assessment.requiresReview?' · 待人工审核':' · 通过')}</summary>
         <p class="text-sm text-muted">已生成 {source.editorial.attempts} 次。来源标注指向原文或图片观察结果。</p>
+        {promptVersion&&<p class="text-sm text-muted">提示词版本 {promptVersion} · 文字调用 {source.editorial.calls?.length??0} 次</p>}
+        {source.editorial.pitch?.candidates?.length&&<ul class="space-y-1 text-sm">
+          {source.editorial.pitch.candidates.map(candidate=><li>{candidate.text} · {candidate.evidence.join('、')}{candidate.issues.length?' · '+candidate.issues.join('、'):''}</li>)}
+        </ul>}
+        {source.editorial.facts?.length&&<ul class="max-h-64 overflow-auto text-sm">
+          {source.editorial.facts.map(fact=><li>{({source:'来源文字',image:'图片观察',both:'文字与图片',unknown:'待核实',conflict:'存在冲突'})[fact.certainty]} · {fact.statement} · {fact.evidence.join('、')}</li>)}
+        </ul>}
         {source.editorial.titleFeature&&<p class="text-sm">标题设计依据 · {source.editorial.titleFeature.label} · {source.editorial.titleFeature.evidence.join('、')}</p>}
         {source.editorial.reviewFailures?.map(issue=><p class="text-sm text-muted">审核响应异常 · {issue}</p>)}
         {source.editorial.unknowns?.map(issue=><p class="text-sm text-muted">待核实 · {issue}</p>)}

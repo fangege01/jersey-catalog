@@ -66,14 +66,19 @@ const mock=async request=>{
       return MockResponse.json({choices:[{message:{content:JSON.stringify({blocks:blocks.map(({id,text})=>({id,text:edits[text]})).reverse()})}}]});
     }
     const phase=image?null:JSON.parse(input).phase;
-    const scores=[25,20,20,15,10,10].map(score=>({score,reason:'Fixture evidence supports this dimension.'}));
+    const scores=weights=>weights.map(score=>({score,reason:'Fixture evidence i1 and d2 supports this dimension.'}));
     const answer=phase==='strategy'?{team:'Argentina',featured:['d2','i1'],specifications:['d3','d5'],conflicts:[]}:
-      phase==='review'?(JSON.parse(input).retry?{title:scores,description:scores,titleIssues:[{quote:'1:1 Thai quality',reason:'The reviewer repeated a source-only claim.'}],descriptionIssues:[]}:{title:[]}):
+      phase==='review'?(JSON.parse(input).retry?{title:scores([20,25,20,15,10,10]),description:scores([20,25,15,15,10,10,5]),titleIssues:[{quote:'1:1 Thai quality',reason:'The reviewer repeated a source-only claim.'}],descriptionIssues:[]}:{title:[]}):
       phase==='seo'?{
         seoTitle:'Argentina 2026 Edition 03 Geometric Football Shirt',
         metaDescription:'Discover the geometric chest panels on this Argentina 2026 football shirt. Edition 03 combines a blue design with short sleeves and sizes S–4XL.',
       }:
       phase==='draft'?{
+        candidates:[
+          {direction:'design',text:'Argentina 2026 Special Edition 03 Blue Geometric Football Shirt',evidence:['title','d2']},
+          {direction:'identity-seo',text:'Argentina 2026 Special Edition 03 Football Shirt with Blue Geometric Panels',evidence:['title','d2']},
+          {direction:'search',text:'2026 Argentina Special Edition 03 Football Shirt with Geometric Blue Chest Panels',evidence:['title','d2']},
+        ],
         name:{text:'Argentina 2026 Special Edition 03 Blue Geometric Football Shirt',evidence:['title','d2']},
         intro:{text:'Blue panels form a geometric design across the chest of this Argentina 2026 football shirt.',evidence:['d2']},
         design:[{text:'Available in sizes S–4XL.',evidence:['d3']},{text:'Finished with short sleeves.',evidence:['d5']}],
@@ -95,7 +100,7 @@ const mock=async request=>{
       metaDescription:'Discover the blue geometric design of the Argentina 2026 Edition 03 football jersey. Contact us to discuss wholesale quantities and customization.',
       slug:'argentina-2026-geometric-edition-03-football-jersey',
     };
-    return MockResponse.json({choices:[{message:{content:JSON.stringify(answer)}}]});
+    return MockResponse.json({usage:{prompt_tokens:120,completion_tokens:60},choices:[{message:{content:JSON.stringify(answer)}}]});
   }
   throw Error('Unexpected fixture outbound host '+url.hostname);
 };
@@ -190,6 +195,11 @@ try{
   assert.equal(acquired.editorial.attempts,1);
   assert.equal(acquired.editorial.audit.title.score,100);
   assert.equal(acquired.editorial.audit.description.score,100);
+  assert.equal(acquired.editorial.promptVersion,'fxf-editorial-3.0');
+  assert.equal(acquired.editorial.pitch.candidates.length,3);
+  assert.equal(acquired.editorial.calls.find(call=>call.phase==='review').inputTokens,120);
+  assert.equal(acquired.editorial.revisions.length,1);
+  assert.deepEqual(acquired.editorial.commercialIssues,[]);
   assert.equal(acquired.editorial.audit.requiresReview,true);
   assert.match(acquired.editorial.reviewFailures[0],/审核字段无效/);
   assert.deepEqual(JSON.parse(first.source_json).offers,[
@@ -232,8 +242,8 @@ try{
   assert.equal(await db.prepare('SELECT name FROM products WHERE id=?').bind(draft.id).first('name'),draft.name);
   await successful(operation({action:'apply-seo',job:first.id}));
   const optimized=await db.prepare('SELECT name,seo_title,description,slug,price_cents FROM products WHERE id=?').bind(draft.id).first();
-  assert.equal(optimized.name,'Argentina 2026 Special Edition 03 Football Shirt');
-  assert.equal(optimized.seo_title,optimized.name);
+  assert.match(optimized.name,/Swirling Patterns$/);
+  assert.match(optimized.seo_title,/Blue Swirl Pattern$/);
   assert.equal(optimized.description,draft.description);
   assert.equal(optimized.slug,draft.slug);
   assert.equal(optimized.price_cents,0);
