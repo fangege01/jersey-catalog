@@ -68,7 +68,7 @@ const mock=async request=>{
     const phase=image?null:JSON.parse(input).phase;
     const scores=[25,20,20,15,10,10].map(score=>({score,reason:'Fixture evidence supports this dimension.'}));
     const answer=phase==='strategy'?{team:'Argentina',featured:['d2','i1'],specifications:['d3','d5'],conflicts:[]}:
-      phase==='review'?{title:scores,description:scores,titleIssues:[{quote:'1:1 Thai quality',reason:'The reviewer repeated a source-only claim.'}],descriptionIssues:[]}:
+      phase==='review'?(JSON.parse(input).retry?{title:scores,description:scores,titleIssues:[{quote:'1:1 Thai quality',reason:'The reviewer repeated a source-only claim.'}],descriptionIssues:[]}:{title:[]}):
       phase==='seo'?{
         seoTitle:'Argentina 2026 Edition 03 Geometric Football Shirt',
         metaDescription:'Discover the geometric chest panels on this Argentina 2026 football shirt. Edition 03 combines a blue design with short sleeves and sizes S–4XL.',
@@ -191,6 +191,7 @@ try{
   assert.equal(acquired.editorial.audit.title.score,100);
   assert.equal(acquired.editorial.audit.description.score,100);
   assert.equal(acquired.editorial.audit.requiresReview,true);
+  assert.match(acquired.editorial.reviewFailures[0],/审核字段无效/);
   assert.deepEqual(JSON.parse(first.source_json).offers,[
     {amount:14,currency:'USD',min:1,max:9},
     {amount:49.99,currency:'USD',min:10,max:null},
@@ -292,6 +293,16 @@ try{
       alt:JSON.parse(reviews[i].analysis_json).alt,reference:reviews[i].reference_index??''}));
   }
   assert.equal(await db.prepare('SELECT count(*) AS n FROM ai_product_image_reviews WHERE length(reviewed_alt)>0').first('n'),3);
+  assert.match(await (await get('/admin/imports?job='+first.id)).text(),/已上传 3 张，来源参考图 2 张/);
+  const order=new FormData();order.set('_action','reorder');
+  for(const image of [...gallery].reverse())order.append('order',image.public_id);
+  assert.equal((await post(imagePath,order)).status,204);
+  await successful(operation({action:'analyze',job:first.id}));
+  await ready(async()=>await db.prepare("SELECT count(*) AS n FROM ai_product_image_reviews WHERE state='ready'").first('n')===3);
+  const reordered=(await db.prepare('SELECT i.id,i.alt,r.reviewed_alt,r.reference_index FROM product_images i JOIN ai_product_image_reviews r ON r.image_id=i.id WHERE i.product_id=? ORDER BY i.position').bind(draft.id).all()).results;
+  assert.deepEqual(reordered.map(image=>image.id),gallery.map(image=>image.id).reverse());
+  assert.deepEqual(reordered.map(image=>image.reference_index),[1,null,0]);
+  assert.ok(reordered.every(image=>image.alt&&image.alt===image.reviewed_alt));
   const sourceDescription=draft.description.replace('Pricing is pending confirmation.','- For 50+ pieces, save $1.50.\n- For 100+ pieces, save $3.00.');
   const form={name:optimized.name,description:sourceDescription+'\n\n## Notes\n\nMerchant wording.',slug:draft.slug,seo_title:optimized.seo_title,meta_description:draft.meta_description,
     release_year:'2026',price:'12',wholesale_10:'10',wholesale_50:'9',wholesale_200:'8',active:'on',primary_category:'cat_bbbbbbbbbb'};
@@ -315,13 +326,12 @@ try{
   assert.deepEqual(await db.prepare('SELECT active,price_cents,catalog_category_id FROM products WHERE id=?').bind(draft.id).first(),
     {active:1,price_cents:1200,catalog_category_id:parent.id});
   const description=await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description');
-  assert.match(description,/200\+ pieces: US\$8 per piece \(Save US\$4 per piece\)/);
+  assert.match(description,/200\+ pieces: US\$9 per piece \(Save US\$5 per piece\)/);
   assert.doesNotMatch(description,/\$12\.00|\$10\.00|\$1\.50|For 100\+ pieces/);
   assert.match(description,/Merchant wording\./);
   await post(product,{...form,description,price:'13',wholesale_200:'7'});
   const revised=await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description');
-  assert.match(revised,/200\+ pieces: US\$7 per piece \(Save US\$6 per piece\)/);
-  assert.doesNotMatch(revised,/US\$8 per piece/);
+  assert.equal(revised,description);
   assert.match(revised,/Merchant wording\./);
   assert.equal((await request('/products/'+draft.slug)).status,200);
   const publicHtml=await(await request('/products/'+draft.slug)).text();
@@ -329,6 +339,17 @@ try{
   assert.match(publicHtml,/Front view of blue geometric football jersey/);
   assert.match(publicHtml,/Close-up of white sleeve and black cuff/);
   assert.doesNotMatch(publicHtml,/catalog-fixtures\.com/);
+  await successful(operation({...modelSettings,draft_wholesale_0:'17',draft_wholesale_1:'15',draft_wholesale_2:'13',draft_wholesale_3:'11'}));
+  const newSource='https://catalog-fixtures.com/merchant-quote';
+  await successful(operation({action:'submit',links:newSource}));
+  await ready(async()=>(await jobs()).some(row=>row.source_url===newSource&&row.status==='done'));
+  const quotedJob=(await jobs()).find(row=>row.source_url===newSource);
+  const updatedQuote=await db.prepare('SELECT description,price_cents,wholesale_prices FROM products WHERE id=?').bind(quotedJob.product_id).first();
+  assert.equal(updatedQuote.price_cents,0);
+  assert.equal(updatedQuote.wholesale_prices,null);
+  assert.deepEqual(JSON.parse(quotedJob.source_json).detailReview.wholesaleUsd,[1700,1500,1300,1100]);
+  assert.match(updatedQuote.description,/200\+ pieces: US\$11 per piece \(Save US\$6 per piece\)/);
+  assert.equal(await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description'),description);
   console.log('AI workflow passed: legacy data, encrypted key, model errors, independent source jobs, visual image data, draft, WebP, match confidence, ALT, pricing, manual publish and public HTML.');
 }finally{
   await mf.dispose();

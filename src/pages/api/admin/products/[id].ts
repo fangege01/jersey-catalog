@@ -44,7 +44,6 @@ import { saveCopyInEnglish } from '../../../../features/i18n/adminCopy';
 import { parseProductTaxonomy } from '../../../../features/categories/productTaxonomy';
 import { productEditorResponse } from '../../../../features/products/editorResponse';
 import { publicationIssues } from '../../../../features/ai-products/review';
-import { syncWholesaleDescription } from '../../../../features/ai-products/pricingCopy';
 
 export const prerender = false;
 
@@ -162,13 +161,8 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   const badReference = await resolveVariantFormIds(form, env.DB, id);
   if (badReference) return fail(badReference);
   const aiJob = catalogOnly && await env.DB.prepare('SELECT 1 FROM ai_product_jobs WHERE product_id=?').bind(id).first();
-  const pricing = { price_cents: parsed.data.price_cents,
-    wholesale_prices: parsed.data.wholesale_prices ?? existing.wholesale_prices, currency: existing.currency };
-  const sourceBody = aiJob ? syncWholesaleDescription(parsed.data.description, pricing,
-    /\p{Script=Han}/u.test(parsed.data.description ?? '')) : parsed.data.description;
-  const copy = await saveCopyInEnglish(env.DB, env.AI, 'product', { title: parsed.data.name, body: sourceBody },
-      { title: existing.name, body: existing.description, publicId },
-      aiJob ? body => syncWholesaleDescription(body, pricing) : undefined);
+  const copy = await saveCopyInEnglish(env.DB, env.AI, 'product', { title: parsed.data.name, body: parsed.data.description },
+      { title: existing.name, body: existing.description, publicId });
   const url = await adminProductSlug(env.DB, String(form.get('slug') ?? ''), copy.title, existing);
   if ('error' in url) return fail(url.error);
   const seo = productSeoFields(form);

@@ -120,12 +120,17 @@ export async function deepSeek(
     }
     throw new Error('DeepSeek 返回 HTTP '+response.status+'。'+reason);
   }
+  let payload: { choices?: { finish_reason?: string; message?: { content?: string } }[] };
+  try { payload = JSON.parse(new TextDecoder().decode(await boundedBytes(response, 96_000))); }
+  catch { throw new InvalidModelResult('DeepSeek HTTP 200：响应外层 JSON 无效或未完整读取。'); }
+  const choice=payload?.choices?.[0];
+  if(choice?.finish_reason==='length') throw new InvalidModelResult('DeepSeek HTTP 200：输出达到生成长度上限。');
+  if(typeof choice?.message?.content!=='string'||!choice.message.content.trim()) throw new InvalidModelResult('DeepSeek HTTP 200：缺少审核或生成内容。');
   try {
-    const payload = JSON.parse(new TextDecoder().decode(await boundedBytes(response, 96_000))) as { choices?: { message?: { content?: string } }[] };
-    const data: unknown = JSON.parse(payload.choices?.[0]?.message?.content ?? '');
+    const data: unknown = JSON.parse(choice.message.content);
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error();
     return data as Record<string,unknown>;
-  } catch { throw new InvalidModelResult('DeepSeek 未返回完整的 JSON 结果，请重试。'); }
+  } catch { throw new InvalidModelResult('DeepSeek HTTP 200：模型正文不是可解析的 JSON 对象。'); }
 }
 
 const commercialHeading = /^(?:wholesale(?: pricing| prices?| quotes?)?|bulk(?: order)? (?:pricing|discounts?)|volume discounts?|customi[sz]ation(?: services| options| fees)?|shipping(?:\s*(?:&|and)\s*(?:delivery|payments?))?|delivery|payment(?: options| terms)?|contact(?: us)?|批发(?:价格|定价|报价)|批量(?:折扣|优惠)|定制(?:服务|费用)?|运输(?:与付款|及付款)?|付款方式|联系(?:我们)?)\s*[:：]?$/iu;

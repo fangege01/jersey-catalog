@@ -162,7 +162,7 @@ export interface SourceProduct {
   title: string;
   description: string;
   details?: SourceDetails;
-  detailReview?: { markdown: string; skipped: number };
+  detailReview?: { markdown: string; skipped: number; wholesaleUsd?: readonly [number,number,number,number] };
   editorial?: EditorialState;
   seoSuggestion?: {
     name: string; seoTitle: string; metaDescription: string;

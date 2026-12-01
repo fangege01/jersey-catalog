@@ -25,9 +25,10 @@ const product=job?.product_id?await getProduct(env.DB,job.product_id):null;
 const ready=!!product&&!product.active;
 const source=job?.source_json?JSON.parse(job.source_json) as SourceProduct:null;
 const quote=settings.draftWholesaleUsd??defaultDraftWholesaleUsd;
-const suggestedPricing={price_cents:quote[0],wholesale_prices:JSON.stringify(quote.slice(1)),currency:'USD'} as const;
+const previewQuote=source?.detailReview?.wholesaleUsd??quote;
+const suggestedPricing={price_cents:previewQuote[0],wholesale_prices:JSON.stringify(previewQuote.slice(1)),currency:'USD'} as const;
 const suggestedDescription=product&&source?.detailReview?.markdown
-  ? productMarkdownSource(aiProductDescription(source.detailReview.markdown,settings.policies,product.price_cents>0?product:suggestedPricing)) : '';
+  ? productMarkdownSource(aiProductDescription(source.detailReview.markdown,settings.policies,suggestedPricing)) : '';
 const references=job?JSON.parse(job.reference_json) as ReferencePhoto[]:[];
 const assessment=source?.editorial?.audit;
 const evidence=source?.editorial?editorialEvidence(source,references):[];
@@ -156,11 +157,13 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
       {source?.editorial&&<details class={panel}>
         <summary class="cursor-pointer text-lg font-semibold">商品事实档案与质量审核{assessment&&(assessment.requiresReview?' · 待人工审核':' · 通过')}</summary>
         <p class="text-sm text-muted">已生成 {source.editorial.attempts} 次。来源标注指向原文或图片观察结果。</p>
+        {source.editorial.titleFeature&&<p class="text-sm">标题设计依据 · {source.editorial.titleFeature.label} · {source.editorial.titleFeature.evidence.join('、')}</p>}
+        {source.editorial.reviewFailures?.map(issue=><p class="text-sm text-muted">审核响应异常 · {issue}</p>)}
         {source.editorial.unknowns?.map(issue=><p class="text-sm text-muted">待核实 · {issue}</p>)}
         {assessment&&assessment.issues.length>0&&<ul class="list-disc space-y-1 pl-5 text-sm text-red-800">{assessment.issues.map(issue=><li>{issue}</li>)}</ul>}
         <div class="grid gap-4 sm:grid-cols-2">
           {scoreCards.map(([label,grade,dimensions])=><div class="rounded-md border border-line p-3 text-sm">
-            <h3 class="font-semibold">{label} · {grade.score}/100</h3>
+            <h3 class="font-semibold">{label} · {grade.score===null?'无有效评分':grade.score+'/100'}</h3>
             <ul class="mt-2 space-y-1">{grade.dimensions.map((item,index)=><li>{dimensions[index]} · {item.score} 分 · {item.reason}</li>)}</ul>
           </div>)}
         </div>
@@ -201,6 +204,7 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
             </form>
           </div>
           {gallery.length===0&&<p class="text-sm text-muted">在商品编辑页上传并排序自己的商品图片，再回来审核。</p>}
+          {gallery.length>0&&gallery.length!==references.length&&<p role="status" class="text-sm text-amber-800">已上传 {gallery.length} 张，来源参考图 {references.length} 张。请逐张核对实际图片及对应 ALT，排序不会自动分配 ALT。</p>}
           <div class="grid gap-4 lg:grid-cols-2">
             {gallery.map((image,index)=>{
               const review=reviews.get(image.id);
