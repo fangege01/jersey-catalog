@@ -12,6 +12,7 @@ const origin = 'https://www.fxfsource.com';
 const migration = '0063_media_library_recovery.sql';
 const previousMigration = '0061_catalog_collections.sql';
 const aiMigration = '0064_ai_product_workflow.sql';
+const categoryMigration = '0065_category_translation_jobs.sql';
 const aiQueue = 'jersey-catalog-ai-products';
 const aiQueueBinding = 'AI_PRODUCT_QUEUE';
 const scriptPath = `/accounts/${account}/workers/scripts/${worker}`;
@@ -23,7 +24,8 @@ const token = process.env.CLOUDFLARE_API_TOKEN;
 const mode = process.argv[2];
 const prepare = mode === 'prepare-ai';
 const publishAi = mode === 'publish-ai';
-const aiCheck = prepare || publishAi || mode === 'check-ai';
+const publishCategories = mode === 'publish-categories';
+const aiCheck = prepare || publishAi || publishCategories || mode === 'check-ai';
 
 assert.ok(aiCheck || mode === 'check' || mode === 'publish', 'Unknown production operation');
 assert.equal(process.env.CLOUDFLARE_ACCOUNT_ID, account, 'Wrong Cloudflare account');
@@ -35,6 +37,10 @@ if (prepare) {
 if (publishAi) {
   assert.equal(process.env.GITHUB_REF, 'refs/heads/feat/ai-product-workflow');
   assert.equal(process.env.FXFSOURCE_PUBLISH_AI, '1');
+}
+if (publishCategories) {
+  assert.equal(process.env.GITHUB_REF, 'refs/heads/codex/category-translation-seo');
+  assert.equal(process.env.FXFSOURCE_PUBLISH_CATEGORIES, '1');
 }
 if (mode === 'publish') {
   assert.ok(['refs/heads/main', 'refs/heads/release/fxfsource-20261130'].includes(process.env.GITHUB_REF));
@@ -72,7 +78,7 @@ async function baseline() {
     (SELECT COUNT(*) FROM product_images) AS gallery,
     (SELECT COUNT(*) FROM media) AS media,
     (SELECT COALESCE(SUM(price_cents),0) FROM products) AS price_total`);
-  const accepted = aiCheck ? [migration, aiMigration] : [previousMigration, migration];
+  const accepted = publishCategories ? [aiMigration, categoryMigration] : aiCheck ? [migration, aiMigration] : [previousMigration, migration];
   assert.ok(accepted.includes(row.migration), `Unexpected production migration history: ${row.migration}`);
   return row;
 }
@@ -135,7 +141,7 @@ async function check() {
     item.id = existing;
   }
   if (aiCheck) {
-    await checkAiMigration(data);
+    await checkPendingMigration(data, publishCategories ? categoryMigration : aiMigration);
     const [bookmark, queues] = await Promise.allSettled([
       cloudflare(`${databasePath}/time_travel/bookmark`),
       cloudflare(`/accounts/${account}/queues?name=${encodeURIComponent(aiQueue)}`),
@@ -190,7 +196,7 @@ async function check() {
   return { previousVersion: previous[0].version_id, data, needsKek, queueId };
 }
 
-async function stageAiVersion(previousVersion, needsKek) {
+async function stageAiVersion(previousVersion, needsKek, label = 'ai-stage') {
   const subdomainPath = `${scriptPath}/subdomain`;
   const existingSubdomain = await cloudflare(subdomainPath);
   assert.equal(typeof existingSubdomain.enabled, 'boolean', 'Could not verify the existing workers.dev setting');
@@ -202,7 +208,7 @@ async function stageAiVersion(previousVersion, needsKek) {
   assert.equal(subdomain.enabled, existingSubdomain.enabled, 'The workers.dev setting changed unexpectedly');
   assert.equal(subdomain.previews_enabled, false, 'Production Worker previews must already be disabled before uploading an inactive AI version');
   note(`Production Version URLs are disabled. Existing workers.dev access: ${subdomain.enabled ? 'enabled' : 'disabled'}.`);
-  const tag = `ai-stage-${process.env.GITHUB_SHA.slice(0, 12)}`;
+  const tag = `${label}-${process.env.GITHUB_SHA.slice(0, 12)}`;
   const versions = await cloudflare(`${scriptPath}/versions?per_page=25`);
   const existing = versions.items?.find(item => item.annotations?.['workers/tag'] === tag);
   const args = ['versions', 'upload', '--config', releaseConfig, '--keep-vars', '--tag', tag];
@@ -228,18 +234,20 @@ async function stageAiVersion(previousVersion, needsKek) {
       'Staged version is missing its AI queue binding');
     assert.deepEqual(deployments.deployments?.[0]?.versions?.map(item => item.version_id), [previousVersion],
       'The active production version changed during preparation');
-    note(`AI candidate staged as ${version}. Active production version remains ${previousVersion}.`);
+    assert.ok(details.resources?.script?.handlers?.includes('queue'), 'Candidate does not export a queue handler');
+    note(`Candidate staged as ${version}. Active production version remains ${previousVersion}.`);
+    return version;
   } finally {
     if (temporary) rmSync(temporary, { recursive: true });
   }
 }
 
-async function checkAiMigration(data) {
+async function checkPendingMigration(data, targetMigration) {
   const [{ migration: latest }, ...earlier] = await query('SELECT name AS migration FROM d1_migrations ORDER BY id DESC');
   assert.equal(latest, data.migration, 'Migration history changed during the preflight');
   const applied = new Set([latest, ...earlier.map(row => row.migration)]);
   const pending = readdirSync('migrations').filter(name => name.endsWith('.sql') && !applied.has(name)).sort();
-  assert.deepEqual(pending, latest === aiMigration ? [] : [aiMigration], 'Unexpected pending production migrations');
+  assert.deepEqual(pending, latest === targetMigration ? [] : [targetMigration], 'Unexpected pending production migrations');
   note(`Pending D1 migrations: ${pending.join(', ') || 'none'}.`);
 }
 
@@ -253,12 +261,76 @@ async function smoke() {
     assert.equal(new URL(response.url).hostname, new URL(origin).hostname, 'Unexpected redirect off the production host');
     if (path === '/about' || path === '/zh/about') {
       assert.match(await response.text(), /id="about-company"/, `New About page was not served at ${path}`);
-    } else if (publishAi && path.startsWith('/products/')) {
+    } else if ((publishAi || publishCategories) && path.startsWith('/products/')) {
       const html = await response.text();
       assert.match(html, /Get a quote on WhatsApp/);
       assert.match(html, /Email for a quote/);
     } else await response.body?.cancel();
     note(`${path} HTTP 200. CF-Ray: ${response.headers.get('cf-ray') ?? 'missing'}. Cache: ${response.headers.get('cf-cache-status') ?? 'none'}.`);
+  }
+}
+
+async function releaseCategories({ previousVersion, data, needsKek, queueId }) {
+  assert.equal(previousVersion, '8340c171-0c88-436b-81ac-edff1227178b', 'Unexpected active version; review before cutover');
+  assert.equal(needsKek, false, 'The active AI vault encryption key must be preserved');
+  const consumersPath = `/accounts/${account}/queues/${queueId}/consumers`;
+  const queueBefore = await cloudflare(consumersPath);
+  assert.ok(queueBefore.length === 1 && queueBefore[0].type === 'worker' && consumerWorker(queueBefore[0]) === worker);
+  const rows = () => Promise.all([
+    query('SELECT id, public_id, name, slug, parent_id, cover_media_id FROM categories ORDER BY id'),
+    query('SELECT product_id, category_id FROM product_categories ORDER BY product_id, category_id'),
+    query('SELECT id, catalog_category_id FROM products WHERE catalog_category_id IS NOT NULL ORDER BY id'),
+  ]);
+  const before = await rows();
+  const bookmark = await cloudflare(`${databasePath}/time_travel/bookmark`);
+  assert.ok(bookmark.bookmark, 'Production D1 recovery point unavailable');
+  const recordedAt = new Date().toISOString();
+  writeFileSync(join(process.env.RUNNER_TEMP, 'fxfsource-d1-bookmark.json'),
+    JSON.stringify({ ...bookmark, recordedAt, previousVersion, data }), { mode: 0o600 });
+  note(`D1 recovery point recorded at ${recordedAt}.`);
+  const version = await stageAiVersion(previousVersion, false, 'category-seo');
+  if (data.migration !== categoryMigration) {
+    const args = ['DB', '--remote', '--config', releaseConfig];
+    const pending = wrangler(['d1', 'migrations', 'list', ...args], true);
+    assert.deepEqual([...new Set(pending.match(/\b\d{4}_[a-z0-9_]+\.sql\b/g))], [categoryMigration]);
+    wrangler(['d1', 'migrations', 'apply', ...args]);
+  }
+  assert.deepEqual(await baseline(), { ...data, migration: categoryMigration });
+  assert.deepEqual(await rows(), before);
+  note('Migration 0065 verified against existing category IDs, URLs, covers and product relationships.');
+  const deploy = target => wrangler(['versions', 'deploy', `${target}@100%`, '--config', releaseConfig, '--yes']);
+  try {
+    deploy(version);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await smoke();
+        const candidate = before[0].find(category => category.slug === 'category');
+        if (candidate) {
+          const path = '/collections/category/';
+          const response = await fetch(origin + path, { signal: AbortSignal.timeout(18_000), cache: 'no-store' });
+          assert.equal(response.status, 200);
+          const html = await response.text();
+          assert.ok(html.includes(`rel="canonical" href="${origin}${path}"`));
+          assert.doesNotMatch(html, /<a\b[^>]*data-language-switch/);
+          const legacy = await fetch(origin + '/zh' + path, { signal: AbortSignal.timeout(18_000) });
+          assert.equal(legacy.status, 200);
+          assert.match(await legacy.text(), /name="robots" content="noindex/);
+          note('Existing English category canonical and historical Chinese route verified.');
+        }
+        break;
+      } catch (error) {
+        if (attempt === 3) throw error;
+        await delay(4_000 * (attempt + 1));
+      }
+    }
+    assert.deepEqual(await cloudflare(consumersPath), queueBefore);
+    const { deployments } = await cloudflare(`${scriptPath}/deployments`);
+    assert.deepEqual(deployments[0]?.versions?.map(item => item.version_id), [version]);
+    note(`Category Worker ${version} is live. The existing AI queue consumer was preserved.`);
+  } catch (error) {
+    note(`Release verification failed. Restoring Worker version ${previousVersion}.`);
+    deploy(previousVersion);
+    throw error;
   }
 }
 
@@ -333,6 +405,7 @@ async function releaseAi({ previousVersion, data, queueId }) {
 const checked = await check();
 const { previousVersion, data, needsKek } = checked;
 if (publishAi) await releaseAi(checked);
+if (publishCategories) await releaseCategories(checked);
 if (prepare) {
   await stageAiVersion(previousVersion, needsKek);
   const after = await baseline();
