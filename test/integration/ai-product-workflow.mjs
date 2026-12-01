@@ -378,6 +378,11 @@ try{
   await ready(async()=>(await jobs()).some(row=>row.id===interrupted.id&&row.status==='done'));
   assert.ok(JSON.parse((await jobs()).find(row=>row.id===interrupted.id).reference_json).every(photo=>photo.facts&&photo.calls.some(call=>call.status==='HTTP 402')));
   const pack=zipProductPackage(packageContents({category:'teams'}));
+  const filesBucket=await mf.getR2Bucket('FILES','shop');
+  const imagesBucket=await mf.getR2Bucket('BUCKET','shop');
+  const objectKeys=async bucket=>(await bucket.list()).objects.map(item=>item.key).sort();
+  const filesBefore=await objectKeys(filesBucket);
+  const imagesBefore=await objectKeys(imagesBucket);
   const packRequest=(mode,bytes=pack,options,authenticated=true)=>request('/api/admin/product-package?mode='+mode,
     {method:'POST',headers:{origin,...(authenticated?{cookie}:{}),'content-type':'application/zip','x-fxf-filename':'fxf.zip',
       ...(options?{'x-fxf-confirm':JSON.stringify(options)}:{})},body:bytes});
@@ -390,6 +395,8 @@ try{
   const packOptions={checksum:proposed.checksum,amounts:['16','14','12','10']};
   const racing=await Promise.all([packRequest('confirm',pack,packOptions),packRequest('confirm',pack,packOptions)]);
   assert.deepEqual(racing.map(r=>r.status).sort(),[201,409],await racing.find(r=>r.status!==409)?.clone().text());
+  assert.deepEqual(await objectKeys(filesBucket),filesBefore);
+  assert.deepEqual(await objectKeys(imagesBucket),imagesBefore);
   const packageDraft=await db.prepare('SELECT * FROM products WHERE slug=?').bind(proposed.slug).first();
   assert.equal(packageDraft.active,0);
   assert.equal(packageDraft.price_cents,1600);
@@ -417,7 +424,7 @@ try{
   for(let i=1;i<=10;i++)ownImages.append('images',new File([jpgLike],'own-'+i+'.webp',{type:'image/webp'}));
   const ownImagePath='/api/admin/products/'+packageDraft.public_id+'/images';
   assert.doesNotMatch((await post(ownImagePath,ownImages)).headers.get('location'),/error=/);
-  const ten=(await db.prepare('SELECT public_id,alt FROM product_images WHERE product_id=? ORDER BY position').bind(packageDraft.id).all()).results;
+  const ten=(await db.prepare('SELECT public_id,alt,image_key FROM product_images WHERE product_id=? ORDER BY position').bind(packageDraft.id).all()).results;
   assert.deepEqual(ten.map(i=>i.alt),Array.from({length:10},(_,i)=>'Football jersey detail '+(i+1)));
   await successful(operation({action:'confirm-alt',job:packageJob.id,image:ten[0].public_id,current_alt:ten[0].alt,
     alt:'Front view of the uploaded blue football jersey',reference:'0'}));
@@ -431,6 +438,27 @@ try{
   const rangeDraft=await db.prepare('SELECT price_cents,wholesale_prices FROM products WHERE slug=?').bind(rangePreview.slug).first();
   assert.equal(rangeDraft.price_cents,2000);
   assert.deepEqual(JSON.parse(rangeDraft.wholesale_prices),[1800,null,1400]);
+  const catalogHistory=await (await get('/admin/imports')).text();
+  assert.equal([...catalogHistory.matchAll(/data-package-file-status="cleared"/g)].length,2);
+  assert.ok(catalogHistory.includes(privatePreview));
+  assert.ok(catalogHistory.includes('/admin/products/'+packageDraft.public_id+'/edit'));
+  assert.doesNotMatch(catalogHistory,/删除资料包|下载原始 ZIP/);
+  for(let visit=0;visit<2;visit++){
+    const detail=await (await get('/admin/imports?job='+packageJob.id)).text();
+    assert.match(detail,/原始资料包已清理/);
+    assert.match(detail,/Verify actual image angles/);
+  }
+  assert.deepEqual(await objectKeys(filesBucket),filesBefore);
+  assert.ok(await imagesBucket.head(ten[0].image_key));
+  const retained=await db.prepare('SELECT j.product_id,j.source_json,p.price_cents,p.wholesale_prices,p.seo_title,p.meta_description,i.alt FROM ai_product_jobs j JOIN products p ON p.id=j.product_id JOIN product_images i ON i.product_id=p.id WHERE j.id=? AND i.public_id=?')
+    .bind(packageJob.id,ten[0].public_id).first();
+  assert.equal(retained.product_id,packageDraft.id);
+  assert.equal(retained.source_json,packageJob.source_json);
+  assert.equal(retained.price_cents,1600);
+  assert.deepEqual(JSON.parse(retained.wholesale_prices),[1400,1200,1000]);
+  assert.equal(retained.seo_title,proposed.seoTitle);
+  assert.equal(retained.meta_description,proposed.metaDescription);
+  assert.equal(retained.alt,'Front view of the uploaded blue football jersey');
   console.log('AI workflow passed: link jobs, package preview, atomic duplicate rejection, draft visibility, exact price mapping, ten-image ALT and manual confirmation.');
 }finally{
   await mf.dispose();
