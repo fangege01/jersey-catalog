@@ -36,12 +36,12 @@ const issues=ready&&product?await publicationIssues(product,product.id):[];
 const suggestions=source?suggestedTiers(source.offers,settings.referenceAdjustment):[];
 const steps=job?(await env.DB.prepare('SELECT stage,status FROM ai_product_steps WHERE job_id=? ORDER BY updated_at').bind(job.id)
   .all<{stage:'source'|'reference'|'copy';status:'running'|'done'|'retrying'|'failed'}>()).results:[];
-const jobs=!rawId&&!settingsTab?(await env.DB.prepare(`SELECT j.id,j.source_url,j.status,j.stage,j.error,j.attempts,j.updated_at,j.created_at,p.name,p.active,
+const jobs=!rawId&&!settingsTab?(await env.DB.prepare(`SELECT j.id,j.source_url,j.status,j.stage,j.error,j.attempts,j.updated_at,j.created_at,p.name,p.active,p.public_id AS product_public_id,p.slug AS product_slug,
   CASE WHEN json_valid(j.source_json) THEN json_extract(j.source_json,'$.package.fileName') END AS package_file,
   CASE WHEN json_valid(j.source_json) THEN json_extract(j.source_json,'$.package.quality.total_score') END AS package_score,
   p.price_cents,p.seo_title,(SELECT COUNT(*) FROM product_images i WHERE i.product_id=p.id) AS images
   FROM ai_product_jobs j LEFT JOIN products p ON p.id=j.product_id ORDER BY j.created_at DESC,j.id LIMIT 60`).all<WorkflowJob & {
-    name:string|null;active:number|null;package_file:string|null;package_score:number|null;price_cents:number|null;seo_title:string|null;images:number
+    name:string|null;active:number|null;product_public_id:string|null;product_slug:string|null;package_file:string|null;package_score:number|null;price_cents:number|null;seo_title:string|null;images:number
   }>()).results:[];
 const pending=!rawId&&!settingsTab?await env.DB.prepare('SELECT COUNT(*) AS count FROM ai_product_jobs j JOIN products p ON p.id=j.product_id WHERE p.active=0').first<number>('count'):0;
 const error=Astro.url.searchParams.get('error');
@@ -150,6 +150,7 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
       {packageInfo?<section class={panel}>
         <h2 class="text-lg font-semibold">ZIP 资料包</h2>
         <p class="break-all text-sm">{packageInfo.fileName} · SEO 评分 {packageInfo.quality.total_score}/100 · {packageInfo.alts.length} 条 ALT</p>
+        <p class="text-sm text-muted" data-package-file-status="cleared">原始资料包已清理。已导入的商品资料及审核记录可继续查看。</p>
         {packageInfo.quality.total_score<90&&<p class="text-sm text-amber-800">SEO 评分低于 90，请核对后发布。</p>}
         <p class="text-sm">主关键词 {packageInfo.primaryKeyword} · 次关键词 {packageInfo.secondaryKeywords.join('、')}</p>
         {packageInfo.quality.recommendations.length>0&&<ul class="list-disc pl-5 text-sm">{packageInfo.quality.recommendations.map(item=><li>{item}</li>)}</ul>}
@@ -302,9 +303,14 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
                 <a href={'/admin/imports?job='+row.id} class="block break-all font-semibold text-brand">{row.name??row.source_url}</a>
                 <p data-job-state={row.id}>{row.active?'已发布':stateLabels[row.status]} · {stageLabels[row.stage]}</p>
                 <p class="break-all text-muted">{row.package_file?'ZIP · '+row.package_file:'链接 · '+row.source_url} · {row.created_at}</p>
+                {row.package_file&&<p class="text-muted" data-package-file-status="cleared">原始资料包已清理</p>}
                 {row.name&&<p class="text-muted">{row.price_cents?'已填基础报价':'基础报价待填'} · {row.seo_title?'SEO 已填写':'SEO 待填写'}{row.package_score!=null?' · 评分 '+row.package_score:''} · 图片 {row.images} 张</p>}
                 {row.error&&<p class="text-red-800">{row.error}</p>}
               </div>
+              {row.package_file&&row.product_public_id&&<div class="flex flex-wrap gap-2">
+                <a href={row.active&&row.product_slug?`/products/${encodeURIComponent(row.product_slug)}`:`/admin/products/${row.product_public_id}/preview`} class={secondary}>查看商品</a>
+                <a href={`/admin/products/${row.product_public_id}/edit`} class={secondary}>编辑商品</a>
+              </div>}
               {row.status==='failed'&&<form action={action} method="post" data-admin-mutation>
                 <input type="hidden" name="job" value={row.id} /><button name="action" value="retry" class={secondary}>重试</button>
               </form>}
