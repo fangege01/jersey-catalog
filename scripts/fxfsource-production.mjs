@@ -271,7 +271,7 @@ async function smoke() {
 }
 
 async function releaseCategories({ previousVersion, data, needsKek, queueId }) {
-  assert.equal(previousVersion, '8340c171-0c88-436b-81ac-edff1227178b', 'Unexpected active version; review before cutover');
+  assert.equal(previousVersion, 'e9be37c6-b181-4ce1-88ac-97bb207fd233', 'Unexpected active version; review before cutover');
   assert.equal(needsKek, false, 'The active AI vault encryption key must be preserved');
   const consumersPath = `/accounts/${account}/queues/${queueId}/consumers`;
   const queueBefore = await cloudflare(consumersPath);
@@ -294,6 +294,8 @@ async function releaseCategories({ previousVersion, data, needsKek, queueId }) {
     const pending = wrangler(['d1', 'migrations', 'list', ...args], true);
     assert.deepEqual([...new Set(pending.match(/\b\d{4}_[a-z0-9_]+\.sql\b/g))], [categoryMigration]);
     wrangler(['d1', 'migrations', 'apply', ...args]);
+  } else {
+    note('Migration 0065 is already applied. No migration was executed.');
   }
   assert.deepEqual(await baseline(), { ...data, migration: categoryMigration });
   assert.deepEqual(await rows(), before);

@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/codex/category-translation-seo' && github.event.head_commit.message == 'Publish verified FXFSource category changes'
+    if: github.ref == 'refs/heads/codex/category-translation-seo' && github.event.head_commit.message == 'Publish automatic category translation'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: git diff --exit-code bd34bf4b97428d40dc274a5a3baed9dc78b7080e HEAD -- . ':(exclude)scripts/fxfsource-production.mjs' ':(exclude).github/workflows/fxfsource-category-release.yml'
+      - run: git diff --exit-code aace1c48dd67c19804813cda0f513a9055fc3505 HEAD -- . ':(exclude)scripts/fxfsource-production.mjs' ':(exclude).github/workflows/fxfsource-category-release.yml'
       - run: npm ci
       - run: npm run build
       - run: npm run deploy -- --skip-build --preflight-only
