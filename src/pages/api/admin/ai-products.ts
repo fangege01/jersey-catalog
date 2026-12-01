@@ -97,9 +97,11 @@ export const POST:APIRoute=async({request,redirect})=>{
     if(!job)throw new Error('找不到该任务。');
     const references=JSON.parse(job.reference_json) as ReferencePhoto[];
     if(action==='retry'){
-      const reset=references.map(({url,facts,objectKey})=>({url,facts,objectKey}));
-      const updated=await env.DB.prepare("UPDATE ai_product_jobs SET status='queued',reference_json=?,lease=NULL,lease_until=NULL,error=NULL,retries=0,available_at=unixepoch(),attempts=attempts+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='failed' AND product_id IS NULL")
-        .bind(JSON.stringify(reset),jobId).run();
+      const balance=/HTTP 402/u.test(job.error??'');
+      const recoverImages=balance&&references.some(photo=>!photo.facts&&/HTTP 402/u.test(photo.error??''));
+      const reset=references.map(photo=>({...photo,error:!balance||/HTTP 402/u.test(photo.error??'')?undefined:photo.error}));
+      const updated=await env.DB.prepare("UPDATE ai_product_jobs SET status='queued',stage=?,reference_json=?,lease=NULL,lease_until=NULL,error=NULL,retries=0,available_at=unixepoch(),attempts=attempts+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='failed' AND product_id IS NULL")
+        .bind(recoverImages?'reference':job.stage,JSON.stringify(reset),jobId).run();
       if(!updated.meta.changes)throw new Error('当前任务不能重试。');
       await run();
       return success('任务已重新排队。');

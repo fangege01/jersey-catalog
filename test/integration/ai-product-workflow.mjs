@@ -54,6 +54,7 @@ const mock=async request=>{
     const image=Array.isArray(body.messages[1].content)?body.messages[1].content[1]?.image_url?.url:null;
     if(image&&body.model==='fixture-vision-failure')return new MockResponse('',{status:429});
     const png=image?.split(',')[1], input=body.messages[1].content;
+    if(image&&body.model==='fixture-balance'&&!swatches[png])return new MockResponse('',{status:402});
     if(body.messages[0].content.startsWith('Rewrite each source product detail block')){
       const blocks=JSON.parse(input).blocks;
       const edits={'Blue geometric chest panels.':'Geometric blue panels define the chest.',
@@ -100,7 +101,8 @@ const mock=async request=>{
       metaDescription:'Discover the blue geometric design of the Argentina 2026 Edition 03 football jersey. Contact us to discuss wholesale quantities and customization.',
       slug:'argentina-2026-geometric-edition-03-football-jersey',
     };
-    return MockResponse.json({usage:{prompt_tokens:120,completion_tokens:60},choices:[{message:{content:JSON.stringify(answer)}}]});
+    const json=JSON.stringify(answer);
+    return MockResponse.json({usage:{prompt_tokens:120,completion_tokens:60},choices:[{message:{content:phase==='review'?'\x60\x60\x60json\n'+json+'\n\x60\x60\x60':json}}]});
   }
   throw Error('Unexpected fixture outbound host '+url.hostname);
 };
@@ -195,7 +197,7 @@ try{
   assert.equal(acquired.editorial.attempts,1);
   assert.equal(acquired.editorial.audit.title.score,100);
   assert.equal(acquired.editorial.audit.description.score,100);
-  assert.equal(acquired.editorial.promptVersion,'fxf-editorial-3.0');
+  assert.equal(acquired.editorial.promptVersion,'fxf-editorial-3.1');
   assert.equal(acquired.editorial.pitch.candidates.length,3);
   assert.equal(acquired.editorial.calls.find(call=>call.phase==='review').inputTokens,120);
   assert.equal(acquired.editorial.revisions.length,1);
@@ -309,10 +311,11 @@ try{
   assert.equal((await post(imagePath,order)).status,204);
   await successful(operation({action:'analyze',job:first.id}));
   await ready(async()=>await db.prepare("SELECT count(*) AS n FROM ai_product_image_reviews WHERE state='ready'").first('n')===3);
-  const reordered=(await db.prepare('SELECT i.id,i.alt,r.reviewed_alt,r.reference_index FROM product_images i JOIN ai_product_image_reviews r ON r.image_id=i.id WHERE i.product_id=? ORDER BY i.position').bind(draft.id).all()).results;
+  const reordered=(await db.prepare('SELECT i.id,i.alt,r.reviewed_alt,r.reference_index,r.analysis_json FROM product_images i JOIN ai_product_image_reviews r ON r.image_id=i.id WHERE i.product_id=? ORDER BY i.position').bind(draft.id).all()).results;
   assert.deepEqual(reordered.map(image=>image.id),gallery.map(image=>image.id).reverse());
   assert.deepEqual(reordered.map(image=>image.reference_index),[1,null,0]);
   assert.ok(reordered.every(image=>image.alt&&image.alt===image.reviewed_alt));
+  assert.ok(reordered.every(image=>JSON.parse(image.analysis_json).calls.length===JSON.parse(reviews.find(before=>before.image_id===image.id).analysis_json).calls.length));
   const sourceDescription=draft.description.replace('Pricing is pending confirmation.','- For 50+ pieces, save $1.50.\n- For 100+ pieces, save $3.00.');
   const form={name:optimized.name,description:sourceDescription+'\n\n## Notes\n\nMerchant wording.',slug:draft.slug,seo_title:optimized.seo_title,meta_description:draft.meta_description,
     release_year:'2026',price:'12',wholesale_10:'10',wholesale_50:'9',wholesale_200:'8',active:'on',primary_category:'cat_bbbbbbbbbb'};
@@ -360,6 +363,19 @@ try{
   assert.deepEqual(JSON.parse(quotedJob.source_json).detailReview.wholesaleUsd,[1700,1500,1300,1100]);
   assert.match(updatedQuote.description,/200\+ pieces: US\$11 per piece \(Save US\$6 per piece\)/);
   assert.equal(await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description'),description);
+  await successful(operation({...modelSettings,model:'fixture-balance'}));
+  const balanceSource='https://catalog-fixtures.com/balance';
+  await successful(operation({action:'submit',links:balanceSource}));
+  await ready(async()=>(await jobs()).some(row=>row.source_url===balanceSource&&row.status==='failed'));
+  const interrupted=(await jobs()).find(row=>row.source_url===balanceSource);
+  assert.equal(interrupted.stage,'reference');
+  assert.equal(interrupted.retries,0);
+  assert.match(interrupted.error,/HTTP 402/);
+  assert.ok(JSON.parse(interrupted.reference_json).every(photo=>!photo.error&&photo.calls.some(call=>call.status==='HTTP 402')));
+  await successful(operation(modelSettings));
+  await successful(operation({action:'retry',job:interrupted.id}));
+  await ready(async()=>(await jobs()).some(row=>row.id===interrupted.id&&row.status==='done'));
+  assert.ok(JSON.parse((await jobs()).find(row=>row.id===interrupted.id).reference_json).every(photo=>photo.facts&&photo.calls.some(call=>call.status==='HTTP 402')));
   console.log('AI workflow passed: legacy data, encrypted key, model errors, independent source jobs, visual image data, draft, WebP, match confidence, ALT, pricing, manual publish and public HTML.');
 }finally{
   await mf.dispose();

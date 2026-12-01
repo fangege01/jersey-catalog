@@ -5,12 +5,17 @@ import { uniqueSlug } from '../products/slug';
 import { defaultProductDetailCopy } from '../products/detailSections';
 import { productImageFormat } from '../products/webp';
 import { collectProduct, readSourceImage, RetryableSourceError, type SourceProduct } from './source';
-import { visualProvider, type ImageFacts, type ModelCall } from './models';
+import { ModelBalanceError, visualProvider, type ImageFacts, type ModelCall } from './models';
 import { advanceEditorial, editorialCopy } from './editorial';
 import { aiProductDescription, auditCommercialCopy } from './descriptionCopy';
-import { defaultDraftWholesaleUsd, modelKey, workflowSettings } from './settings';
+import { defaultDraftWholesaleUsd, modelKey, workflowSettings, type WorkflowSettings } from './settings';
 
-export interface ReferencePhoto { url:string; objectKey?:string; facts?:ImageFacts; error?:string; calls?:ModelCall[] }
+export interface ReferencePhoto { url:string; objectKey?:string; facts?:ImageFacts; error?:string; calls?:ModelCall[]; digest?:string; modelVersion?:string }
+const visionVersion='fxf-vision-3.1';
+const visionKey=(settings:WorkflowSettings)=>JSON.stringify([visionVersion,settings.model,[...settings.banned].sort()]);
+async function imageDigest(bytes:Uint8Array<ArrayBuffer>) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
 export interface WorkflowJob {
   id:string; source_url:string; product_id:number|null; stage:'source'|'reference'|'copy'|'done';
   status:'queued'|'running'|'done'|'failed'; source_json:string|null; reference_json:string;
@@ -89,25 +94,46 @@ async function completeJob(job:WorkflowJob, lease:string) {
   if(job.stage==='reference') {
     if(!key) throw new Error('请配置 DeepSeek API Key 后重试。');
     const remaining=photos.map((photo,index)=>({photo,index})).filter(({photo})=>!photo.facts&&!photo.error).slice(0,3);
+    const version=visionKey(settings);
+    const sourceUrl=new URL(job.source_url);
+    const originPath=sourceUrl.origin+sourceUrl.pathname;
+    const archived=(await env.DB.prepare("SELECT source_url,reference_json FROM ai_product_jobs WHERE id<>? AND instr(source_url,?)=1 AND reference_json<>'[]' ORDER BY updated_at DESC LIMIT 30")
+      .bind(job.id,originPath).all<{source_url:string;reference_json:string}>()).results
+      .filter(row=>sameSourceProduct(job.source_url,row.source_url)).slice(0,5)
+      .flatMap(row=>JSON.parse(row.reference_json) as ReferencePhoto[]);
+    const cache=new Map([...archived,...photos].flatMap(photo=>photo.digest&&photo.facts&&photo.modelVersion===version&&photo.facts.view!=='uncertain'
+      ? [[photo.digest,Promise.resolve(photo.facts)] as const] : []));
+    let blocked: ModelBalanceError|undefined;
     const results=await Promise.all(remaining.map(async ({photo,index})=>{
       try {
         const image=await readSourceImage(photo.url,settings.imageHosts);
         photo.calls??=[];
-        photo.facts=await visualProvider(settings,key,entry=>photo.calls?.push(entry)).analyze(image);
+        const digest=await imageDigest(image.bytes);
+        let analysis=cache.get(digest);
+        if(!analysis){
+          analysis=visualProvider(settings,key,entry=>photo.calls?.push(entry)).analyze(image);
+          cache.set(digest,analysis);
+        }
+        const facts=await analysis;
         const objectKey=`ai-reference/${job.id}/${index}`;
         await env.FILES.put(objectKey,image.bytes,{httpMetadata:{contentType:image.type,cacheControl:'private, no-store'}});
         photo.objectKey=objectKey;
+        photo.facts=facts;
+        photo.digest=digest;
+        photo.modelVersion=version;
         return false;
       } catch(error){
         delete photo.facts;
+        if(error instanceof ModelBalanceError){blocked=error;return false;}
         if(error instanceof RetryableSourceError && job.retries<3) return true;
         photo.error=workflowError(error);
         return false;
       }
     }));
-    if(results.some(Boolean)){
+    if(blocked||results.some(Boolean)){
       await env.DB.prepare("UPDATE ai_product_jobs SET reference_json=? WHERE id=? AND lease=?")
         .bind(JSON.stringify(photos),job.id,lease).run();
+      if(blocked)throw blocked;
       throw new RetryableSourceError('来源图片或视觉服务暂时不可用，稍后重试。');
     }
     const pending=photos.some(photo=>!photo.facts&&!photo.error);
@@ -122,7 +148,13 @@ async function completeJob(job:WorkflowJob, lease:string) {
     .bind(Number(identity.year),identity.team).all<{name:string;description:string|null;source_url:string|null}>()).results
     .filter(row=>!sameSourceProduct(job.source_url,row.source_url)).slice(0,24)
     .map(({name,description})=>({name,description})) : [];
-  const editorial=await advanceEditorial(settings,key,source,photos,neighbors);
+  let editorial;
+  try { editorial=await advanceEditorial(settings,key,source,photos,neighbors); }
+  catch(error){
+    if(error instanceof ModelBalanceError&&source.editorial)await env.DB.prepare('UPDATE ai_product_jobs SET source_json=? WHERE id=? AND lease=?')
+      .bind(JSON.stringify(source),job.id,lease).run();
+    throw error;
+  }
   source.editorial=editorial;
   if(!editorial.audit||editorial.regenerate){
     await env.DB.prepare("UPDATE ai_product_jobs SET source_json=?,status='queued',error=NULL,lease=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease=?")
@@ -131,6 +163,12 @@ async function completeJob(job:WorkflowJob, lease:string) {
   }
   const copy=editorialCopy(editorial,settings.banned);
   if(!copy) throw new Error('缺少商品策划结果，请重试。');
+  if(editorial.audit&&(copy.titleChanged||copy.descriptionChanged)) {
+    const prior=editorial.audit;
+    const dropped=(grade:typeof prior.title)=>({...grade,score:null,dimensions:[],issues:[...grade.issues,'保存内容经过安全修正，需要重新核对。']});
+    editorial.audit={...prior,requiresReview:true,issues:[...prior.issues,'部分内容保存为安全草稿，原审核仅适用于修正前版本。'],
+      title:copy.titleChanged?dropped(prior.title):prior.title,description:copy.descriptionChanged?dropped(prior.description):prior.description};
+  }
   const altCounts=new Map<string,number>();
   for(const photo of photos){
     const alt=photo.facts?.alt.trim().toLowerCase();
@@ -175,10 +213,17 @@ async function processImage() {
     const type=productImageFormat(bytes);
     if(type!=='image/webp')throw new Error('请先上传真实 WebP 商品图片。');
     const [settings,key]=await Promise.all([workflowSettings(),modelKey()]);
-    const facts=await visualProvider(settings,key).analyze({bytes,type});
-    const match=matchReference(facts,JSON.parse(row.reference_json));
+    const references=JSON.parse(row.reference_json) as ReferencePhoto[];
+    const digest=await imageDigest(bytes);
+    const version=visionKey(settings);
+    const previous=review.analysis_json?JSON.parse(review.analysis_json) as (ImageFacts & {digest?:string;modelVersion?:string;calls?:ModelCall[]}):undefined;
+    const calls=[...(previous?.calls??[])];
+    const cached=previous?.digest===digest&&previous.modelVersion===version&&previous.view!=='uncertain'?previous
+      :references.find(photo=>photo.digest===digest&&photo.modelVersion===version&&photo.facts?.view!=='uncertain')?.facts;
+    const facts=cached??await visualProvider(settings,key,entry=>calls.push(entry)).analyze({bytes,type});
+    const match=matchReference(facts,references);
     await env.DB.prepare("UPDATE ai_product_image_reviews SET state='ready',analysis_json=?,reference_index=?,match_level=?,error=NULL,lease=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE image_id=? AND lease=?")
-      .bind(JSON.stringify(facts),match.index,match.level,review.image_id,lease).run();
+      .bind(JSON.stringify({...facts,digest,modelVersion:version,calls}),match.index,match.level,review.image_id,lease).run();
   } catch(error) {
     const retry=error instanceof RetryableSourceError && review.retries<3;
     await env.DB.prepare("UPDATE ai_product_image_reviews SET state=?,available_at=unixepoch()+?,retries=retries+?,error=?,lease=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE image_id=? AND lease=?")

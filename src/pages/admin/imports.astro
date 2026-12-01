@@ -49,6 +49,7 @@ const pending=!rawId&&!settingsTab?await env.DB.prepare('SELECT COUNT(*) AS coun
 const error=Astro.url.searchParams.get('error');
 const message=Astro.url.searchParams.get('success');
 const stageLabels={source:'读取来源页',reference:'识别来源图片',copy:'生成英文文案和 SEO',done:'草稿已生成'};
+const visualLabels:Record<string,string>={color:'颜色',collar:'领口',cuff:'袖口',crest:'徽章',shoulder:'肩部'};
 const stateLabels={queued:'排队中',running:'处理中',failed:'失败',done:'已完成'};
 const matchLabels={high:'证据较多 · 建议匹配',medium:'证据有限 · 请核对',low:'未找到可靠匹配 · 手动核对'};
 const reviewLabels={queued:'等待识别',running:'识别中',ready:'可审核',failed:'识别失败'};
@@ -167,6 +168,12 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
         </ul>}
         {source.editorial.titleFeature&&<p class="text-sm">标题设计依据 · {source.editorial.titleFeature.label} · {source.editorial.titleFeature.evidence.join('、')}</p>}
         {source.editorial.reviewFailures?.map(issue=><p class="text-sm text-muted">审核响应异常 · {issue}</p>)}
+        {source.editorial.visualAssessment?.length&&<ul class="space-y-1 text-sm">
+          {source.editorial.visualAssessment.map(field=><li>{visualLabels[field.field]??field.field}
+            {' · '+({confirmed:'已确认',uncertain:'待核实',conflict:'存在冲突'})[field.status]}
+            {field.observations.map(item=><div class="pl-4 text-muted">{item.evidence.join('、')} · {item.text}</div>)}
+          </li>)}
+        </ul>}
         {source.editorial.unknowns?.map(issue=><p class="text-sm text-muted">待核实 · {issue}</p>)}
         {assessment&&assessment.issues.length>0&&<ul class="list-disc space-y-1 pl-5 text-sm text-red-800">{assessment.issues.map(issue=><li>{issue}</li>)}</ul>}
         <div class="grid gap-4 sm:grid-cols-2">

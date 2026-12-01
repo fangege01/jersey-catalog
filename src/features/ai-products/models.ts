@@ -12,6 +12,9 @@ export interface VisualProvider {
 }
 export class InvalidModelResult extends Error {}
 export class ModelHttpError extends Error {}
+export class ModelBalanceError extends ModelHttpError {
+  constructor(){super('DeepSeek HTTP 402：API 余额不足。恢复额度后可从当前步骤继续。');}
+}
 export type ModelCall = {model:string; inputMode:'text'|'vision'; maxTokens:number; elapsedMs:number; status:string; inputTokens?:number; outputTokens?:number};
 const angles = ['front','back','upper-front','crest','sleeve','fabric','hem','print','side','other','uncertain'];
 const english = /\p{Script=Han}/u;
@@ -125,6 +128,7 @@ export async function deepSeek(
   if (!response.ok) {
     await response.body?.cancel();
     trace('HTTP '+response.status);
+    if(response.status===402)throw new ModelBalanceError();
     const reason = response.status === 429 ? '请求过多，请稍后重试。' : '请检查密钥、账户额度或模型权限。';
     if(response.status===429 || response.status>=500) {
       throw new RetryableSourceError('DeepSeek 返回 HTTP '+response.status+'。'+reason);
@@ -141,9 +145,11 @@ export async function deepSeek(
   if(choice?.finish_reason==='content_filter'||choice?.message?.refusal) throw invalid('refused','模型拒绝回答。');
   if(typeof choice?.message?.content!=='string'||!choice.message.content.trim()) throw invalid('empty','缺少审核或生成内容。');
   try {
-    const data: unknown = JSON.parse(choice.message.content);
+    const content=choice.message.content.trim();
+    const fenced=content.match(/^\x60{3}(?:json)?\s+([\s\S]*?)\s*\x60{3}$/iu);
+    const data: unknown = JSON.parse(fenced?.[1]??content);
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error();
-    trace('ok');
+    trace(fenced?'ok-fence-normalized':'ok');
     return data as Record<string,unknown>;
   } catch { throw invalid('invalid-json','模型正文不是可解析的 JSON 对象。'); }
 }

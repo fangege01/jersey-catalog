@@ -42,7 +42,7 @@ export async function queueProductImages(productId:number, selected?:string, new
   const images=selected?gallery.filter(row=>row.public_id===selected):gallery;
   if(!images.length)throw new Error('请先在商品编辑页上传自己的图片。');
   await env.DB.batch(images.map(image=>env.DB.prepare(
-    "INSERT INTO ai_product_image_reviews(image_id,image_key,state) VALUES (?,?,'queued') ON CONFLICT(image_id) DO UPDATE SET image_key=excluded.image_key,state='queued',analysis_json=NULL,reference_index=NULL,match_level=NULL,error=NULL,lease=NULL,lease_until=NULL,retries=0,available_at=unixepoch(),updated_at=CURRENT_TIMESTAMP WHERE (?=0 AND state NOT IN ('queued','running')) OR image_key<>excluded.image_key",
+    "INSERT INTO ai_product_image_reviews(image_id,image_key,state) VALUES (?,?,'queued') ON CONFLICT(image_id) DO UPDATE SET state='queued',analysis_json=CASE WHEN ai_product_image_reviews.image_key=excluded.image_key THEN ai_product_image_reviews.analysis_json ELSE NULL END,image_key=excluded.image_key,reference_index=NULL,match_level=NULL,error=NULL,lease=NULL,lease_until=NULL,retries=0,available_at=unixepoch(),updated_at=CURRENT_TIMESTAMP WHERE (?=0 AND state NOT IN ('queued','running')) OR image_key<>excluded.image_key",
   ).bind(image.id,image.image_key,newOnly?1:0)));
 }
 
