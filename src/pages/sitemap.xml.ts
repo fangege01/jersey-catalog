@@ -7,7 +7,8 @@ import { catalogPath } from '../features/settings/home';
 import { informationPages, siteSections } from '../features/site-content/copy';
 import { getConfig } from '../config';
 import { productImageUrl } from '../features/products/image';
-import { publicOrigin } from '../features/http/origin';
+import { categoryOrigin } from '../features/categories/origin';
+import { englishCategoryText } from '../features/categories/translationCopy';
 import { imageAliasPath } from '../features/products/imageSeo';
 
 export const prerender = false;
@@ -49,7 +50,7 @@ function xmlUrl(url: string): string {
 
 // Gallery entries come only from active products, in one query for the sitemap.
 export const GET: APIRoute = async ({ url, locals }) => {
-  const origin = publicOrigin(url.origin, env.CANONICAL_ORIGIN);
+  const origin = categoryOrigin(url.origin, env.CANONICAL_ORIGIN);
   const [{ results: products }, categories, pages, { results: gallery }] = await Promise.all([
     env.DB.prepare('SELECT slug, image_key FROM products WHERE active = 1 ORDER BY created_at DESC')
       .all<{ slug: string; image_key: string | null }>(),
@@ -68,7 +69,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const home = locals.settings?.homePage;
   const separateCatalog = import.meta.env.MINSHOP_THEME === 'teal';
   const informationPaths = informationPages.map(section => siteSections[section].url);
-  const locs = sitemapLocs(origin, home, { categories: categories.filter((c) => c.robots_index !== 0), products, pages }, separateCatalog);
+  const locs = sitemapLocs(origin, home, { categories: categories.filter((c) => c.robots_index !== 0 && englishCategoryText(c.name)), products, pages }, separateCatalog);
   locs.push(...informationPaths.map(path => origin + path));
   const imageBase = getConfig().images.baseUrl;
   const entries = locs.map((loc) => {

@@ -21,7 +21,7 @@ import { footerLinkKeys, readFooterSettings } from '../features/site-content/foo
 import { buildShellModel } from '../features/storefront/shell';
 import { listPublicCategories, childrenOf, collectionPath } from '../features/categories/db';
 import { translations } from '../features/i18n/db';
-import type { StorefrontShellModel } from '../features/storefront/models';
+import { englishCategoryText } from '../features/categories/translationCopy';
 import StoreHeader from '#theme/Header.astro';
 import StoreFooter from '#theme/Footer.astro';
 import '../styles/global.css';
@@ -44,6 +44,7 @@ interface Props {
   canonical?: string;
   robots?: string;
   productLanguagePaths?: Partial<Record<keyof typeof languages, string>>;
+  omitLanguageAlternates?: boolean;
 }
 
 const { title, description, image, imageAlt, ogTitle, ogDescription, ogType = 'website', exactTitle, exactDescription, showNonIndexableDescription, hasInlineCases, productLanguagePaths, canonical: canonicalOverride, robots } = Astro.props;
@@ -53,9 +54,9 @@ const indexable = Astro.locals.storeLocale === undefined || isIndexableStorefron
 const t = (english: string, chinese: string) => display(locale, english, chinese);
 const basePath = originalStorefrontPath(Astro.originPathname);
 const showLanguages = isTrafficPath(basePath);
-const otherLocale = locale === 'en' ? 'zh-CN' : 'en';
 const teal = import.meta.env.MINSHOP_THEME === 'teal';
-const catalogCategories = teal && isTrafficPath(basePath) ? await listPublicCategories(env.DB) : [];
+const catalogCategories = teal && isTrafficPath(basePath) ? (await listPublicCategories(env.DB))
+  .filter(category => locale !== 'en' || englishCategoryText(category.name)) : [];
 const categoryCopy = await translations(env.DB, locale, 'category', catalogCategories.map((category) => category.public_id));
 const categoryLink = (category: typeof catalogCategories[number]) => ({
   text: categoryCopy.get(category.public_id ?? '')?.title || category.name,
@@ -64,12 +65,6 @@ const categoryLink = (category: typeof catalogCategories[number]) => ({
 const productCollections = childrenOf(catalogCategories, null).map((parent) => ({
   ...categoryLink(parent), children: childrenOf(catalogCategories, parent.id).map(categoryLink),
 }));
-const switchPath = productLanguagePaths ? productLanguagePaths[otherLocale] : translatedPath(basePath, otherLocale);
-const languageSwitch: StorefrontShellModel['languageSwitch'] = showLanguages ? {
-  locale: otherLocale,
-  label: switchPath ? languages[otherLocale] : t('简体中文暂不可用', '英文暂不可用'),
-  href: switchPath ? switchPath + Astro.url.search : undefined,
-} : undefined;
 const { features } = config;
 const verification = seoControls(Astro.locals.settings?.seoControls).verification;
 const whatsappHref = features.catalogOnly
@@ -176,7 +171,7 @@ const contactCopy = teal ? readSiteCopy(Astro.locals.settings?.siteContent, 'con
 const contactEmail = contactCopy?.contactEmail.trim() ?? '';
 const footerPrivacyPreferences = teal && showLanguages && Astro.response.status === 200;
 const shell = {
-  ...shellModel, ...themedMenu, locale, languageSwitch, whatsappHref, footerPrivacyPreferences,
+  ...shellModel, ...themedMenu, locale, whatsappHref, footerPrivacyPreferences,
   footerContact: contactCopy && {
     address: contactCopy.contactAddress,
     email: contactEmail,
@@ -204,7 +199,7 @@ const shell = {
       {robots && <meta name="robots" content={robots} />}
       <meta name="description" content={desc} />
       <link rel="canonical" href={canonical} />
-      {showLanguages && Object.entries(alternates).map(([code, path]) => path && isIndexableStorefrontLocale(code) && (
+      {!Astro.props.omitLanguageAlternates && showLanguages && Object.entries(alternates).map(([code, path]) => path && isIndexableStorefrontLocale(code) && (
         <link rel="alternate" hreflang={code} href={new URL(path, origin).href} />
       ))}
 
@@ -245,11 +240,6 @@ const shell = {
   </head>
   <body class="flex min-h-screen flex-col bg-paper text-ink antialiased">
     <StoreHeader model={shell} />
-    {!teal && languageSwitch && <nav class="mx-auto flex w-full max-w-6xl justify-end px-6 pt-3 text-sm" aria-label={t('Language', '语言')}>
-      {languageSwitch.href
-        ? <a data-language-switch lang={otherLocale} hreflang={otherLocale} class="underline" href={languageSwitch.href}>{languageSwitch.label}</a>
-        : <span>{languageSwitch.label}</span>}
-    </nav>}
 
     <main class="page-shell">
       <slot />
@@ -418,11 +408,3 @@ const shell = {
     </script>
   </body>
 </html>
-
-<script>
-  for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-language-switch]')) {
-    link.addEventListener('click', () => {
-      try { localStorage.setItem('fxf-language', link.hreflang); } catch { /* storage is optional */ }
-    });
-  }
-</script>

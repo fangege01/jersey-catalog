@@ -1,8 +1,10 @@
 ---
 import { env } from 'cloudflare:workers';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import { menuReferencesFor } from '../../../features/navigation/admin';
 import { translations } from '../../../features/i18n/db';
+import { englishCategoryText, translationLabels, categoryDraftPrefix, categorySlugCandidate, categoryEnglishName } from '../../../features/categories/translationCopy';
+import { standardCategoryTree, standardCategoryIdentity } from '../../../features/categories/taxonomy';
+import { categoryOrigin } from '../../../features/categories/origin';
 import {
   listCategories,
   buildTree,
@@ -10,9 +12,10 @@ import {
   productCounts,
   listPublicCategories,
   collectionPath,
+  categoryTranslationStates,
 } from '../../../features/categories/db';
 
-const [categories, counts, visible] = await Promise.all([listCategories(env.DB), productCounts(env.DB), listPublicCategories(env.DB)]);
+const [categories, counts, visible, statuses] = await Promise.all([listCategories(env.DB), productCounts(env.DB), listPublicCategories(env.DB), categoryTranslationStates(env.DB)]);
 const query = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
 const source = await translations(env.DB, 'zh-CN', 'category', categories.map((item) => item.public_id));
 const byId = new Map(categories.map((item) => [item.id, item]));
@@ -36,7 +39,14 @@ for (const row of rows) {
   children.set(row.parent_id, current);
 }
 const visibleIds = new Set(visible.map((item) => item.id));
-const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.id));
+const queued = Astro.url.searchParams.get('translationQueued');
+const origin = categoryOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
+const categoryMatches = (name: string) => categories.filter(row => [row.name, chineseName(row.public_id)].some(value =>
+  standardCategoryIdentity(value) === standardCategoryIdentity(name)));
+const mapping = standardCategoryTree.flatMap(([root, children]) => [
+  { name: root, parent: null, matches: categoryMatches(root) },
+  ...children.map(name => ({ name, parent: root, matches: categoryMatches(name) })),
+]);
 ---
 
 <AdminLayout title="分类管理" active="categories">
@@ -58,6 +68,26 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
     {query && <a class="px-2 py-2 text-sm text-brand" href="/admin/categories">清除搜索</a>}
     <a class="px-2 py-2 text-sm text-brand" href="/admin/products?categoryReview=1">待确认主分类的商品</a>
   </form>
+  {queued !== null && <p role="status" class="mb-4 text-sm">{Number(queued) ? `已安排 ${Number(queued)} 个分类翻译，可刷新查看进度。` : '没有发现可自动补全的历史分类。'}</p>}
+  <form method="POST" action="/api/admin/categories" data-admin-mutation class="mb-4">
+    <button name="_action" value="translate-missing" class="rounded-md border border-line px-3 py-2 text-sm">补全缺失的历史英文译文</button>
+  </form>
+  <details class="mb-5 rounded-lg border border-line p-4">
+    <summary class="cursor-pointer text-sm font-semibold">标准分类与历史映射预览</summary>
+    <p class="mt-2 text-xs text-muted">按中英文名称匹配。重复项和未匹配的历史分类由管理员审核，保存父级或网址别名前可在这里核对。</p>
+    <ul class="mt-3 space-y-2 text-sm">
+      {mapping.map(({ name, parent, matches }) => <li>
+        {parent && `${parent} / `}{name} · {categoryEnglishName(name)} · {categorySlugCandidate(categoryEnglishName(name))}
+        {' — '}{matches.length === 0 ? '未创建' : matches.length > 1 ? '多条匹配，请审核' : ''}
+        {matches.map(row => <span> <a class="text-brand" href={`/admin/categories/${row.public_id}/edit`}>{row.slug}（ID {row.id}）</a>
+          {'，'}现父级 {row.parent_id === null ? '无' : chineseName(byId.get(row.parent_id)?.public_id ?? null) || byId.get(row.parent_id)?.name || '未知'}
+          {'，'}关联商品 {counts.get(row.id)?.total ?? 0}</span>)}
+      </li>)}
+      {categories.filter(row => !mapping.some(item => item.matches.includes(row))).map(row => <li>
+        <a class="text-brand" href={`/admin/categories/${row.public_id}/edit`}>{chineseName(row.public_id) || row.name}</a> · 历史分类，待人工审核
+      </li>)}
+    </ul>
+  </details>
   <div class="sm:overflow-x-auto" data-category-tree>
     <table class="admin-table w-full text-left text-sm sm:min-w-[51rem]">
     <thead>
@@ -85,12 +115,14 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
                 ) : c.depth > 0 && <span class="pt-1 text-muted" aria-hidden="true">↳</span>}
                 <a href={`/admin/categories/${c.public_id}/edit`} class="min-w-0 break-words font-medium hover:text-brand">
                   <span class="block">{chineseName(c.public_id) || c.name}</span>
-                  {chineseName(c.public_id) && <span class="block text-xs font-normal text-muted">{c.name}</span>}
+                  {chineseName(c.public_id) && <span class="block text-xs font-normal text-muted">{englishCategoryText(c.name) || '待翻译'}</span>}
                   {!chineseName(c.public_id) && <span class="block text-xs font-normal text-muted">未填写中文名称</span>}
+                  <span class="block text-xs font-normal text-muted">{translationLabels[statuses.get(c.id)?.status ?? (englishCategoryText(c.name) ? 'done' : 'pending')]}</span>
+                  {statuses.get(c.id)?.error && <span class="block text-xs font-normal text-red-700">{statuses.get(c.id)?.error}</span>}
                 </a>
               </div>
             </td>
-            <td data-label="网址标识" class="py-3 pr-4 text-gray-500"><span class="break-all">{c.slug}</span></td>
+            <td data-label="网址标识" class="py-3 pr-4 text-gray-500"><span class="break-all">{c.slug.startsWith(categoryDraftPrefix) ? '待生成' : c.slug}</span></td>
             <td data-label="父级分类" class="py-3 pr-4">
               {c.parent_id != null ? chineseName(byId.get(c.parent_id)?.public_id ?? null) || byId.get(c.parent_id)?.name || '—' : '—'}
             </td>
@@ -107,7 +139,7 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
             </td>
             <td data-label="" class="py-3 text-right">
               <div class="flex flex-wrap justify-end gap-3 text-xs uppercase tracking-widest">
-                {visibleIds.has(c.id) && <a href={collectionPath(c.slug)} target="_blank" rel="noopener" class="text-brand">查看前台</a>}
+                {visibleIds.has(c.id) && <a href={new URL(collectionPath(c.slug), origin).href} target="_blank" rel="noopener" class="text-brand">查看前台</a>}
                 <a href={`/admin/categories/${c.public_id}/edit`} class="text-accent hover:underline">
                   编辑
                 </a>
@@ -120,10 +152,7 @@ const menuRefs = await menuReferencesFor(env.DB, 'category', rows.map((r) => r.i
                   method="POST"
                   action={`/api/admin/categories/${c.public_id}`}
                   data-admin-mutation
-                  data-admin-confirm={menuRefs.has(c.id)
-                      ? '此分类在导航中有链接。删除后链接将隐藏，子分类移至上一级，封面保留在素材库。确定删除？'
-                      : '确定删除此分类？子分类将移至上一级，封面保留在素材库。'
-                  }
+                  data-admin-confirm="确定删除此分类？仍有子分类或关联商品时无法删除，封面将保留在素材库。"
                 >
                   <input type="hidden" name="_action" value="delete" />
                   <button type="submit" class="text-red-600 hover:underline">

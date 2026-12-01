@@ -10,17 +10,31 @@ import { hashPassword } from '../../src/features/auth/password.ts';
 const path = (name) => fileURLToPath(new URL('../../' + name, import.meta.url));
 const dist = process.env.CATALOG_TEST_DIST || path('dist');
 const site = 'https://www.fxfsource.com';
+const fixtureKey = 'category-test-key-not-production';
+const fixtureProvider = `export default { async fetch(request) {
+  if (new URL(request.url).origin !== 'https://api.deepseek.com' || request.headers.get('authorization') !== 'Bearer ${fixtureKey}') return new Response(null, { status: 401 });
+  const payload = await request.json();
+  const copy = JSON.parse(payload.messages[1].content);
+  if (copy.body === '模拟额度不足') return new Response(null, { status: 402 });
+  if (copy.body === '模拟超时') return new Response(null, { status: 504 });
+  const answer = { name: copy.standardName || 'International Training Kits', body: 'Browse the Argentina football shirt collection.',
+    seoTitle: 'Argentina Football Shirts for Teams and Retailers', metaDescription: 'Explore Argentina football shirts for teams and retailers.' };
+  return Response.json({ choices: [{ message: { content: JSON.stringify(answer) } }] });
+} };`;
 const mf = new Miniflare({
+  workers: [{ name: 'shop',
   host: '127.0.0.1', port: 0, modules: true,
   scriptPath: resolve(dist, 'server/entry.mjs'), modulesRoot: resolve(dist, 'server'),
   assets: { directory: resolve(dist, 'client'), binding: 'ASSETS', routerConfig: { has_user_worker: true } },
   compatibilityDate: '2026-07-20', compatibilityFlags: ['nodejs_compat'],
   d1Databases: ['DB'], r2Buckets: ['BUCKET', 'FILES'], kvNamespaces: ['SESSION'],
-  bindings: { AUTH_SECRET: randomUUID(), CANONICAL_ORIGIN: site },
+  bindings: { AUTH_SECRET: randomUUID(), CANONICAL_ORIGIN: site, SECRETS_KEK: Buffer.alloc(32, 9).toString('base64') },
+  outboundService: 'category-fixture-provider',
+  }, { name: 'category-fixture-provider', modules: true, script: fixtureProvider, compatibilityDate: '2026-07-20' }],
 });
 
 try {
-  const db = await mf.getD1Database('DB');
+  const db = await mf.getD1Database('DB', 'shop');
   const baseline = () => db.prepare(`SELECT
     (SELECT COUNT(*) FROM products) AS products,
     (SELECT COUNT(*) FROM categories) AS categories,
@@ -79,6 +93,15 @@ try {
   const review = await html('/admin/products?categoryReview=1');
   assert.match(review, /Argentina Fixture Jersey/);
   assert.match(await html('/admin/categories/new'), /data-media-picker="category-cover"/);
+  assert.equal(await resultLocation('/api/admin/categories', { name_zh: '国家队' }), '/admin/categories');
+  const newNational = await collection('national-teams');
+  assert.equal(newNational.name, 'National Teams');
+  assert.equal(await resultLocation('/api/admin/categories', { name_zh: '阿根廷', parent_id: newNational.public_id }), '/admin/categories');
+  const newArgentina = await collection('argentina');
+  assert.equal(newArgentina.name, 'Argentina');
+  assert.equal(newArgentina.parent_id, newNational.id);
+  assert.equal(await edit(newArgentina, { _action: 'delete' }), '/admin/categories');
+  assert.equal(await edit(newNational, { _action: 'delete' }), '/admin/categories');
 
   const file = new File([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X8pAAAAABJRU5ErkJggg==','base64')], 'cover.png', { type: 'image/png' });
   const upload = new FormData();
@@ -115,7 +138,8 @@ try {
   assert.equal(await collection('third-level'), null);
   assert.match(await html('/admin/categories?q=Argentina'), /Argentina/);
   assert.match(await html('/admin/categories/' + root.public_id + '/edit'), /robots_follow/);
-  assert.ok((await html('/admin/categories')).indexOf('Club Jerseys') < (await html('/admin/categories')).indexOf('National Team Jerseys'));
+  const categoryList = await html('/admin/categories');
+  assert.ok(categoryList.indexOf(`id="category-row-${clubs.id}"`) < categoryList.indexOf(`id="category-row-${root.id}"`));
   assert.equal(await edit(root, { _action: 'position', value: '0' }), '/admin/categories');
   assert.ok((await html('/admin/categories')).indexOf('National Team Jerseys') < (await html('/admin/categories')).indexOf('Club Jerseys'));
   assert.match(await html('/admin/media'), /National Team Jerseys/);
@@ -278,16 +302,16 @@ try {
   const matched = await html('/admin/categories?q=' + encodeURIComponent('青少年训练服'));
   assert.match(matched, /Training Wear/);
   assert.match(matched, /Youth Training/);
-  assert.doesNotMatch(matched, /National Team Jerseys/);
+  assert.doesNotMatch(matched.match(/<table[^>]*>[\s\S]*?<\/table>/u)?.[0] ?? '', /National Team Jerseys/);
   const youthRow = matched.match(new RegExp('<tr[^>]+id="category-row-' + youth.id + '"[^>]*>[^]*?</tr>'))?.[0] ?? '';
   assert.match(youthRow, /data-label="直接关联商品数"[^>]*>2<\/td>/);
   assert.match(youthRow, /data-label="已上架商品数"[^>]*>1<\/td>/);
   const bilingualForm = await html('/admin/categories/' + training.public_id + '/edit');
-  assert.doesNotMatch(bilingualForm, /name="(?:name|description|seo_title|meta_description)"|英文内容|预览已保存的英文页/);
+  assert.doesNotMatch(bilingualForm, /name="(?:name|description|seo_title|meta_description)"/);
   assert.match(bilingualForm, /name="name_zh"[^>]*value="训练服"/);
   assert.match(bilingualForm, /name="seo_title_zh"[^>]*value="足球训练服系列"/);
   assert.match(bilingualForm, /type="url" readonly[^>]*data-category-canonical/);
-  assert.match(bilingualForm, /href="\/zh\/collections\/training-wear\/"/);
+  assert.match(bilingualForm, /href="https:\/\/www\.fxfsource\.com\/collections\/training-wear\/"/);
   assert.match(await html('/collections/training-wear/'), /<title>Soccer Training Wear<\/title>/);
   const localizedTraining = await html('/zh/collections/training-wear/');
   assert.match(localizedTraining, /<title>足球训练服系列<\/title>/);
@@ -303,16 +327,7 @@ try {
   assert.match(newForm, /name="name_zh"[^>]*required/);
   assert.doesNotMatch(newForm, /name="(?:name|description|seo_title|meta_description)"|英文内容/);
   assert.match(await resultLocation('/api/admin/categories', { name_zh: ' ' }), /error=/);
-  assert.equal(await resultLocation('/api/admin/categories', {
-    name_zh: '国家队训练服', description_zh: '训练款分类。',
-    seo_title_zh: '国家队训练服系列', meta_description_zh: '浏览国家队训练服。',
-  }), '/admin/categories');
-  const chineseCategory = await collection('category');
-  assert.equal(chineseCategory.name, '国家队训练服');
-  assert.match(await html('/zh/collections/category/'), /<title>国家队训练服系列<\/title>/);
-  assert.equal(await edit(chineseCategory, { name_zh: '国家队训练球衣', description_zh: '' }), '/admin/categories');
-  assert.equal((await collection('category')).name, '国家队训练球衣');
-  assert.equal((await collection('category')).description, null);
+  assert.match(await resultLocation('/api/admin/categories', { name_zh: '国家队训练服' }), /error=/);
   assert.equal(await edit(training, { ...bilingual, name_zh: '', seo_title_zh: '', meta_description_zh: '' }), '/admin/categories');
   const clearedTraining = await html('/zh/collections/training-wear/');
   assert.match(clearedTraining, /Training Wear/);
@@ -334,6 +349,80 @@ try {
   const freeChild = await create({ name: 'Unassigned Training', slug: 'free-child', parent_id: training.public_id });
   assert.equal(await edit(freeChild, { _action: 'delete' }), '/admin/categories');
   assert.equal(await collection('free-child'), null);
+
+  // Preserve published IDs and links while repairing an old Chinese-only category.
+  await db.prepare("DELETE FROM category_slug_redirects WHERE slug='national-teams' AND category_id=?").bind(root.id).run();
+  await db.prepare("INSERT INTO categories(name,slug,public_id) VALUES ('国家队','category','cat_natz123456')").run();
+  const national = await collection('category');
+  assert.match(await html('/collections/category/'), /name="robots" content="noindex, follow"/);
+  assert.match(await html('/admin/categories'), /标准分类与历史映射预览/);
+  assert.match(await resultLocation('/api/admin/categories', { name_zh: '国家队' }), /error=/);
+  const retryTranslation = (row, confirmed = false) => edit(row, { _action: 'translate', confirm_retranslation: confirmed ? '1' : '' });
+  const job = id => db.prepare('SELECT * FROM category_translation_jobs WHERE category_id=?').bind(id).first();
+  const until = async (read, predicate) => {
+    for (let i = 0; i < 60; i++) {
+      const value = await read();
+      if (predicate(value)) return value;
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    assert.fail('Translation did not reach the expected state: ' + JSON.stringify(await read()));
+  };
+  await retryTranslation(national);
+  await until(() => job(national.id), value => value?.status === 'done');
+  assert.equal((await collection('category')).name, 'National Teams');
+  assert.equal(await edit(national, { name_zh: '国家队', slug: 'national-teams' }), '/admin/categories');
+  assert.equal((await collection('national-teams')).id, national.id);
+  assert.deepEqual(await old('/collections/category/?team=Argentina'), [301, '/collections/national-teams/?team=Argentina']);
+  assert.match(await html('/admin/categories'), /国家队<\/span>\s*<span[^>]*>National Teams/);
+
+  assert.equal(await resultLocation('/api/admin/categories', { name_zh: '俱乐部球队' }), '/admin/categories');
+  assert.equal(await resultLocation('/api/admin/categories', { name_zh: '足球联赛' }), '/admin/categories');
+  const clubTeams = await collection('club-teams');
+  const leagues = await collection('football-leagues');
+  assert.equal(clubTeams.name, 'Club Teams');
+  assert.equal(leagues.name, 'Football Leagues');
+  assert.equal(await resultLocation('/api/admin/categories', { name_zh: '西甲联赛', parent_id: leagues.public_id }), '/admin/categories');
+  assert.match(await resultLocation('/api/admin/categories', { name_zh: '皇家马德里', parent_id: leagues.public_id }), /error=/);
+  assert.equal(await resultLocation('/api/admin/categories', { name_zh: '皇家马德里', parent_id: clubTeams.public_id }), '/admin/categories');
+  assert.equal((await collection('real-madrid')).parent_id, clubTeams.id);
+  assert.match(await edit(clubTeams, { _action: 'delete' }), /error=/);
+
+  const modelConfig = await post('/api/admin/ai-products', { action: 'settings', base: 'https://api.deepseek.com', model: 'category-fixture', text_key: fixtureKey });
+  assert.ok([200, 303].includes(modelConfig.status));
+  const argentina = await collection('argentina');
+  const argentinaCopy = { name_zh: '阿根廷', parent_id: national.public_id, description_zh: '查看阿根廷球衣。', seo_title_zh: '阿根廷足球球衣', meta_description_zh: '浏览阿根廷足球球衣系列。' };
+  await db.prepare("INSERT INTO products(name,slug,price_cents,active,public_id,catalog_category_id) VALUES ('Argentina Taxonomy Fixture','tax-fixture',990,1,'prod_taxfx12345',?)").bind(argentina.id).run();
+  const oldArgLinks = await baseline();
+  assert.equal(await edit(argentina, argentinaCopy), '/admin/categories');
+  await retryTranslation(argentina, true);
+  await until(() => job(argentina.id), value => value?.status === 'done');
+  assert.deepEqual(await baseline(), oldArgLinks);
+  const english = await html('/collections/argentina/');
+  assert.match(english, /<html lang="en">/);
+  assert.match(english, /Argentina Football Shirts for Teams and Retailers/);
+  assert.match(english, /Browse the Argentina football shirt collection\./);
+  assert.match(english, /rel="canonical" href="https:\/\/www\.fxfsource\.com\/collections\/argentina\/"/);
+  assert.match(english, /Argentina Taxonomy Fixture/);
+  assert.doesNotMatch(english, /data-language-switch|hreflang=|查看阿根廷球衣/);
+  assert.match(await html('/collections/national-teams/'), /Argentina Taxonomy Fixture/);
+  assert.match(await html('/sitemap.xml'), /https:\/\/www\.fxfsource\.com\/collections\/argentina\//);
+  const manual = { ...argentinaCopy, save_english: '1', english_name: 'Argentina', english_description: 'Handwritten English description.' };
+  assert.equal(await edit(argentina, manual), '/admin/categories');
+  assert.equal(await edit(argentina, { ...argentinaCopy, description_zh: '模拟额度不足' }), '/admin/categories');
+  assert.equal((await job(argentina.id)).status, 'stale');
+  assert.match(await retryTranslation(argentina), /error=/);
+  await retryTranslation(argentina, true);
+  await until(() => job(argentina.id), value => value?.status === 'failed');
+  assert.match((await job(argentina.id)).error, /402/);
+  assert.equal((await collection('argentina')).description, 'Handwritten English description.');
+  assert.match(await html(`/admin/categories/${argentina.public_id}/edit`), /模拟额度不足|翻译失败/);
+  assert.equal(await edit(argentina, { ...argentinaCopy, description_zh: '模拟超时' }), '/admin/categories');
+  await retryTranslation(argentina, true);
+  await until(() => job(argentina.id), value => value?.status === 'pending' && value.attempts === 1 && /504/.test(value.error));
+  assert.equal((await collection('argentina')).description, 'Handwritten English description.');
+  assert.equal(await edit(argentina, argentinaCopy), '/admin/categories');
+  await retryTranslation(argentina, true);
+  await until(() => job(argentina.id), value => value?.status === 'done');
   const insertPageProducts = (first, last) => db.batch(Array.from({ length: last - first + 1 }, (_, i) => {
     const number = String(first + i).padStart(2, '0');
     return db.prepare('INSERT INTO products (name, slug, price_cents, active, public_id) VALUES (?, ?, 1000, ?, ?)')

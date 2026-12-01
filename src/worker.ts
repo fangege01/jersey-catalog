@@ -8,6 +8,7 @@ import { getStorage } from './features/storage';
 import { getSetting } from './features/settings/db';
 import { processMediaRemovals } from './features/media/removals';
 import { dispatchAiWork, drainAiProductQueue } from './features/ai-products/workflow';
+import { scheduleCategoryTranslations } from './features/categories/translation';
 
 /**
  * Worker entrypoint.
@@ -84,6 +85,7 @@ export default {
   // others. waitUntil keeps the invocation alive for the whole pass.
   scheduled(_controller, _env, ctx) {
     ctx.waitUntil(runScheduledSweeps());
+    scheduleCategoryTranslations(ctx);
     if (env.AI_PRODUCT_QUEUE) {
       // Recover expired leases or a write committed before its queue send.
       ctx.waitUntil(dispatchAiWork().catch(() => console.error('AI queue recovery notification failed')));

@@ -2,8 +2,24 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { sourceCopyStatement, type SourceCopy } from '../i18n/db.ts';
 import type { Product } from '../products/db';
 import { withPublicId } from '../ids/publicId.ts';
+import type { TranslationStatus } from './translationCopy';
 
 export type ChineseCategoryCopy = SourceCopy & { seoTitle: string | null; metaDescription: string | null };
+export type CategoryTranslationChange = { status: TranslationStatus; manual: boolean };
+
+function translationChangeStatement(db: D1Database, publicId: string, change: CategoryTranslationChange) {
+  return db.prepare(`INSERT INTO category_translation_jobs (category_id, revision, status, manual)
+    SELECT id, ?, ?, ? FROM categories WHERE public_id = ?
+    ON CONFLICT(category_id) DO UPDATE SET revision=excluded.revision, status=excluded.status,
+    manual=excluded.manual, attempts=0, available_at=unixepoch(), error=NULL`)
+    .bind(crypto.randomUUID(), change.status, Number(change.manual), publicId);
+}
+
+export async function categoryTranslationStates(db: D1Database) {
+  const { results } = await db.prepare('SELECT category_id, status, manual, error FROM category_translation_jobs')
+    .all<{category_id: number; status: TranslationStatus; manual: number; error: string | null}>();
+  return new Map(results.map(row => [row.category_id, row]));
+}
 
 function categoryCopyStatement(db: D1Database, publicId: string, copy: SourceCopy | ChineseCategoryCopy) {
   if (!('seoTitle' in copy)) return sourceCopyStatement(db, 'category', publicId, copy);
@@ -62,6 +78,7 @@ export interface CategoryFields {
   sort_order?: number;
   robots_index?: number;
   robots_follow?: number;
+  standard_key?: string | null;
 }
 
 export async function listCategories(db: D1Database): Promise<Category[]> {
@@ -73,9 +90,9 @@ export async function listCategories(db: D1Database): Promise<Category[]> {
 
 /** A disabled ancestor also removes its descendants from storefront navigation and indexing. */
 export const VISIBLE_CATEGORIES = `visible(id) AS (
-    SELECT id FROM categories WHERE parent_id IS NULL AND enabled = 1
+    SELECT id FROM categories WHERE parent_id IS NULL AND enabled = 1 AND name <> ''
     UNION
-    SELECT c.id FROM categories c JOIN visible v ON c.parent_id = v.id WHERE c.enabled = 1
+    SELECT c.id FROM categories c JOIN visible v ON c.parent_id = v.id WHERE c.enabled = 1 AND c.name <> ''
   )`;
 
 export async function listPublicCategories(db: D1Database): Promise<Category[]> {
@@ -114,45 +131,48 @@ export async function getCategoriesByPublicIds(
   return results ?? [];
 }
 
-export async function createCategory(db: D1Database, c: CategoryFields, source?: SourceCopy | ChineseCategoryCopy): Promise<number> {
+export async function createCategory(db: D1Database, c: CategoryFields, source?: SourceCopy | ChineseCategoryCopy, change?: CategoryTranslationChange): Promise<number> {
   return withPublicId('category', async (publicId) => {
     const insert = db
-      .prepare(`INSERT INTO categories (name, slug, parent_id, public_id, description, seo_title, meta_description, cover_media_id, enabled, sort_order, robots_index, robots_follow)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+      .prepare(`INSERT INTO categories (name, slug, parent_id, public_id, description, seo_title, meta_description, cover_media_id, enabled, sort_order, robots_index, robots_follow, standard_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
       .bind(c.name, c.slug, c.parent_id, publicId, c.description ?? null, c.seo_title ?? null, c.meta_description ?? null,
-        c.cover_media_id ?? null, c.enabled ?? 1, c.sort_order ?? 0, c.robots_index ?? 1, c.robots_follow ?? 1);
-    const row = source ? (await db.batch<{ id: number }>([insert, categoryCopyStatement(db, publicId, source)]))[0].results[0]
+        c.cover_media_id ?? null, c.enabled ?? 1, c.sort_order ?? 0, c.robots_index ?? 1, c.robots_follow ?? 1, c.standard_key ?? null);
+    const row = source ? (await db.batch<{ id: number }>([insert, categoryCopyStatement(db, publicId, source),
+      ...(change ? [translationChangeStatement(db, publicId, change)] : [])]))[0].results[0]
       : await insert.first<{ id: number }>();
     return row!.id;
   });
 }
 
-export async function updateCategory(db: D1Database, id: number, c: CategoryFields, copy?: { publicId: string; source: SourceCopy | ChineseCategoryCopy }): Promise<void> {
+export async function updateCategory(db: D1Database, id: number, c: CategoryFields, copy?: { publicId: string; source: SourceCopy | ChineseCategoryCopy }, change?: CategoryTranslationChange, preserve: { english?: boolean; slug?: boolean } = {}): Promise<void> {
   const update = db
-    .prepare(`UPDATE categories SET name = ?, slug = ?, parent_id = ?, description = ?, seo_title = ?, meta_description = ?,
+    .prepare(`UPDATE categories SET ${preserve.english ? '' : 'name = ?, description = ?, seo_title = ?, meta_description = ?,'}
+      ${preserve.slug ? '' : 'slug = ?,'} ${c.standard_key === undefined ? '' : 'standard_key = ?,'} parent_id = ?,
       cover_media_id = ?, enabled = ?, sort_order = ?, robots_index = ?, robots_follow = ? WHERE id = ?`)
-    .bind(c.name, c.slug, c.parent_id, c.description ?? null, c.seo_title ?? null, c.meta_description ?? null,
+    .bind(...(preserve.english ? [] : [c.name, c.description ?? null, c.seo_title ?? null, c.meta_description ?? null]),
+      ...(preserve.slug ? [] : [c.slug]), ...(c.standard_key === undefined ? [] : [c.standard_key]), c.parent_id,
       c.cover_media_id ?? null, c.enabled ?? 1, c.sort_order ?? 0, c.robots_index ?? 1, c.robots_follow ?? 1, id);
-  if (copy) await db.batch([update, categoryCopyStatement(db, copy.publicId, copy.source)]);
+  if (copy) await db.batch([update, categoryCopyStatement(db, copy.publicId, copy.source),
+    ...(change ? [translationChangeStatement(db, copy.publicId, change)] : [])]);
   else await update.run();
 }
 
 /**
- * Only unassigned categories can be removed. Reparent their children inside the
- * same batch. A cover is a library reference, so the image stays in the library.
+ * Categories must be unassigned and have no children. A cover is a library reference.
  */
 export async function deleteCategory(db: D1Database, id: number): Promise<boolean> {
   const cat = await getCategory(db, id);
   if (!cat) return false;
   const unassigned = `NOT EXISTS(SELECT 1 FROM product_categories WHERE category_id = ?1)
-    AND NOT EXISTS(SELECT 1 FROM products WHERE catalog_category_id = ?1)`;
-  const results = await db.batch([
-    db.prepare(`UPDATE categories SET parent_id = ?2 WHERE parent_id = ?1 AND ${unassigned}`).bind(id, cat.parent_id),
-    db.prepare(`DELETE FROM categories WHERE id = ?1 AND ${unassigned}`).bind(id),
+    AND NOT EXISTS(SELECT 1 FROM products WHERE catalog_category_id = ?1)
+    AND NOT EXISTS(SELECT 1 FROM categories WHERE parent_id = ?1)`;
+  const results = await db.batch<{ id: number }>([
+    db.prepare(`DELETE FROM categories WHERE id = ?1 AND ${unassigned} RETURNING id`).bind(id),
     db.prepare(`DELETE FROM storefront_translations WHERE entity = 'category' AND public_id = ?1
       AND NOT EXISTS(SELECT 1 FROM categories WHERE id = ?2)`).bind(cat.public_id, id),
   ]);
-  return results[1].meta.changes === 1;
+  return results[0].results[0]?.id === id;
 }
 
 /** All descendant ids of a category, including itself (recursive CTE). */

@@ -5,10 +5,10 @@ import MediaPicker from '../media/MediaPicker.astro';
 import { getMedia } from '../media/db';
 import { mediaUrl } from '../media/url';
 import { getConfig } from '../../config';
-import { publicOrigin } from '../http/origin';
+import { categoryOrigin } from './origin';
 import { collectionPath } from './db';
-import { localizedHref } from '../i18n/locale';
 import { translations, type Translation } from '../i18n/db';
+import { categoryDraftPrefix, categoryEnglishName, categorySlugCandidate, englishCategoryText, translationLabels, type TranslationStatus } from './translationCopy';
 
 interface Props {
   action: string;
@@ -19,16 +19,20 @@ interface Props {
   /** Valid parent choices (depth-tagged). For edit, excludes self + descendants. */
   parentOptions: CategoryOption[];
   error?: string | null;
+  translation?: { status: TranslationStatus; manual: number; error: string | null };
 }
 
-const { action, submitLabel, category = null, chinese, publiclyVisible, parentOptions, error = null } = Astro.props;
+const { action, submitLabel, category = null, chinese, publiclyVisible, parentOptions, error = null, translation } = Astro.props;
 const [cover, parentCopy] = await Promise.all([
   category?.cover_media_id ? getMedia(env.DB, category.cover_media_id) : null,
   translations(env.DB, 'zh-CN', 'category', parentOptions.map((parent) => parent.public_id)),
 ]);
-const origin = publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
-const savedPath = category ? collectionPath(category.slug) : null;
+const origin = categoryOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
+const savedSlug = category?.slug.startsWith(categoryDraftPrefix) ? '' : category?.slug ?? '';
+const savedPath = savedSlug ? collectionPath(savedSlug) : null;
 const canonical = savedPath ? new URL(savedPath, origin).href : null;
+const status = translation?.status ?? (englishCategoryText(category?.name) ? 'done' : 'pending');
+const suggestedSlug = categorySlugCandidate(categoryEnglishName(chinese?.title ?? category?.name ?? ''));
 const inputClass =
   'mt-1 w-full rounded-md border border-line px-3 py-2 focus:border-brand focus:outline-none';
 ---
@@ -36,7 +40,7 @@ const inputClass =
 <form method="POST" action={action} class="mx-auto max-w-5xl space-y-5" data-admin-mutation data-category-form>
   {
     error && (
-      <p class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+      <p data-admin-mutation-error class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
         {error}
       </p>
     )
@@ -47,8 +51,9 @@ const inputClass =
     <label class="block text-sm font-medium" for="slug">
       网址别名（Slug）
     </label>
-    <input id="slug" name="slug" type="text" value={category?.slug ?? ''} placeholder="例如 premier-league" class={inputClass} aria-describedby="category-slug-help" />
+    <input id="slug" name="slug" type="text" maxlength="110" value={savedSlug} placeholder="例如 premier-league" class={inputClass} aria-describedby="category-slug-help" />
     <p id="category-slug-help" class="mt-1 text-xs text-muted">使用小写英文字母、数字和连字符。新分类留空时自动生成，已保存分类留空时沿用原网址别名。</p>
+    {savedSlug === 'category' && suggestedSlug && <button type="button" data-suggest-slug={suggestedSlug} class="text-sm text-brand">使用 {suggestedSlug}，保存后旧网址自动跳转</button>}
   </div>
 
   <div>
@@ -87,6 +92,24 @@ const inputClass =
     </label>
   </fieldset>
 
+  {category && <details class="space-y-3 rounded-lg border border-line bg-paper p-4" open={status === 'failed'}>
+    <summary class="cursor-pointer text-sm font-semibold">英文译文 · {translationLabels[status]}</summary>
+    {translation?.error && <p role="status" class="text-sm text-red-700">{translation.error}</p>}
+    <label class="block text-sm">英文名称
+      <input class={inputClass} name="english_name" maxlength="150" value={englishCategoryText(category.name)} />
+    </label>
+    <label class="block text-sm">英文分类介绍
+      <textarea class={inputClass} name="english_description" rows="4" maxlength="4000">{englishCategoryText(category.description)}</textarea>
+    </label>
+    <label class="block text-sm">英文 SEO 标题（建议 50–60 个字符）
+      <input class={inputClass} name="english_seo_title" maxlength="200" value={englishCategoryText(category.seo_title)} />
+    </label>
+    <label class="block text-sm">英文 SEO 描述（建议 140–160 个字符）
+      <textarea class={inputClass} name="english_meta_description" rows="3" maxlength="500">{englishCategoryText(category.meta_description)}</textarea>
+    </label>
+    <label class="block text-sm"><input type="checkbox" name="save_english" value="1" /> 保存上述人工译文</label>
+  </details>}
+
   <fieldset class="min-w-0 space-y-4 rounded-lg border border-line bg-paper p-4">
       <legend class="px-2 text-sm font-semibold">分类展示和收录</legend>
       <div data-category-cover class="space-y-2">
@@ -99,11 +122,11 @@ const inputClass =
       </div>
       <label class="block text-sm">Canonical（只读预览）
         <input type="url" readonly data-category-canonical data-base={new URL('/collections/', origin).href}
-          data-saved-slug={category?.slug} value={canonical ?? ''} placeholder="填写网址别名或分类名称后预览" class={inputClass} />
+          data-saved-slug={savedSlug} value={canonical ?? ''} placeholder="等待译文生成，或手动填写英文网址别名" class={inputClass} />
       </label>
       <p class="text-xs text-muted">最终规范网址以保存结果为准。</p>
       {savedPath && publiclyVisible && <div class="flex flex-wrap gap-4 text-sm text-brand">
-        <a href={localizedHref(savedPath, 'zh-CN')} target="_blank" rel="noopener">预览已保存的中文页 ↗</a>
+        <a href={new URL(savedPath, origin).href} target="_blank" rel="noopener">预览已保存的英文页 ↗</a>
       </div>}
       <div class="grid grid-cols-2 gap-4">
         <label class="text-sm">收录
@@ -140,8 +163,14 @@ const inputClass =
   </div>
 </form>
 
+{category && <form method="POST" action={action} data-admin-mutation class="mx-auto mt-4 max-w-5xl text-sm">
+  <input type="hidden" name="_action" value="translate" />
+  {translation?.manual === 1 && <label class="mr-3"><input type="checkbox" name="confirm_retranslation" value="1" required /> 确认用成功的新译文替换人工译文</label>}
+  <button type="submit" class="rounded-md border border-line px-3 py-2" disabled={status === 'pending' && !!translation || status === 'running'}>重新翻译已保存的中文内容</button>
+</form>}
+
 <script>
-  import { categorySlugBase } from './slug';
+  import { categoryEnglishName, categorySlugCandidate, validManualCategorySlug } from './translationCopy';
 
   const categoryForm = document.querySelector('[data-category-form]');
   const canonical = categoryForm?.querySelector<HTMLInputElement>('[data-category-canonical]');
@@ -151,11 +180,15 @@ const inputClass =
     const preview = () => {
       const saved = canonical.dataset.savedSlug;
       const manual = slug.value.trim();
-      const proposed = manual === saved ? saved : manual ? categorySlugBase(manual) : saved || (name.value.trim() && categorySlugBase(name.value));
+      const proposed = saved && manual === saved ? saved : manual ? (validManualCategorySlug(manual) ? manual : '') : saved || categorySlugCandidate(categoryEnglishName(name.value));
       canonical.value = proposed ? canonical.dataset.base + proposed + '/' : '';
     };
     slug.addEventListener('input', preview);
     name.addEventListener('input', preview);
+    categoryForm?.querySelector<HTMLButtonElement>('[data-suggest-slug]')?.addEventListener('click', (event) => {
+      slug.value = (event.currentTarget as HTMLButtonElement).dataset.suggestSlug ?? '';
+      preview();
+    });
   }
 
   const cover = document.querySelector('[data-category-cover]');

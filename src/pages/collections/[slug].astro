@@ -7,7 +7,8 @@ import { collectionPath, listPublicCategories } from '../../features/categories/
 import { getMedia } from '../../features/media/db';
 import { mediaUrl } from '../../features/media/url';
 import { getConfig } from '../../config';
-import { publicOrigin } from '../../features/http/origin';
+import { categoryOrigin } from '../../features/categories/origin';
+import { englishCategoryText } from '../../features/categories/translationCopy';
 import { originalStorefrontPath } from '../../features/i18n/locale';
 import { translations } from '../../features/i18n/db';
 import { queryHref } from '../../pagination';
@@ -32,18 +33,19 @@ const [cover, copy, catalog, categories] = await Promise.all([
 if (query.page > catalog.totalPages) return new Response('Not found', { status: 404 });
 addCacheTags(Astro.response.headers, productCacheTags(catalog.products.map((product) => product.public_id)));
 const categoryCopy = copy.get(category.public_id ?? '');
-const name = categoryCopy?.title || category.name;
-const origin = publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
+const englishName = englishCategoryText(category.name);
+const name = categoryCopy?.title || englishName || 'Product collection';
+const origin = categoryOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
 const canonical = new URL(queryHref(path, { page: !query.facetView && query.page > 1 ? query.page : undefined }), origin).href;
-const robots = [query.facetView || category.robots_index === 0 ? 'noindex' : 'index', category.robots_follow === 0 ? 'nofollow' : 'follow'].join(', ');
+const robots = [!englishName || query.facetView || category.robots_index === 0 ? 'noindex' : 'index', category.robots_follow === 0 ? 'nofollow' : 'follow'].join(', ');
 const image = cover ? mediaUrl(cover.image_key, getConfig().images.baseUrl) : undefined;
-const manualTitle = locale === 'en' ? category.seo_title : categoryCopy?.seoTitle;
-const manualMeta = locale === 'en' ? category.meta_description : categoryCopy?.metaDescription;
-const generatedMeta = defaultProductMeta(categoryCopy?.body ?? category.description ?? null);
+const manualTitle = locale === 'en' ? englishCategoryText(category.seo_title) : categoryCopy?.seoTitle;
+const manualMeta = locale === 'en' ? englishCategoryText(category.meta_description) : categoryCopy?.metaDescription;
+const generatedMeta = defaultProductMeta(categoryCopy?.body ?? englishCategoryText(category.description));
 if (query.facetView) Astro.response.headers.set('cache-control', 'private, no-store');
 ---
 <Layout title={manualTitle || name} exactTitle={!!manualTitle} description={manualMeta || generatedMeta || undefined}
   exactDescription={!!manualMeta} showNonIndexableDescription={locale === 'zh-CN' && !!manualMeta}
-  image={image} imageAlt={name} canonical={canonical} robots={robots}>
+  image={image} imageAlt={name} canonical={canonical} robots={robots} omitLanguageAlternates>
   <CollectionView {origin} {category} {categories} {cover} {catalog} />
 </Layout>
