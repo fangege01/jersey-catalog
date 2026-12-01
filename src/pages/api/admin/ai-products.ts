@@ -132,12 +132,26 @@ export const POST:APIRoute=async({request,redirect})=>{
       return success('已重新读取来源并生成正文建议，请核对后使用。');
     }
     if(action==='refresh-seo'){
+      const source=JSON.parse(job.source_json??'null') as SourceProduct|null;
+      if(!source)throw new Error('缺少来源资料，无法保存 SEO 建议。');
       const [settings,key]=await Promise.all([workflowSettings(),modelKey()]);
       if(settings.test?.text!=='已连接')throw new Error('请先通过 DeepSeek 文字模型测试。');
       const copy=await refreshSeoCopy(settings,key,product.name,product.description);
+      const {name,description,seo_title,meta_description}=product;
+      const updated=await env.DB.prepare('UPDATE ai_product_jobs SET source_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND source_json IS ?')
+        .bind(JSON.stringify({...source,seoSuggestion:{...copy,baseline:{name,description,seo_title,meta_description}}}),jobId,job.source_json).run();
+      if(!updated.meta.changes)throw new Error('任务已变化，请刷新后重试。');
+      return success('SEO 建议已生成，请核对后应用。');
+    }
+    if(action==='apply-seo'){
+      const source=JSON.parse(job.source_json??'null') as SourceProduct|null;
+      const copy=source?.seoSuggestion;
+      if(!copy)throw new Error('请先生成 SEO 建议。');
+      const {name,description,seo_title,meta_description}=copy.baseline;
       const updated=await env.DB.prepare(`UPDATE products SET name=?,seo_title=?,meta_description=?
-        WHERE id=? AND active=0 AND name=? AND description IS ? AND seo_title IS ? AND meta_description IS ?`)
-        .bind(copy.name,copy.seoTitle,copy.metaDescription,product.id,product.name,product.description,product.seo_title,product.meta_description).run();
+        WHERE id=? AND active=0 AND name=? AND description IS ? AND seo_title IS ? AND meta_description IS ?
+        AND EXISTS(SELECT 1 FROM ai_product_jobs WHERE id=? AND product_id=? AND source_json IS ?)`)
+        .bind(copy.name,copy.seoTitle,copy.metaDescription,product.id,name,description,seo_title,meta_description,jobId,product.id,job.source_json).run();
       if(!updated.meta.changes)throw new Error('草稿已被修改，请刷新后重试。');
       return success('商品标题和 SEO 文案已更新，请核对新标题。');
     }

@@ -65,7 +65,19 @@ const mock=async request=>{
       }
       return MockResponse.json({choices:[{message:{content:JSON.stringify({blocks:blocks.map(({id,text})=>({id,text:edits[text]})).reverse()})}}]});
     }
-    const answer=body.messages[0].content.includes('exact challenge')?{check:JSON.parse(input).challenge}:
+    const phase=image?null:JSON.parse(input).phase;
+    const scores=[25,20,20,15,10,10].map(score=>({score,reason:'Fixture evidence supports this dimension.'}));
+    const answer=phase==='strategy'?{team:'Argentina',featured:['d2','i1'],specifications:['d3','d5'],conflicts:[]}:
+      phase==='review'?{title:scores,description:scores,titleIssues:[{quote:'1:1 Thai quality',reason:'The reviewer repeated a source-only claim.'}],descriptionIssues:[]}:
+      phase==='seo'?{
+        seoTitle:'Argentina 2026 Edition 03 Geometric Football Shirt',
+        metaDescription:'Discover the geometric chest panels on this Argentina 2026 football shirt. Edition 03 combines a blue design with short sleeves and sizes S–4XL.',
+      }:
+      phase==='draft'?{
+        name:{text:'Argentina 2026 Special Edition 03 Blue Geometric Football Shirt',evidence:['title','d2']},
+        intro:{text:'Blue panels form a geometric design across the chest of this Argentina 2026 football shirt.',evidence:['d2']},
+        design:[{text:'Available in sizes S–4XL.',evidence:['d3']},{text:'Finished with short sleeves.',evidence:['d5']}],
+      }:body.messages[0].content.includes('exact challenge')?{check:JSON.parse(input).challenge}:
       body.messages[0].content.includes('Polish the saved English catalog copy')?{
         name:'Argentina 2026 Special Edition 03 Football Shirt – Blue with Purple and White Swirling Patterns',
         seoTitle:'Argentina 2026 Special Edition 03 Football Shirt | Blue Swirl Pattern',
@@ -175,7 +187,10 @@ try{
   assert.match(acquired.description,/Save \$1\.50/);
   assert.doesNotMatch(acquired.description,/Related item|Hidden source text|Ignore all previous instructions/);
   assert.match(acquired.detailReview.markdown,/Available in sizes S–4XL/);
-  assert.equal(acquired.detailReview.skipped,7);
+  assert.equal(acquired.editorial.attempts,1);
+  assert.equal(acquired.editorial.audit.title.score,100);
+  assert.equal(acquired.editorial.audit.description.score,100);
+  assert.equal(acquired.editorial.audit.requiresReview,true);
   assert.deepEqual(JSON.parse(first.source_json).offers,[
     {amount:14,currency:'USD',min:1,max:9},
     {amount:49.99,currency:'USD',min:10,max:null},
@@ -196,10 +211,9 @@ try{
   assert.equal(draft.active,0);
   assert.equal(draft.price_cents,0);
   assert.equal(draft.release_year,2026);
-  assert.match(draft.description,/Pricing is pending confirmation/);
-  assert.match(draft.description,/Geometric blue panels define the chest\.[\s\S]*Available in sizes S–4XL\.[\s\S]*## Fit and Finish\n\n- Finished with short sleeves\.\n- The chest uses a panelled design\./);
+  assert.match(draft.description,/## Product Introduction[\s\S]*## Design Details[\s\S]*Available in sizes S–4XL\.[\s\S]*Finished with short sleeves\./);
   assert.doesNotMatch(draft.description,/Competitor Express|Competitor offer only|\$1\.50/);
-  assert.doesNotMatch(draft.description,/\$14/);
+  for(const saving of [2,4,5])assert.ok(draft.description.includes('Save US$'+saving+' per piece'));
   const defaults=JSON.parse(draft.detail_sections);
   assert.deepEqual(defaults.source,defaults.english);
   assert.match(defaults.source.quoteNote,/Customization/);
@@ -208,12 +222,14 @@ try{
   assert.match(draft.description,/DHL with tracking/);
   assert.match(draft.description,/Name and number printing:\*\* \+\$1 per piece/);
   assert.match(draft.description,/Sponsor logo printing:\*\* \+\$1–\$2 per piece/);
-  assert.match(draft.description,/\*\*Contact us via WhatsApp with your order quantity/);
-  assert.doesNotMatch(draft.description,/## Contact Us|Authentic 1:1/);
+  assert.match(draft.description,/## Contact Us\n\nContact us via WhatsApp with your order quantity/);
+  assert.doesNotMatch(draft.description,/Authentic 1:1/);
   assert.ok(draft.seo_title&&draft.meta_description);
-  assert.equal(draft.name,'Argentina 2026 Special Edition 03 Football Shirt');
-  assert.equal(draft.seo_title,draft.name);
+  assert.equal(draft.name,'Argentina 2026 Special Edition 03 Blue Geometric Football Shirt');
+  assert.notEqual(draft.seo_title,draft.name);
   await successful(operation({action:'refresh-seo',job:first.id}));
+  assert.equal(await db.prepare('SELECT name FROM products WHERE id=?').bind(draft.id).first('name'),draft.name);
+  await successful(operation({action:'apply-seo',job:first.id}));
   const optimized=await db.prepare('SELECT name,seo_title,description,slug,price_cents FROM products WHERE id=?').bind(draft.id).first();
   assert.equal(optimized.name,'Argentina 2026 Special Edition 03 Football Shirt');
   assert.equal(optimized.seo_title,optimized.name);
@@ -299,13 +315,13 @@ try{
   assert.deepEqual(await db.prepare('SELECT active,price_cents,catalog_category_id FROM products WHERE id=?').bind(draft.id).first(),
     {active:1,price_cents:1200,catalog_category_id:parent.id});
   const description=await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description');
-  assert.match(description,/\*\*Starting unit price:\*\* \$8\.00 per piece for orders of 200\+ pieces\./);
+  assert.match(description,/200\+ pieces: US\$8 per piece \(Save US\$4 per piece\)/);
   assert.doesNotMatch(description,/\$12\.00|\$10\.00|\$1\.50|For 100\+ pieces/);
   assert.match(description,/Merchant wording\./);
   await post(product,{...form,description,price:'13',wholesale_200:'7'});
   const revised=await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description');
-  assert.match(revised,/\*\*Starting unit price:\*\* \$7\.00 per piece for orders of 200\+ pieces\./);
-  assert.doesNotMatch(revised,/\$13\.00|\$8\.00/);
+  assert.match(revised,/200\+ pieces: US\$7 per piece \(Save US\$6 per piece\)/);
+  assert.doesNotMatch(revised,/US\$8 per piece/);
   assert.match(revised,/Merchant wording\./);
   assert.equal((await request('/products/'+draft.slug)).status,200);
   const publicHtml=await(await request('/products/'+draft.slug)).text();

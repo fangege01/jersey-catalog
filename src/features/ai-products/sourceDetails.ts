@@ -76,7 +76,21 @@ export async function readSourceDetails(bytes: Uint8Array<ArrayBuffer>): Promise
     } })
     .transform(new Response(bytes)).text();
   flushLoose();
-  return candidates.map(candidate => ({ ...candidate, blocks: candidate.blocks.map(block => ({ ...block, text: normalizedText(block.text) })).filter(block => block.text) }))
-    .filter(candidate => candidate.blocks.some(block => block.kind !== 'heading'))
-    .sort((a, b) => b.blocks.reduce((sum, block) => sum + block.text.length, 0) - a.blocks.reduce((sum, block) => sum + block.text.length, 0))[0];
+  const sections = candidates.filter(candidate => candidate.blocks.length);
+  const seen = new Set<string>();
+  const blocks: DetailBlock[] = [];
+  let length = 0;
+  let incomplete = sections.some(section => section.incomplete);
+  for (const section of sections) {
+    for (const block of section.blocks) {
+      const text = normalizedText(block.text);
+      const key = `${block.kind}:${text}`;
+      if (!text || seen.has(key)) continue;
+      if (blocks.length >= 100 || length + text.length > 22000) { incomplete = true; continue; }
+      seen.add(key);
+      length += text.length;
+      blocks.push({ kind: block.kind, text });
+    }
+  }
+  return blocks.some(block => block.kind !== 'heading') ? { blocks, incomplete } : undefined;
 }

@@ -2,6 +2,7 @@ import { productImageFormat } from '../products/webp';
 import { readImageDimensions } from '../media/dimensions';
 import { readSourcePrices, readVisibleSourcePrices, type PriceReference } from './sourcePricing';
 import { readSourceDetails, type SourceDetails } from './sourceDetails';
+import type { EditorialState } from './editorial';
 export type { PriceReference } from './sourcePricing';
 
 const MAX_HTML = 2 * 1024 * 1024;
@@ -162,9 +163,15 @@ export interface SourceProduct {
   description: string;
   details?: SourceDetails;
   detailReview?: { markdown: string; skipped: number };
+  editorial?: EditorialState;
+  seoSuggestion?: {
+    name: string; seoTitle: string; metaDescription: string;
+    baseline: { name: string; description: string | null; seo_title: string | null; meta_description: string | null };
+  };
   facts: Record<string, string>;
   images: string[];
   offers: PriceReference[];
+  collectionGaps?: string[];
 }
 
 export async function collectProduct(raw: string, hosts: readonly string[], imageHosts: readonly string[]): Promise<SourceProduct> {
@@ -238,16 +245,18 @@ export async function collectProduct(raw: string, hosts: readonly string[], imag
       (!foundDescription && !item)) {
     throw new Error('商品页面读取失败，请检查链接或手动补充商品资料。');
   }
-  const possible = [...many(item?.image).flatMap(v => {
+  const possible = [...gallery, ...many(item?.image).flatMap(v => {
     const image = object(v);
     return typeof v === 'string' ? [v] : [trim(image?.contentUrl ?? image?.url, 2048)];
-  }), ...gallery, ...ogImages];
-  const images = [...new Set(possible.flatMap(value => {
+  }), ...ogImages];
+  const usable = possible.filter(Boolean).flatMap(value => {
     try {
       if(value) return [publicSourceUrl(value,imageHosts,url.href).href];
     } catch { /* discard malformed image links */ }
     return [];
-  }))].slice(0, MAX_SOURCE_IMAGES);
+  });
+  const unique = [...new Set(usable)];
+  const images = unique.slice(0, MAX_SOURCE_IMAGES);
   const facts: Record<string,string> = {};
   for (const property of many(item?.additionalProperty).slice(0,30)) {
     const attribute = object(property);
@@ -261,7 +270,12 @@ export async function collectProduct(raw: string, hosts: readonly string[], imag
   }
   const prices = [...readSourcePrices(item?.offers), ...priceTables.flatMap(readVisibleSourcePrices)];
   const offers = [...new Map(prices.map(price => [JSON.stringify(price), price])).values()];
-  return { title: foundTitle, description: foundDescription, details, facts, images, offers };
+  const collectionGaps = [
+    ...(!foundDescription ? ['来源商品介绍缺失'] : []), ...(details?.incomplete ? ['来源正文达到读取上限，请核对未收录段落'] : []),
+    ...(unique.length > images.length ? ['来源图片数量超过分析上限'] : []),
+    ...(usable.length < possible.filter(Boolean).length ? ['部分来源图片链接不可用或主机未获批准'] : []),
+  ];
+  return { title: foundTitle, description: foundDescription, details, facts, images, offers, collectionGaps };
 }
 
 export async function readSourceImage(raw: string, hosts: readonly string[]) {

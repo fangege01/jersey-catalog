@@ -5,8 +5,10 @@ import { uniqueSlug } from '../products/slug';
 import { defaultProductDetailCopy } from '../products/detailSections';
 import { productImageFormat } from '../products/webp';
 import { collectProduct, readSourceImage, RetryableSourceError, type SourceProduct } from './source';
-import { generateCopy, visualProvider, type ImageFacts } from './models';
-import { modelKey, workflowSettings } from './settings';
+import { visualProvider, type ImageFacts } from './models';
+import { advanceEditorial, editorialCopy } from './editorial';
+import { aiProductDescription } from './descriptionCopy';
+import { defaultDraftWholesaleUsd, modelKey, workflowSettings } from './settings';
 
 export interface ReferencePhoto { url:string; objectKey?:string; facts?:ImageFacts; error?:string }
 export interface WorkflowJob {
@@ -18,6 +20,14 @@ export interface ImageReview {
   image_id:number; image_key:string; state:'queued'|'running'|'ready'|'failed';
   analysis_json:string|null; reference_index:number|null; match_level:'high'|'medium'|'low'|null;
   reviewed_alt:string|null; error:string|null; retries:number;
+}
+
+function sameSourceProduct(left:string,right:string|null) {
+  if(!right) return false;
+  if(left===right) return true;
+  const a=new URL(left), b=new URL(right);
+  const slug=a.searchParams.get('slug');
+  return !!slug && a.origin===b.origin && a.pathname===b.pathname && slug===b.searchParams.get('slug');
 }
 
 export function workflowError(error:unknown) {
@@ -90,7 +100,7 @@ async function completeJob(job:WorkflowJob, lease:string) {
         return false;
       } catch(error){
         delete photo.facts;
-        if(error instanceof RetryableSourceError) return true;
+        if(error instanceof RetryableSourceError && job.retries<3) return true;
         photo.error=workflowError(error);
         return false;
       }
@@ -101,23 +111,37 @@ async function completeJob(job:WorkflowJob, lease:string) {
       throw new RetryableSourceError('来源图片或视觉服务暂时不可用，稍后重试。');
     }
     const pending=photos.some(photo=>!photo.facts&&!photo.error);
-    const error=!pending&&photos.every(photo=>!photo.facts) ? '来源图片全部分析失败，请检查图片域名和视觉模型后重试。' : null;
-    await env.DB.prepare("UPDATE ai_product_jobs SET reference_json=?,stage=?,status=?,error=?,lease=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease=?")
-      .bind(JSON.stringify(photos),pending||error?'reference':'copy',error?'failed':'queued',error,job.id,lease).run();
+    await env.DB.prepare("UPDATE ai_product_jobs SET reference_json=?,stage=?,status='queued',error=NULL,lease=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease=?")
+      .bind(JSON.stringify(photos),pending?'reference':'copy',job.id,lease).run();
     return;
   }
   if(job.stage!=='copy') return;
-  const copy=await generateCopy(settings,key,source,photos.flatMap(photo=>photo.facts?[photo.facts]:[]));
-  const year=copy.releaseYear;
+  const identity=source.editorial?.identity;
+  const neighbors=identity?.team&&identity.year ? (await env.DB.prepare(
+    'SELECT p.name, substr(p.description,1,1200) AS description,j.source_url FROM products p LEFT JOIN ai_product_jobs j ON j.product_id=p.id WHERE p.release_year=? AND instr(lower(p.name),lower(?))>0 ORDER BY p.id DESC LIMIT 32')
+    .bind(Number(identity.year),identity.team).all<{name:string;description:string|null;source_url:string|null}>()).results
+    .filter(row=>!sameSourceProduct(job.source_url,row.source_url)).slice(0,24)
+    .map(({name,description})=>({name,description})) : [];
+  const editorial=await advanceEditorial(settings,key,source,photos,neighbors);
+  source.editorial=editorial;
+  if(!editorial.audit||editorial.regenerate){
+    await env.DB.prepare("UPDATE ai_product_jobs SET source_json=?,status='queued',error=NULL,lease=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease=?")
+      .bind(JSON.stringify(source),job.id,lease).run();
+    return;
+  }
+  const copy=editorialCopy(editorial,settings.banned);
+  if(!copy) throw new Error('缺少商品策划结果，请重试。');
   const slug=await uniqueSlug(env.DB,copy.slug);
   const publicId=generatePublicId('product');
   const currency=getConfig().currency;
   const details=JSON.stringify({source:defaultProductDetailCopy,english:defaultProductDetailCopy});
+  const [base,...tiers]=settings.draftWholesaleUsd??defaultDraftWholesaleUsd;
+  const description=aiProductDescription(copy.markdown,settings.policies,{price_cents:base,wholesale_prices:JSON.stringify(tiers),currency:'USD'});
   await env.DB.batch([
     env.DB.prepare("INSERT INTO products(public_id,name,slug,description,price_cents,currency,active,release_year,seo_title,meta_description,detail_sections) SELECT ?,?,?,?,0,?,0,?,?,?,? WHERE EXISTS(SELECT 1 FROM ai_product_jobs WHERE id=? AND lease=? AND product_id IS NULL)")
-      .bind(publicId,copy.name,slug,copy.description,currency,year,copy.seoTitle,copy.metaDescription,details,job.id,lease),
+      .bind(publicId,copy.name,slug,description,currency,copy.year,copy.seoTitle,copy.metaDescription,details,job.id,lease),
     env.DB.prepare("UPDATE ai_product_jobs SET product_id=(SELECT id FROM products WHERE public_id=?),source_json=?,stage='done',status='done',error=NULL,lease=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease=? AND product_id IS NULL")
-      .bind(publicId,JSON.stringify({...source,detailReview:copy.detailReview}),job.id,lease),
+      .bind(publicId,JSON.stringify({...source,detailReview:{markdown:copy.markdown,skipped:0}}),job.id,lease),
   ]);
 }
 

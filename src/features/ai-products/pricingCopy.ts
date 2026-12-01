@@ -11,17 +11,20 @@ export function syncWholesaleDescription(description: string | null,
   product: Pick<Product, 'price_cents' | 'wholesale_prices' | 'currency'>, chinese = false) {
   const prices = [product.price_cents, ...readWholesalePrices(product.wholesale_prices)];
   const heading = chinese ? '批发定价' : 'Wholesale Pricing';
-  const minimum = prices.reduce<number | null>((best, price, index) =>
-    price && price > 0 && (best === null || price < prices[best]!) ? index : best, null);
   const confirmed = [`## ${heading}`, ''];
-  if (minimum === null) {
+  if (!prices.some(price => price && price > 0)) {
     confirmed.push(chinese ? '报价待确认。' : 'Pricing is pending confirmation.');
   } else {
-    const amount = formatMoney(prices[minimum]!, product.currency);
-    const range = wholesaleRanges[minimum];
-    confirmed.push(chinese ? '批发单价按采购数量计算，具体报价请见上方价目表。' : 'Wholesale rates vary by order quantity. See the pricing table above for the full breakdown.', '',
-      chinese ? `- **批发起价**为每件 ${amount}（${range} 件档）。`
-        : `- **Starting unit price:** ${amount} per piece for orders of ${range} pieces.`);
+    const money = (price: number) => product.currency.toUpperCase() === 'USD'
+      ? `US$${(price / 100).toFixed(price % 100 ? 2 : 0)}` : formatMoney(price, product.currency);
+    confirmed.push(chinese ? '批发单价按采购数量计算。' : 'Our tiered wholesale pricing offers better value for larger orders:', '');
+    prices.forEach((price, index) => {
+      if (!price || price < 0) return;
+      const saving = prices[0] ? prices[0] - price : 0;
+      const range = wholesaleRanges[index];
+      confirmed.push(chinese ? `- ${range} 件：每件 ${money(price)}${saving > 0 ? `（每件省 ${money(saving)}）` : ''}`
+        : `- ${range} pieces: ${money(price)} per piece${saving > 0 ? ` (Save ${money(saving)} per piece)` : ''}`);
+    });
   }
   const lines = productMarkdownSource(description ?? '').replace(/\r\n?/gu, '\n').split('\n');
   const output: string[] = [];

@@ -19,6 +19,6 @@ export function aiProductDescription(productText: string, policies: WorkflowSett
     '## Wholesale Pricing\n\nPricing is pending confirmation.',
     '## Customization\n\n'+customization,
     '## Shipping & Delivery\n\n'+[shipping,ddp].filter(Boolean).map(plainCopy).join(' '),
-    `**Contact us via ${whatsapp} with your order quantity, destination and customization needs for a wholesale quote.**`,
+    `## Contact Us\n\nContact us via ${whatsapp} with your order quantity and customization requirements for a precise wholesale quotation.`,
   ].filter(Boolean).join('\n\n'),pricing);
 }

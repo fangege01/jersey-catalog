@@ -5,7 +5,8 @@ import { getConfig } from '../../config';
 import { vaultReady } from '../../features/secrets/store';
 import { getProduct, listProductImages } from '../../features/products/db';
 import { mediaUrl } from '../../features/media/url';
-import { policies, workflowSettings } from '../../features/ai-products/settings';
+import { defaultDraftWholesaleUsd, policies, workflowSettings } from '../../features/ai-products/settings';
+import { editorialEvidence } from '../../features/ai-products/editorial';
 import { publicationIssues, suggestedTiers } from '../../features/ai-products/review';
 import { aiProductDescription } from '../../features/ai-products/descriptionCopy';
 import { productMarkdownSource } from '../../features/products/richFormat';
@@ -23,9 +24,17 @@ const job=/^[a-f0-9-]{36}$/u.test(rawId)?await env.DB.prepare('SELECT * FROM ai_
 const product=job?.product_id?await getProduct(env.DB,job.product_id):null;
 const ready=!!product&&!product.active;
 const source=job?.source_json?JSON.parse(job.source_json) as SourceProduct:null;
+const quote=settings.draftWholesaleUsd??defaultDraftWholesaleUsd;
+const suggestedPricing={price_cents:quote[0],wholesale_prices:JSON.stringify(quote.slice(1)),currency:'USD'} as const;
 const suggestedDescription=product&&source?.detailReview?.markdown
-  ? productMarkdownSource(aiProductDescription(source.detailReview.markdown,settings.policies,product)) : '';
+  ? productMarkdownSource(aiProductDescription(source.detailReview.markdown,settings.policies,product.price_cents>0?product:suggestedPricing)) : '';
 const references=job?JSON.parse(job.reference_json) as ReferencePhoto[]:[];
+const assessment=source?.editorial?.audit;
+const evidence=source?.editorial?editorialEvidence(source,references):[];
+const scoreCards=assessment?[
+  ['商品标题',assessment.title,['商品理解','设计特点','同系列差异化','SEO 相关性','英文可读性','信息完整性']],
+  ['商品描述',assessment.description,['事实准确性','设计卖点','信息完整性','英文可读性','批发表达','原创性']],
+] as const:[];
 const gallery=product?await listProductImages(env.DB,product.id):[];
 const rows=product?await env.DB.prepare('SELECT r.* FROM ai_product_image_reviews r JOIN product_images i ON i.id=r.image_id WHERE i.product_id=?').bind(product.id).all<ImageReview>():null;
 const reviews=new Map(rows?.results.map(row=>[row.image_id,row]));
@@ -98,6 +107,12 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
           <label class="block text-sm">同档来源报价每件减额（USD，留空关闭建议）
             <input name="reference_adjustment" type="number" min="0" max="999.99" step="0.01" value={settings.referenceAdjustment===null?'':settings.referenceAdjustment/100} class={field} />
           </label>
+          <div class="grid gap-3 sm:grid-cols-4">
+            {['1–9','10–49','50–199','200+'].map((range,index)=><label class="block text-sm">{range} 件 · USD
+              <input name={'draft_wholesale_'+index} type="number" min="0.01" max="999999.99" step="0.01" value={quote[index]/100} class={field} />
+            </label>)}
+          </div>
+          <p class="text-xs text-muted">用于新草稿的批发文案。实际售价由商品编辑器确认，节省金额以第一档为基准。</p>
         </fieldset>
         <button class={primary}>保存并测试</button>
       </form>
@@ -138,6 +153,21 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
           <dl class="mt-2 grid gap-2 text-sm sm:grid-cols-2">{Object.entries(source.facts).map(([key,value])=><div><dt class="font-semibold">{key}</dt><dd class="break-words">{value}</dd></div>)}</dl>
         </details>}
       </section>
+      {source?.editorial&&<details class={panel}>
+        <summary class="cursor-pointer text-lg font-semibold">商品事实档案与质量审核{assessment&&(assessment.requiresReview?' · 待人工审核':' · 通过')}</summary>
+        <p class="text-sm text-muted">已生成 {source.editorial.attempts} 次。来源标注指向原文或图片观察结果。</p>
+        {source.editorial.unknowns?.map(issue=><p class="text-sm text-muted">待核实 · {issue}</p>)}
+        {assessment&&assessment.issues.length>0&&<ul class="list-disc space-y-1 pl-5 text-sm text-red-800">{assessment.issues.map(issue=><li>{issue}</li>)}</ul>}
+        <div class="grid gap-4 sm:grid-cols-2">
+          {scoreCards.map(([label,grade,dimensions])=><div class="rounded-md border border-line p-3 text-sm">
+            <h3 class="font-semibold">{label} · {grade.score}/100</h3>
+            <ul class="mt-2 space-y-1">{grade.dimensions.map((item,index)=><li>{dimensions[index]} · {item.score} 分 · {item.reason}</li>)}</ul>
+          </div>)}
+        </div>
+        <ul class="max-h-80 space-y-2 overflow-y-auto text-sm">
+          {evidence.map(item=><li class="break-words"><strong>{item.id} · {item.origin==='image'?'图片观察':'来源资料'}</strong> · {item.text}</li>)}
+        </ul>
+      </details>}
       <details class={panel} open>
         <summary class="cursor-pointer text-lg font-semibold">来源图片参考图集 · {references.length} 张</summary>
         {references.length===0&&<p class="text-sm text-muted">暂无已识别的来源图片。</p>}
@@ -218,8 +248,14 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
           <p class="text-sm text-muted">DeepSeek 会根据已保存的商品资料优化这三个字段。请先核对并保存商品事实。</p>
           <form action={action} method="post" data-admin-mutation>
             <input type="hidden" name="job" value={job.id} />
-            <button name="action" value="refresh-seo" class={secondary}>用 DeepSeek 更新标题和 SEO</button>
+            <button name="action" value="refresh-seo" class={secondary}>生成标题和 SEO 建议</button>
+            {source?.seoSuggestion&&<button name="action" value="apply-seo" class={secondary}>应用已核对的建议</button>}
           </form>
+          {source?.seoSuggestion&&<dl class="space-y-1 break-words text-sm">
+            <dt class="font-semibold">商品名称建议</dt><dd>{source.seoSuggestion.name}</dd>
+            <dt class="font-semibold">SEO 标题建议</dt><dd>{source.seoSuggestion.seoTitle}</dd>
+            <dt class="font-semibold">SEO 简介建议</dt><dd>{source.seoSuggestion.metaDescription}</dd>
+          </dl>}
         </section>
         <section class={panel}>
           <h2 class="text-lg font-semibold">批发价格确认</h2>

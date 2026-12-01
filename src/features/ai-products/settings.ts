@@ -12,6 +12,7 @@ export interface WorkflowSettings {
   version?: string;
   policies: Record<PolicyKey, string>;
   referenceAdjustment: number | null;
+  draftWholesaleUsd?: [number, number, number, number];
   test?: { at: string; text: string; vision: string };
 }
 export const policies = [
@@ -29,6 +30,12 @@ const defaults: WorkflowSettings = {
   referenceAdjustment: null,
 };
 
+export const defaultDraftWholesaleUsd = [1400, 1200, 1000, 900] as const;
+
+function validDraftWholesale(value: unknown): value is [number, number, number, number] {
+  return Array.isArray(value) && value.length === 4 && value.every((price, i) => Number.isSafeInteger(price) && price > 0 && (i === 0 || price <= value[i - 1]));
+}
+
 export async function workflowSettings(): Promise<WorkflowSettings> {
   const raw = await getSetting(env.DB, 'ai_product_workflow');
   if(!raw) return defaults;
@@ -38,6 +45,7 @@ export async function workflowSettings(): Promise<WorkflowSettings> {
     hosts:stored.hosts??[], imageHosts:stored.imageHosts??[], banned:stored.banned??[],
     version:stored.version, policies:{...defaults.policies,...stored.policies},
     referenceAdjustment:stored.referenceAdjustment??null, test:stored.model?stored.test:undefined,
+    draftWholesaleUsd:validDraftWholesale(stored.draftWholesaleUsd) ? stored.draftWholesaleUsd : undefined,
   };
 }
 
@@ -60,6 +68,10 @@ export async function updateWorkflowSettings(form: FormData) {
   const adjustment = String(form.get('reference_adjustment')??'').trim();
   if(adjustment && !/^\d{1,3}(?:\.\d{1,2})?$/u.test(adjustment)) throw new Error('请输入有效的每件美元差额。');
   const referenceAdjustment = adjustment ? Math.round(Number(adjustment)*100) : null;
+  const inputs = [0, 1, 2, 3].map(i => String(form.get(`draft_wholesale_${i}`) ?? '').trim());
+  const quote = inputs.some(Boolean) ? inputs.map(value => /^\d{1,6}(?:\.\d{1,2})?$/u.test(value) ? Math.round(Number(value) * 100) : 0)
+    : form.has('draft_wholesale_0') ? undefined : (await workflowSettings()).draftWholesaleUsd;
+  if (quote && !validDraftWholesale(quote)) throw new Error('请填写有效的四档 USD 草稿报价，下一档不能高于上一档。');
   if (textKey && !/^[!-~]{12,256}$/u.test(textKey)) {
     throw new Error('API Key 格式无效。');
   }
@@ -68,7 +80,7 @@ export async function updateWorkflowSettings(form: FormData) {
   }
   if (textKey) await setSecret(env.DB, 'deepseek_product_key', textKey);
   await setSetting(env.DB, 'ai_product_workflow', JSON.stringify({
-    baseUrl, model, hosts, imageHosts, banned, policies:business, referenceAdjustment, version:crypto.randomUUID(),
+    baseUrl, model, hosts, imageHosts, banned, policies:business, referenceAdjustment, draftWholesaleUsd:quote, version:crypto.randomUUID(),
   }));
 }
 
