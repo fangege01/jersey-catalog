@@ -1,7 +1,9 @@
 import { parsePublicId } from '../ids/publicId';
 import type { D1Database } from '@cloudflare/workers-types';
 import { getMediaByPublicId } from '../media/db';
-import type { ChineseCategoryCopy } from './db';
+import { listCategories, type Category, type ChineseCategoryCopy } from './db';
+import { translations } from '../i18n/db';
+import { categoryParentError, standardCategoryIdentity } from './taxonomy';
 
 /** Parsed category form fields (slug + parent resolved by the endpoint). */
 export interface ParsedCategoryForm {
@@ -68,4 +70,20 @@ export async function categoryCover(db: D1Database, form: FormData) {
   const publicId = parsePublicId(value, 'media');
   const media = publicId ? await getMediaByPublicId(db, publicId) : null;
   return media ? { id: media.id } : { error: '所选封面图片已不存在。' };
+}
+
+export async function validateStandardCategory(db: D1Database, name: string, parentId: number | null, existing?: Category, priorName?: string) {
+  const cats = await listCategories(db);
+  const copy = await translations(db, 'zh-CN', 'category', cats.map(row => row.public_id));
+  const identity = standardCategoryIdentity(name);
+  const label = (row: Category) => copy.get(row.public_id ?? '')?.title || row.name;
+  // Historical relationships stay editable until an administrator changes the name or parent.
+  if (existing?.parent_id === parentId && (name === priorName || (parentId === null && !identity && !standardCategoryIdentity(priorName ?? '')))) return null;
+  if (identity && cats.some(row => row.id !== existing?.id &&
+      [row.name, label(row)].some(candidate => standardCategoryIdentity(candidate) === identity))) {
+    return '此标准分类已存在，请编辑已有分类。';
+  }
+  const parent = cats.find(row => row.id === parentId);
+  const parentName = parent && (standardCategoryIdentity(label(parent)) ? label(parent) : parent.name);
+  return categoryParentError(name, parentName);
 }

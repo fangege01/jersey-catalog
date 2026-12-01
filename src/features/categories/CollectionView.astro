@@ -15,6 +15,7 @@ import { getConfig } from '../../config';
 import type { Media } from '../media/db';
 import { mediaUrl } from '../media/url';
 import { renderMarkdown } from '../pages/markdown';
+import { englishCategoryText } from './translationCopy';
 
 interface Props {
   origin: string;
@@ -37,11 +38,11 @@ const [categoryText, productText] = await Promise.all([
   translations(env.DB, locale, 'product', catalog.products.map((item) => item.public_id)),
 ]);
 const categoryLink = (item: Category) => ({
-  text: categoryText.get(item.public_id ?? '')?.title || item.name,
+  text: categoryText.get(item.public_id ?? '')?.title || englishCategoryText(item.name) || t('Product collection', '商品分类'),
   href: collectionPath(item.slug),
 });
 const title = category ? categoryLink(category).text : heading ?? t('Products', '商品');
-const summary = category ? categoryText.get(category.public_id ?? '')?.body ?? category.description : intro;
+const summary = category ? categoryText.get(category.public_id ?? '')?.body ?? englishCategoryText(category.description) : intro;
 const lookup = new Map(categories.map((item) => [item.id, item]));
 const lineage = [];
 let current = category;
@@ -87,7 +88,7 @@ const itemList = JSON.stringify({
 <div class="collection-frame collection-results">
   {links.length > 0 && <nav class="collection-links" aria-label={t('Product categories', '商品分类')}>
     <a href={localizedHref('/products', locale)}>{allLabel ?? t('All products', '全部商品')}</a>
-    {links.map(categoryLink).map((link) => <a href={localizedHref(link.href, locale)}
+    {links.filter(item => locale !== 'en' || englishCategoryText(item.name)).map(categoryLink).map((link) => <a href={localizedHref(link.href, locale)}
       aria-current={link.href === path ? 'page' : undefined}>{link.text}</a>)}
   </nav>}
   <div class="collection-layout">

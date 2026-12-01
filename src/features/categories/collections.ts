@@ -38,15 +38,15 @@ export function collectionQuery(params: URLSearchParams) {
 }
 
 export async function collectionTarget(db: D1Database, slug: string) {
-  if (!/^[a-z0-9][a-z0-9-]{0,110}$/u.test(slug)) return null;
+  if (!/^[a-z0-9][a-z0-9-]{0,110}$/u.test(slug) || slug.startsWith('category-draft-')) return null;
   return db.prepare(`WITH RECURSIVE match(id) AS (
     SELECT id FROM categories WHERE slug = ?1
     UNION
     SELECT category_id FROM category_slug_redirects WHERE slug = ?1
   ), trail(id, parent_id, enabled) AS (
-    SELECT c.id, c.parent_id, c.enabled FROM categories c JOIN match m ON m.id = c.id
+    SELECT c.id, c.parent_id, c.enabled AND c.name <> '' FROM categories c JOIN match m ON m.id = c.id
     UNION
-    SELECT c.id, c.parent_id, c.enabled FROM categories c JOIN trail t ON c.id = t.parent_id
+    SELECT c.id, c.parent_id, c.enabled AND c.name <> '' FROM categories c JOIN trail t ON c.id = t.parent_id
   )
   SELECT c.* FROM categories c JOIN match m ON m.id = c.id
   WHERE EXISTS (SELECT 1 FROM trail WHERE parent_id IS NULL)

@@ -1,8 +1,14 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import { slugify } from '../products/slug';
+import { categorySlugCandidate } from './translationCopy';
 
 export function categorySlugBase(input: string): string {
-  return slugify(input, 'category');
+  return categorySlugCandidate(input);
+}
+
+export async function categorySlugTaken(db: D1Database, slug: string, excludeId?: number) {
+  return !!await db.prepare(`SELECT id FROM categories WHERE slug = ?1 AND id IS NOT ?2
+    UNION ALL SELECT category_id FROM category_slug_redirects WHERE slug = ?1 AND category_id IS NOT ?2 LIMIT 1`)
+    .bind(slug, excludeId ?? null).first();
 }
 
 /**
@@ -15,18 +21,12 @@ export async function uniqueCategorySlug(
   excludeId?: number,
 ): Promise<string> {
   const slug = categorySlugBase(base);
+  if (!slug) throw new Error('请填写有效的英文网址别名。');
   let candidate = slug;
   let n = 1;
   while (true) {
-    const row = await db
-      .prepare(
-        `SELECT id FROM categories WHERE slug = ?1${excludeId ? ' AND id != ?2' : ''}
-         UNION ALL SELECT category_id FROM category_slug_redirects WHERE slug = ?1${excludeId ? ' AND category_id != ?2' : ''} LIMIT 1`,
-      )
-      .bind(...(excludeId ? [candidate, excludeId] : [candidate]))
-      .first<{ id: number }>();
-    if (!row) return candidate;
+    if (!await categorySlugTaken(db, candidate, excludeId)) return candidate;
     n += 1;
-    candidate = `${slug}-${n}`;
+    candidate = `${slug.slice(0, 109 - String(n).length).replace(/-+$/u, '')}-${n}`;
   }
 }
