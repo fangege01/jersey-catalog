@@ -1,0 +1,37 @@
+name: Publish FXFSource package ALT
+on:
+  push:
+    branches: [release/fxfsource-package-auto-alt]
+permissions:
+  contents: read
+concurrency:
+  group: fxfsource-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_ACCOUNT_ID: '1f7fda319f11e4b620008f39554d0279'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the exact approved storefront commit
+        run: |
+          test "$(git rev-parse HEAD^)" = 3c25d84f64500f75de97b39ae87776f74301d79a
+          git diff --exit-code HEAD^ HEAD -- . ':!scripts/fxfsource-package-alt-release.mjs' ':!.github/workflows/fxfsource-package-alt-release.yml'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --experimental-strip-types test/integration/ai-product-workflow.mjs
+      - name: Upload the version and verify production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/fxfsource-package-alt-release.mjs
