@@ -3,17 +3,20 @@ import { deflateRawSync } from 'node:zlib';
 import { packageFiles } from '../../src/features/ai-products/packageZip.ts';
 
 const digest=value=>createHash('sha256').update(value).digest('hex');
-/** @param {{id?:string,name?:string,slug?:string,source?:string,category?:string,subcategory?:string,prices?:(string|null)[],ranges?:[number,number|null][],altCount?:number,linkUrl?:string}} options */
+/** @param {{id?:string,name?:string,slug?:string,source?:string,category?:string,subcategory?:string,prices?:(string|null)[],ranges?:[number,number|null][],altCount?:number,linkUrl?:string,description?:string,seoTitle?:string,metaDescription?:string,altPrefix?:string}} options */
 export function packageContents({id='sample-01',name='Example 2026 Football Jersey',slug='example-2026-football-jersey',
   source='https://example.com/jerseys/1', category='', subcategory='', prices=['$16+','$14+','$12+','$10+'],
-  ranges=[[1,9],[10,49],[50,199],[200,null]], altCount=10,linkUrl='/products/'}={}){
-  const description='## Product Introduction\n\nA short-sleeve football jersey with blue panels.';
+  ranges=[[1,9],[10,49],[50,199],[200,null]], altCount=10,linkUrl='/products/',
+  description='## Product Introduction\n\nA short-sleeve football jersey with blue panels.',
+  seoTitle='Example 2026 Short-Sleeve Football Jersey',
+  metaDescription='See the blue panel design and short sleeves of this 2026 Example football jersey.',
+  altPrefix='Football jersey detail '}={}){
   const text=new Map([
     ['product.json',JSON.stringify({product_name:name,product_description:'product-description.md',source_url:source,slug,category,subcategory,product_type:'Football Jersey',team:'Example',release_year:2026,version:'Player Version',sleeve_type:'Short Sleeve'})],
     ['product-description.md',description],
-    ['seo-metadata.json',JSON.stringify({seo_title:'Example 2026 Short-Sleeve Football Jersey',meta_description:'See the blue panel design and short sleeves of this 2026 Example football jersey.',url_slug:slug,primary_keyword:'football jersey',secondary_keywords:['short-sleeve jersey']})],
+    ['seo-metadata.json',JSON.stringify({seo_title:seoTitle,meta_description:metaDescription,url_slug:slug,primary_keyword:'football jersey',secondary_keywords:['short-sleeve jersey']})],
     ['pricing.json',JSON.stringify({currency:'USD',source:'competitor',tiers:prices.flatMap((price,i)=>price===null?[]:[{min_quantity:ranges[i][0],max_quantity:ranges[i][1],original_price:price,unit_price:Number(price.replace(/[$+]/g,''))}])})],
-    ['image-alt.csv','image_index,image_filename,image_position,image_alt,image_description\n'+Array.from({length:altCount},(_,i)=>i+1+',photo-'+(i+1)+'.webp,'+(i+1)+',Football jersey detail '+(i+1)+',Reference angle').join('\n')],
+    ['image-alt.csv','image_index,image_filename,image_position,image_alt,image_description\n'+Array.from({length:altCount},(_,i)=>i+1+',photo-'+(i+1)+'.webp,'+(i+1)+','+altPrefix+(i+1)+',Reference angle').join('\n')],
     ['keyword-research.csv','keyword,keyword_type,search_intent,target_market,placement,data_source,verified_status\nfootball jersey,primary,buyer,US,title,source title,unverified'],
     ['competitor-analysis.md','## Design analysis\n\nReference design notes.'],
     ['internal-links.json',JSON.stringify([{target_category:'Football Jerseys',anchor_text:'football jerseys',suggested_url:linkUrl,link_type:'catalog'}])],

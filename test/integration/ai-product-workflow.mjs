@@ -158,7 +158,7 @@ try{
   assert.match(home,/提交商品数据包/);
   assert.doesNotMatch(home,/采集助手连接|PRODUCT_IMPORT_TOKEN|提交商品来源链接|商品资料包 ZIP 导入/);
   const modelSettings={action:'settings',base:'https://api.deepseek.com',model:'deepseek-flash',
-    hosts:'catalog-fixtures.com\nprivate-fixtures.com',image_hosts:'images-fixtures.com',banned:'unsupported-claim',shipping:'DHL with tracking'};
+    hosts:'catalog-fixtures.com\nprivate-fixtures.com',image_hosts:'images-fixtures.com',banned:'unsupported-claim\nAAA',shipping:'DHL with tracking'};
   assert.match((await operation({...modelSettings,model:'fixture-vision-failure',text_key:secret})).headers.get('location'), /error=/);
   const stored=await db.prepare("SELECT value FROM settings WHERE key='enc:deepseek_product_key'").first('value');
   assert.match(stored,/^ai-v1:[a-f0-9]{16}:gcm\$/);
@@ -326,7 +326,8 @@ try{
   assert.match(publicHtml,/Front view of blue geometric football jersey/);
   assert.match(publicHtml,/Close-up of white sleeve and black cuff/);
   assert.doesNotMatch(publicHtml,/catalog-fixtures\.com/);
-  const pack=zipProductPackage(packageContents({category:'teams',altCount:11}));
+  const pack=zipProductPackage(packageContents({category:'teams',altCount:11,name:'Example 2026 Football Jersey AAA 1:1',
+    seoTitle:'Example 2026 Football Jersey AAA 1:1',altPrefix:'AAA 1:1 football jersey detail '}));
   const filesBucket=await mf.getR2Bucket('FILES','shop');
   const imagesBucket=await mf.getR2Bucket('BUCKET','shop');
   const objectKeys=async bucket=>(await bucket.list()).objects.map(item=>item.key).sort();
@@ -339,6 +340,7 @@ try{
   const packPreview=await packRequest('preview');
   assert.equal(packPreview.status,200,await packPreview.clone().text());
   const proposed=await packPreview.json();
+  assert.match(proposed.name,/AAA 1:1/);
   assert.deepEqual(proposed.amounts,[1600,1400,1200,1000]);
   assert.equal(proposed.altCount,11);
   const packOptions={checksum:proposed.checksum,amounts:['16','14','12','10']};
@@ -382,7 +384,7 @@ try{
     JOIN media m ON m.image_key=i.image_key
     WHERE i.product_id=? ORDER BY i.position`).bind(packageDraft.id).all()).results;
   assert.deepEqual(packageImages.map(i=>i.original_name),Array.from({length:11},(_,i)=>(i+1)+'.webp'));
-  assert.deepEqual(packageImages.map(i=>i.alt),Array.from({length:11},(_,i)=>'Football jersey detail '+(i+1)));
+  assert.deepEqual(packageImages.map(i=>i.alt),Array.from({length:11},(_,i)=>'AAA 1:1 football jersey detail '+(i+1)));
   assert.deepEqual(packageImages.map(i=>i.reviewed_alt),packageImages.map(i=>i.alt));
   assert.deepEqual(packageImages.map(i=>i.reference_index),Array.from({length:11},(_,i)=>i));
   assert.doesNotMatch(await (await get('/admin/imports?job='+packageJob.id)).text(),/请核对每张实际 WebP 图片及 ALT/);
@@ -400,7 +402,8 @@ try{
   assert.equal(reorderedPackageImages[0].public_id,packageImages[10].public_id);
   assert.equal(reorderedPackageImages[0].alt,packageImages[10].alt);
   assert.equal(reorderedPackageImages.at(-1).alt,'Front view of the uploaded blue football jersey');
-  const unusual=zipProductPackage(packageContents({id:'range-other',name:'Different 2026 Football Jersey',slug:'different-2026-football-jersey',category:'Team kits',linkUrl:'',
+  const unusual=zipProductPackage(packageContents({id:'range-other',name:'Different 2026 Football Jersey 复刻',slug:'different-2026-football-jersey',category:'Team kits',linkUrl:'',
+    description:'## Product Introduction\n\nBlue panel football jersey. 复刻款。',metaDescription:'Blue panel football jersey 复刻款',altPrefix:'复刻球衣细节 ',
     source:'https://example.com/jerseys/2',prices:['$20+','$18+',null,'$14+'],ranges:[[1,5],[10,49],[50,199],[200,null]]}));
   const rangePreview=await (await packRequest('preview',unusual)).json();
   assert.equal(rangePreview.mappingRequired,true);
@@ -409,7 +412,11 @@ try{
   assert.equal((await packRequest('confirm',unusual,manual)).status,400);
   assert.equal((await packRequest('confirm',unusual,{...manual,map:true,categoryChoice:{root:'cat_0000000000'}})).status,400);
   assert.equal((await packRequest('confirm',unusual,{...manual,map:true,categoryChoice:rangePreview.suggestion})).status,201);
-  const rangeDraft=await db.prepare('SELECT price_cents,wholesale_prices,catalog_category_id FROM products WHERE slug=?').bind(rangePreview.slug).first();
+  const rangeDraft=await db.prepare('SELECT name,description,meta_description,active,price_cents,wholesale_prices,catalog_category_id FROM products WHERE slug=?').bind(rangePreview.slug).first();
+  assert.equal(rangeDraft.active,0);
+  assert.match(rangeDraft.name,/复刻/);
+  assert.match(rangeDraft.description,/复刻款/);
+  assert.match(rangeDraft.meta_description,/复刻款/);
   assert.equal(rangeDraft.price_cents,2000);
   assert.deepEqual(JSON.parse(rangeDraft.wholesale_prices),[1800,null,1400]);
   assert.equal(rangeDraft.catalog_category_id,parent.id);
@@ -437,12 +444,18 @@ try{
   const unmatchedImage=new FormData();unmatchedImage.set('_action','add');
   unmatchedImage.append('images',new File([jpgLike],'12.webp',{type:'image/webp'}));
   assert.doesNotMatch((await post(ownImagePath,unmatchedImage)).headers.get('location'),/error=/);
-  const unmatched=await db.prepare(`SELECT i.alt,r.reviewed_alt FROM product_images i
+  const unmatched=await db.prepare(`SELECT i.public_id,i.alt,r.reviewed_alt FROM product_images i
     LEFT JOIN ai_product_image_reviews r ON r.image_id=i.id
     WHERE i.product_id=? ORDER BY i.position DESC LIMIT 1`).bind(packageDraft.id).first();
   assert.equal(unmatched.alt??'','');
   assert.equal(unmatched.reviewed_alt,null);
   assert.match(await (await get('/admin/imports?job='+packageJob.id)).text(),/有图片缺少 ALT/);
+  assert.doesNotMatch((await post(ownImagePath,{_action:'delete',image_id:unmatched.public_id})).headers.get('location'),/error=/);
+  const publishPackage=await post('/api/admin/products/'+packageDraft.public_id,{name:proposed.name,description:packageDraft.description,slug:proposed.slug,
+    seo_title:proposed.seoTitle,meta_description:proposed.metaDescription,primary_category:'cat_bbbbbbbbbb',active:'on',approve_ai_publish:'1',
+    currency:'usd',price:'16',wholesale_10:'14',wholesale_50:'12',wholesale_200:'10'});
+  assert.doesNotMatch(publishPackage.headers.get('location'),/error=/);
+  assert.equal((await db.prepare('SELECT active FROM products WHERE id=?').bind(packageDraft.id).first()).active,1);
   console.log('AI workflow passed: link jobs, package preview, duplicate rejection, price mapping, and eleven automatically saved ALTs.');
 }finally{
   await mf.dispose();

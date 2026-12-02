@@ -95,7 +95,7 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
         <label class="block text-sm">允许采集的图片 CDN 主机
           <textarea name="image_hosts" rows="3" class={field} placeholder="每行一个主机名。同一主机提供图片时也请在这里填写。">{settings.imageHosts.join('\n')}</textarea>
         </label>
-        <label class="block text-sm">禁用表达
+        <label class="block text-sm">AI 生成时避用的表达
           <textarea name="banned" rows="3" class={field} placeholder="每行一种表达">{settings.banned.join('\n')}</textarea>
         </label>
         <fieldset class="space-y-3 rounded-lg border border-line p-4">

@@ -2,9 +2,6 @@ import { env } from 'cloudflare:workers';
 import { listProductImages, type Product } from '../products/db';
 import { productImageAlt } from '../products/imageSeo';
 import { productImageFormat } from '../products/webp';
-import { readWholesalePrices } from '../products/wholesale';
-import { disallowedCopy } from './models';
-import { workflowSettings } from './settings';
 import type { ImageReview } from './workflow';
 import { priceRanges, type PriceReference } from './sourcePricing';
 
@@ -46,8 +43,8 @@ export async function queueProductImages(productId:number, selected?:string, new
   ).bind(image.id,image.image_key,newOnly?1:0)));
 }
 
-export function validWorkflowImageAlt(alt: string, banned: string[]): boolean {
-  return !!alt && alt.length <= 180 && /[a-z]/i.test(alt) && !/\p{Script=Han}/u.test(alt) && !disallowedCopy(alt, banned);
+export function validWorkflowImageAlt(alt: string): boolean {
+  return alt.length <= 180 && /\p{L}/u.test(alt);
 }
 
 export async function confirmImageAlt(product:Product, form:FormData, refs:number) {
@@ -58,9 +55,8 @@ export async function confirmImageAlt(product:Product, form:FormData, refs:numbe
   const parsed=productImageAlt(form.get('alt'));
   if('error' in parsed)throw new Error(parsed.error);
   const alt=parsed.alt.trim();
-  const {banned}=await workflowSettings();
-  if(!validWorkflowImageAlt(alt,banned)) {
-    throw new Error('请确认这一张图的有效英文 ALT。');
+  if(!validWorkflowImageAlt(alt)) {
+    throw new Error('请填写有效的图片 ALT，最多 180 个字符。');
   }
   const raw=String(form.get('reference')??'').trim();
   const ref=raw===''?null:Number(raw);
@@ -81,10 +77,9 @@ export async function confirmImageAlt(product:Product, form:FormData, refs:numbe
 type PublicationFields = Pick<Product,'name'|'description'|'seo_title'|'meta_description'|'slug'|'catalog_category_id'|'price_cents'|'wholesale_prices'>;
 
 export async function publicationIssues(product:PublicationFields, id:number) {
-  const [images, result, prefs, duplicate]=await Promise.all([
+  const [images, result, duplicate]=await Promise.all([
     listProductImages(env.DB,id),
     env.DB.prepare('SELECT r.* FROM ai_product_image_reviews r JOIN product_images i ON i.id=r.image_id WHERE i.product_id=?').bind(id).all<ImageReview>(),
-    workflowSettings(),
     env.DB.prepare('SELECT 1 FROM products WHERE id<>? AND name=? COLLATE NOCASE LIMIT 1').bind(id,product.name).first(),
   ]);
   const checked=new Map(result.results.map(row=>[row.image_id,row]));
@@ -99,7 +94,6 @@ export async function publicationIssues(product:PublicationFields, id:number) {
   if(product.price_cents<=0) {
     issues.push('请在原商品编辑器填写实际报价。');
   }
-  if(fields.some(text=>disallowedCopy(text??'',prefs.banned)))issues.push('文案含有禁用表达，请检查授权、品质与其他声明。');
   if(!images.length)issues.push('请上传自己的商品图片。');
   if(alts.some(alt=>!alt))issues.push('有图片缺少 ALT。');
   if(new Set(alts.filter(Boolean)).size!==alts.filter(Boolean).length)issues.push('有图片 ALT 重复。');

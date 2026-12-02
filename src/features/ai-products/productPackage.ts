@@ -82,12 +82,12 @@ export async function readProductPackage(file:File){
   if(name!==field(manifest.product_name,'清单商品名称',120)||url(product.source_url)!==source)throw new Error('清单与商品资料不一致。');
   const description=field(read('product-description.md'),'商品描述',15500);
   if(product.product_description!==undefined&&product.product_description!=='product-description.md'&&product.product_description!==description)throw new Error('商品描述字段与 Markdown 文件不一致。');
-  if(!/[a-z]/iu.test(description)||/\p{Script=Han}/u.test(name+' '+description)||/<\/?[a-z!]/iu.test(description)||/!\[/u.test(description))throw new Error('商品文案须为英文 Markdown，且不能包含 HTML 或图片。');
+  if(!/\p{L}/u.test(description)||/<\/?[a-z!]/iu.test(description)||/!\[/u.test(description))throw new Error('商品文案须为 Markdown，且不能包含 HTML 或图片。');
   const slug=field(seo.url_slug,'Slug',80);
   if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug)||(product.slug&&product.slug!==slug))throw new Error('Slug 格式无效或两个文件中的 Slug 不一致。');
   const seoTitle=field(seo.seo_title,'SEO Title',95);
   const metaDescription=field(seo.meta_description,'Meta Description',230);
-  if(/[|｜]|[-–—]\s*fxfsource\s*$/iu.test(seoTitle)||/\p{Script=Han}/u.test(seoTitle+' '+metaDescription))throw new Error('请提供英文 SEO 内容，标题不能带品牌后缀。');
+  if(/[|｜]|[-–—]\s*fxfsource\s*$/iu.test(seoTitle))throw new Error('SEO 标题不能带品牌后缀。');
   const pricing=object(json('pricing.json'));
   if(pricing.currency!=='USD'||pricing.source!=='competitor')throw new Error('价格资料须标为 USD 和 competitor。');
   const tiers=list(pricing.tiers,30).map(raw=>{
@@ -103,7 +103,7 @@ export async function readProductPackage(file:File){
   const mappingRequired=tiers.some(t=>!targetTiers.some(([min,max])=>t.min===min&&t.max===max));
   const alts=csv(read('image-alt.csv'),['image_index','image_filename','image_position','image_alt','image_description']).map(([index,filename,position,alt,detail])=>{
     if(!/^\d{1,3}$/u.test(index)||Number(index)<1||!/^\d{1,3}$/u.test(position)||Number(position)<1)throw new Error('ALT 的编号与位置应为正整数。');
-    if(/\p{Script=Han}/u.test(alt)||!/[a-z]/iu.test(alt))throw new Error('图片 ALT 须为英文。');
+    if(!/\p{L}/u.test(alt))throw new Error('图片 ALT 须包含描述文字。');
     return {index:Number(index),position:Number(position),filename:field(filename,'图片文件名',180,true),alt:field(alt,'图片 ALT',180),detail:field(detail,'图片说明',500,true)};
   });
   if(new Set(alts.map(a=>a.index)).size!==alts.length||new Set(alts.map(a=>a.position)).size!==alts.length)throw new Error('ALT 的编号与位置不能重复。');

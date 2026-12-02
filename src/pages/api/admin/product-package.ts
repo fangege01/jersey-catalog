@@ -5,7 +5,7 @@ import { readProductPackage, packagePrice } from '../../../features/ai-products/
 import { maxPackageBytes } from '../../../features/ai-products/packageZip';
 import { boundedBytes } from '../../../features/ai-products/source';
 import { modelKey, workflowSettings } from '../../../features/ai-products/settings';
-import { deepSeek, disallowedCopy } from '../../../features/ai-products/models';
+import { deepSeek } from '../../../features/ai-products/models';
 import { createProduct } from '../../../features/products/db';
 import { parseProductForm } from '../../../features/products/form';
 import { richProductValue } from '../../../features/products/richFormat';
@@ -33,8 +33,6 @@ export const POST:APIRoute=async ({request,url})=>{
   }
   try{
     // All package data remains private and no URLs from the package are fetched.
-    const settings=await workflowSettings();
-    if(disallowedCopy([data.name,data.description,data.seoTitle,data.metaDescription].join(' '),settings.banned))return json({error:'商品文案含禁用或未经确认的表达。'},400);
     const duplicate=await env.DB.prepare("SELECT 1 FROM ai_product_jobs WHERE source_url=? OR (json_valid(source_json) AND (json_extract(source_json,'$.package.id')=? OR json_extract(source_json,'$.package.checksum')=?)) LIMIT 1")
       .bind(data.source,data.id,data.checksum).first();
     if(duplicate||await env.DB.prepare('SELECT 1 FROM products WHERE name=? COLLATE NOCASE LIMIT 1').bind(data.name).first())return json({error:'资料包、来源或同名商品已经导入。'},409);
@@ -53,6 +51,7 @@ export const POST:APIRoute=async ({request,url})=>{
     let child=root?match(data.subcategory,root.id):null;
     const missingCategory=!!((data.category&&!root)||(data.subcategory&&!child));
     if(mode==='preview'){
+      const settings=await workflowSettings();
       let suggestion:null|{root:string;child:string;label:string}=null;
       const choices=categories.filter(row=>!root||row.id===root.id||row.parent_id===root.id);
       if((!root||missingCategory)&&settings.test?.text==='已连接'&&choices.length&&choices.length<=80){
