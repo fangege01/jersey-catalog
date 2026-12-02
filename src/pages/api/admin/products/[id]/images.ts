@@ -19,7 +19,8 @@ import { purgeCacheTags } from '../../../../../features/cache/purge';
 import { productImageAlt, productImageFilenameFromKey } from '../../../../../features/products/imageSeo';
 import { selectedProductWebp, storeProductWebp, strictProductWebp } from '../../../../../features/products/productImageUpload';
 import { PRODUCT_IMAGE_BATCH, PRODUCT_IMAGE_BATCH_BYTES, ProductImageInputError } from '../../../../../features/products/webp';
-import { confirmImageAlt, imageSuggestions, queueProductImages } from '../../../../../features/ai-products/review';
+import { confirmImageAlt, imageSuggestions, queueProductImages, validWorkflowImageAlt } from '../../../../../features/ai-products/review';
+import { workflowSettings } from '../../../../../features/ai-products/settings';
 import { dispatchAiWork, workflowError } from '../../../../../features/ai-products/workflow';
 import type { SourceProduct } from '../../../../../features/ai-products/source';
 
@@ -94,12 +95,32 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
         for (const file of selected) files.push(await strictProductWebp(file));
       }
       const gallery = await listProductImages(env.DB, id);
-      for (const [index, file] of files.entries()) {
+      const { banned } = packageInfo ? await workflowSettings() : { banned: [] };
+      const savedAlts = new Set(gallery.map(image => (image.alt ?? '').trim().toLowerCase().replace(/\s+/gu, ' ')));
+      const savedReferences = new Set(packageInfo ? (await imageSuggestions(id)).map(image => image.reference) : []);
+      const uploadOrder = files.map(file => ({
+        file,
+        number: packageInfo && action === 'add' ? Number(/^(\d{1,2})\.webp$/i.exec(file.name)?.[1]) : NaN,
+      }));
+      const numbered = uploadOrder.every(entry => Number.isInteger(entry.number) && entry.number > 0);
+      if (numbered) uploadOrder.sort((a, b) => a.number - b.number);
+      for (const [index, { file, number }] of uploadOrder.entries()) {
         const media = await storeProductWebp(env.DB, storage, file, product.slug || product.name, gallery.length + index, originalName);
         uploaded.push(media);
-        const suggested=packageInfo?.alts.find(entry=>entry.position===gallery.length+index+1)?.alt??'';
-        const attached = await attachMediaToProduct(env.DB, id, media.id, suggested);
+        const previousImageCount = gallery.length + index;
+        const packagePosition = numbered ? number : previousImageCount + 1;
+        const referenceIndex = packageInfo?.alts.findIndex(entry => entry.position === packagePosition) ?? -1;
+        const candidate = packageInfo?.alts[referenceIndex]?.alt ?? '';
+        const normalized = candidate.trim().toLowerCase().replace(/\s+/gu, ' ');
+        const autoSave = referenceIndex >= 0 && !savedReferences.has(referenceIndex) &&
+          !savedAlts.has(normalized) && validWorkflowImageAlt(candidate, banned);
+        const attached = await attachMediaToProduct(env.DB, id, media.id, autoSave ? candidate : '',
+          autoSave ? { referenceIndex, previousImageCount } : undefined);
         if (!attached.ok) throw new ProductImageInputError(attached.error);
+        if (autoSave) {
+          savedAlts.add(normalized);
+          savedReferences.add(referenceIndex);
+        }
       }
       await syncPrimaryImage(env.DB, id);
     } catch (error) {

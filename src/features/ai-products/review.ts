@@ -46,6 +46,10 @@ export async function queueProductImages(productId:number, selected?:string, new
   ).bind(image.id,image.image_key,newOnly?1:0)));
 }
 
+export function validWorkflowImageAlt(alt: string, banned: string[]): boolean {
+  return !!alt && alt.length <= 180 && /[a-z]/i.test(alt) && !/\p{Script=Han}/u.test(alt) && !disallowedCopy(alt, banned);
+}
+
 export async function confirmImageAlt(product:Product, form:FormData, refs:number) {
   const publicId=String(form.get('image')??'');
   const image=(await listProductImages(env.DB,product.id)).find(row=>row.public_id===publicId);
@@ -55,7 +59,7 @@ export async function confirmImageAlt(product:Product, form:FormData, refs:numbe
   if('error' in parsed)throw new Error(parsed.error);
   const alt=parsed.alt.trim();
   const {banned}=await workflowSettings();
-  if(!alt||alt.length>180||!/[a-z]/i.test(alt)||/\p{Script=Han}/u.test(alt)||disallowedCopy(alt,banned)) {
+  if(!validWorkflowImageAlt(alt,banned)) {
     throw new Error('请确认这一张图的有效英文 ALT。');
   }
   const raw=String(form.get('reference')??'').trim();

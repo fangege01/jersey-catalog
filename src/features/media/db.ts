@@ -225,9 +225,10 @@ export async function attachMediaToProduct(
   productId: number,
   mediaId: number,
   defaultAlt?: string,
+  packageMatch?: { referenceIndex: number; previousImageCount: number },
 ): Promise<AttachResult> {
-  const row = await withPublicId('productImage', (publicId) =>
-    db
+  const row = await withPublicId('productImage', async (publicId) => {
+    const insert = db
       .prepare(
         `INSERT INTO product_images (product_id, image_key, position, public_id, alt)
          SELECT ?1,
@@ -242,16 +243,29 @@ export async function attachMediaToProduct(
               SELECT 1 FROM product_images pi
                WHERE pi.product_id = ?1 AND pi.image_key = m.image_key
             )
+            AND (?5 IS NULL OR (
+              (SELECT COUNT(*) FROM product_images WHERE product_id = ?1) = ?5
+              AND EXISTS (SELECT 1 FROM products WHERE id = ?1 AND active = 0)
+            ))
          RETURNING image_key`,
       )
-      .bind(productId, mediaId, publicId, defaultAlt ?? null)
-      .first<{ image_key: string }>(),
-  );
+      .bind(productId, mediaId, publicId, defaultAlt ?? null, packageMatch?.previousImageCount ?? null);
+    if (!packageMatch) return insert.first<{ image_key: string }>();
+    // A ZIP ALT and its approval belong to the newly inserted image identity.
+    const [attached] = await db.batch<{ image_key: string }>([
+      insert,
+      db.prepare(`INSERT INTO ai_product_image_reviews (image_id, image_key, state, reviewed_alt, reference_index)
+        SELECT id, image_key, 'ready', alt, ? FROM product_images WHERE public_id = ? AND product_id = ? AND changes() = 1`)
+        .bind(packageMatch.referenceIndex, publicId, productId),
+    ]);
+    return attached.results[0] ?? null;
+  });
 
   if (row) return { ok: true, imageKey: row.image_key };
 
   // Nothing inserted — say which of the two guards refused.
   const media = await getMedia(db, mediaId);
+  if (media && packageMatch) return { ok: false, error: '商品状态或图片顺序已变化，请刷新后按资料包顺序重新上传。' };
   return media
     ? { ok: false, error: '该图片已在商品相册中。' }
     : { ok: false, error: '该图片已不在素材库中。' };

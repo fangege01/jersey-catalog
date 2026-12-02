@@ -187,7 +187,7 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
         添加图片
       </button>
     </form>
-    {packageAlts?.length && aiJob ? <p class="mb-4 text-sm text-muted">按资料包顺序上传图片，ALT 会自动填入。在「图片 SEO 设置」可重新选择并确认保存。</p> : null}
+    {packageAlts?.length && aiJob ? <p class="mb-4 text-sm text-muted">按资料包编号顺序添加图片，匹配到的 ALT 会自动保存。未匹配的图片可在「图片 SEO 设置」补填。</p> : null}
 
     {/* Reuse a file already in the library. The picker is outside the upload
         form above — it posts its own attach request, and a nested form would be

@@ -326,7 +326,7 @@ try{
   assert.match(publicHtml,/Front view of blue geometric football jersey/);
   assert.match(publicHtml,/Close-up of white sleeve and black cuff/);
   assert.doesNotMatch(publicHtml,/catalog-fixtures\.com/);
-  const pack=zipProductPackage(packageContents({category:'teams'}));
+  const pack=zipProductPackage(packageContents({category:'teams',altCount:11}));
   const filesBucket=await mf.getR2Bucket('FILES','shop');
   const imagesBucket=await mf.getR2Bucket('BUCKET','shop');
   const objectKeys=async bucket=>(await bucket.list()).objects.map(item=>item.key).sort();
@@ -340,7 +340,7 @@ try{
   assert.equal(packPreview.status,200,await packPreview.clone().text());
   const proposed=await packPreview.json();
   assert.deepEqual(proposed.amounts,[1600,1400,1200,1000]);
-  assert.equal(proposed.altCount,10);
+  assert.equal(proposed.altCount,11);
   const packOptions={checksum:proposed.checksum,amounts:['16','14','12','10']};
   const racing=await Promise.all([packRequest('confirm',pack,packOptions),packRequest('confirm',pack,packOptions)]);
   assert.deepEqual(racing.map(r=>r.status).sort(),[201,409],await racing.find(r=>r.status!==409)?.clone().text());
@@ -367,27 +367,38 @@ try{
     seo_title:proposed.seoTitle,meta_description:proposed.metaDescription,primary_category:'cat_bbbbbbbbbb',active:'on',approve_ai_publish:'1',
     currency:'usd',price:'16',wholesale_10:'14',wholesale_50:'12',wholesale_200:'10'})).headers.get('location'),/error=/);
   const packageJob=await db.prepare('SELECT * FROM ai_product_jobs WHERE product_id=?').bind(packageDraft.id).first();
-  assert.equal(JSON.parse(packageJob.source_json).package.alts.length,10);
+  assert.equal(JSON.parse(packageJob.source_json).package.alts.length,11);
   assert.match(await (await get('/admin/imports')).text(),/提交商品数据包/);
-  const ownImages=new FormData();ownImages.set('_action','add');
-  for(let i=1;i<=10;i++)ownImages.append('images',new File([jpgLike],'own-'+i+'.webp',{type:'image/webp'}));
   const ownImagePath='/api/admin/products/'+packageDraft.public_id+'/images';
-  assert.doesNotMatch((await post(ownImagePath,ownImages)).headers.get('location'),/error=/);
-  const ten=(await db.prepare('SELECT public_id,alt,image_key FROM product_images WHERE product_id=? ORDER BY position').bind(packageDraft.id).all()).results;
-  assert.deepEqual(ten.map(i=>i.alt),Array.from({length:10},(_,i)=>'Football jersey detail '+(i+1)));
+  for (const batch of [[1,3,2,4,6,5],[7,8,9,11,10]]) {
+    const ownImages=new FormData();ownImages.set('_action','add');
+    for (const i of batch) ownImages.append('images',new File([jpgLike],i+'.webp',{type:'image/webp'}));
+    const uploaded=await post(ownImagePath,ownImages);
+    assert.equal(uploaded.status,303);
+    assert.doesNotMatch(uploaded.headers.get('location'),/error=/);
+  }
+  const packageImages=(await db.prepare(`SELECT i.public_id,i.alt,i.image_key,m.original_name,r.reviewed_alt,r.reference_index
+    FROM product_images i LEFT JOIN ai_product_image_reviews r ON r.image_id=i.id AND r.image_key=i.image_key
+    JOIN media m ON m.image_key=i.image_key
+    WHERE i.product_id=? ORDER BY i.position`).bind(packageDraft.id).all()).results;
+  assert.deepEqual(packageImages.map(i=>i.original_name),Array.from({length:11},(_,i)=>(i+1)+'.webp'));
+  assert.deepEqual(packageImages.map(i=>i.alt),Array.from({length:11},(_,i)=>'Football jersey detail '+(i+1)));
+  assert.deepEqual(packageImages.map(i=>i.reviewed_alt),packageImages.map(i=>i.alt));
+  assert.deepEqual(packageImages.map(i=>i.reference_index),Array.from({length:11},(_,i)=>i));
+  assert.doesNotMatch(await (await get('/admin/imports?job='+packageJob.id)).text(),/请核对每张实际 WebP 图片及 ALT/);
   const editor=await (await get('/admin/products/'+packageDraft.public_id+'/edit')).text();
-  assert.equal([...editor.matchAll(/<select\b[^>]*\bdata-package-alt-picker/g)].length,10);
-  assert.equal([...editor.matchAll(/<button\b[^>]*\bdata-use-package-alt[^>]*>填入 ALT<\/button>/g)].length,10);
-  assert.doesNotMatch((await post(ownImagePath,{_action:'seo',image_id:ten[0].public_id,confirm_ai_alt:'1',current_alt:ten[0].alt,
+  assert.equal([...editor.matchAll(/<select\b[^>]*\bdata-package-alt-picker/g)].length,11);
+  assert.equal([...editor.matchAll(/<button\b[^>]*\bdata-use-package-alt[^>]*>填入 ALT<\/button>/g)].length,11);
+  assert.doesNotMatch((await post(ownImagePath,{_action:'seo',image_id:packageImages[0].public_id,confirm_ai_alt:'1',current_alt:packageImages[0].alt,
     alt:'Front view of the uploaded blue football jersey',reference:'0'})).headers.get('location'),/error=/);
-  await successful(operation({action:'confirm-alt',job:packageJob.id,image:ten[1].public_id,current_alt:ten[1].alt,
-    alt:ten[1].alt,reference:'1'}));
+  await successful(operation({action:'confirm-alt',job:packageJob.id,image:packageImages[1].public_id,current_alt:packageImages[1].alt,
+    alt:packageImages[1].alt,reference:'1'}));
   const packageOrder=new FormData();packageOrder.set('_action','reorder');
-  for(const image of [...ten].reverse())packageOrder.append('order',image.public_id);
+  for(const image of [...packageImages].reverse())packageOrder.append('order',image.public_id);
   assert.equal((await post(ownImagePath,packageOrder)).status,204);
   const reorderedPackageImages=(await db.prepare('SELECT public_id,alt FROM product_images WHERE product_id=? ORDER BY position').bind(packageDraft.id).all()).results;
-  assert.equal(reorderedPackageImages[0].public_id,ten[9].public_id);
-  assert.equal(reorderedPackageImages[0].alt,ten[9].alt);
+  assert.equal(reorderedPackageImages[0].public_id,packageImages[10].public_id);
+  assert.equal(reorderedPackageImages[0].alt,packageImages[10].alt);
   assert.equal(reorderedPackageImages.at(-1).alt,'Front view of the uploaded blue football jersey');
   const unusual=zipProductPackage(packageContents({id:'range-other',name:'Different 2026 Football Jersey',slug:'different-2026-football-jersey',category:'Team kits',linkUrl:'',
     source:'https://example.com/jerseys/2',prices:['$20+','$18+',null,'$14+'],ranges:[[1,5],[10,49],[50,199],[200,null]]}));
@@ -413,9 +424,9 @@ try{
     assert.match(detail,/Verify actual image angles/);
   }
   assert.deepEqual(await objectKeys(filesBucket),filesBefore);
-  assert.ok(await imagesBucket.head(ten[0].image_key));
+  assert.ok(await imagesBucket.head(packageImages[0].image_key));
   const retained=await db.prepare('SELECT j.product_id,j.source_json,p.price_cents,p.wholesale_prices,p.seo_title,p.meta_description,i.alt FROM ai_product_jobs j JOIN products p ON p.id=j.product_id JOIN product_images i ON i.product_id=p.id WHERE j.id=? AND i.public_id=?')
-    .bind(packageJob.id,ten[0].public_id).first();
+    .bind(packageJob.id,packageImages[0].public_id).first();
   assert.equal(retained.product_id,packageDraft.id);
   assert.equal(retained.source_json,packageJob.source_json);
   assert.equal(retained.price_cents,1600);
@@ -423,7 +434,16 @@ try{
   assert.equal(retained.seo_title,proposed.seoTitle);
   assert.equal(retained.meta_description,proposed.metaDescription);
   assert.equal(retained.alt,'Front view of the uploaded blue football jersey');
-  console.log('AI workflow passed: link jobs, package preview, atomic duplicate rejection, draft visibility, exact price mapping, ten-image ALT and manual confirmation.');
+  const unmatchedImage=new FormData();unmatchedImage.set('_action','add');
+  unmatchedImage.append('images',new File([jpgLike],'12.webp',{type:'image/webp'}));
+  assert.doesNotMatch((await post(ownImagePath,unmatchedImage)).headers.get('location'),/error=/);
+  const unmatched=await db.prepare(`SELECT i.alt,r.reviewed_alt FROM product_images i
+    LEFT JOIN ai_product_image_reviews r ON r.image_id=i.id
+    WHERE i.product_id=? ORDER BY i.position DESC LIMIT 1`).bind(packageDraft.id).first();
+  assert.equal(unmatched.alt??'','');
+  assert.equal(unmatched.reviewed_alt,null);
+  assert.match(await (await get('/admin/imports?job='+packageJob.id)).text(),/有图片缺少 ALT/);
+  console.log('AI workflow passed: link jobs, package preview, duplicate rejection, price mapping, and eleven automatically saved ALTs.');
 }finally{
   await mf.dispose();
 }
