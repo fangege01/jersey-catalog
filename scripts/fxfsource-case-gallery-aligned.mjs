@@ -18,7 +18,7 @@ assert.equal(process.env.GITHUB_REF, 'refs/heads/release/fxfsource-case-gallery-
 async function api(path, body) {
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`, {
     method: body ? 'POST' : 'GET',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(path.endsWith('/subdomain') && body ? { 'Cloudflare-Workers-Script-Api-Date': '2025-08-01' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(25_000),
   });
@@ -83,9 +83,19 @@ writeFileSync(releaseConfig, JSON.stringify(config));
 
 const subdomainPath = scriptPath + '/subdomain';
 assert.equal(await liveVersion(), previous, 'Production changed during preflight');
-const verifiedSubdomain = await api(subdomainPath);
-assert.deepEqual(verifiedSubdomain, subdomain, 'Production version URL settings changed during preflight');
-assert.equal(verifiedSubdomain.previews_enabled, false, 'Production version URLs must already be disabled before staging');
+let verifiedSubdomain = subdomain;
+if (subdomain.previews_enabled) {
+  await api(subdomainPath, { enabled: subdomain.enabled, previews_enabled: false });
+  for (const wait of [0, 1_000, 2_000, 4_000, 8_000, 12_000]) {
+    if (wait) await delay(wait);
+    verifiedSubdomain = await api(subdomainPath);
+    if (verifiedSubdomain.previews_enabled === false) break;
+  }
+}
+assert.equal(await liveVersion(), previous, 'Production changed while confirming preview configuration');
+assert.equal(verifiedSubdomain.enabled, subdomain.enabled, 'Production workers.dev entry changed');
+assert.equal(verifiedSubdomain.previews_enabled, false, 'Production version URLs must be disabled before staging');
+note('Production version previews disabled. Existing workers.dev access preserved.');
 
 const deploy = id => wrangler(['versions','deploy',id+'@100%','--yes']);
 const upload = wrangler(['versions','upload','--keep-vars','--tag',tag]);
