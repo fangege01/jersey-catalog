@@ -1,0 +1,37 @@
+name: Publish FXFSource customer case layout
+on:
+  push:
+    branches: [release/fxfsource-customer-case-layout]
+permissions:
+  contents: read
+concurrency:
+  group: fxfsource-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_ACCOUNT_ID: '1f7fda319f11e4b620008f39554d0279'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the exact approved main revision
+        run: |
+          git fetch --depth=1 origin main
+          test "$(git rev-parse FETCH_HEAD)" = e151be2bb18411c7605384247edf4b3f8e7356b5
+          git diff --exit-code FETCH_HEAD HEAD -- . ':!scripts/fxfsource-customer-case-release.mjs' ':!.github/workflows/fxfsource-customer-case-layout.yml'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Upload the version and verify production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/fxfsource-customer-case-release.mjs
