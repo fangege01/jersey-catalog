@@ -428,6 +428,7 @@ try{
   assert.deepEqual(ten.map(i=>i.alt),Array.from({length:10},(_,i)=>'Football jersey detail '+(i+1)));
   const editor=await (await get('/admin/products/'+packageDraft.public_id+'/edit')).text();
   assert.equal([...editor.matchAll(/<select\b[^>]*\bdata-package-alt-picker/g)].length,10);
+  assert.equal([...editor.matchAll(/<button\b[^>]*\bdata-use-package-alt[^>]*>填入 ALT<\/button>/g)].length,10);
   assert.doesNotMatch((await post(ownImagePath,{_action:'seo',image_id:ten[0].public_id,confirm_ai_alt:'1',current_alt:ten[0].alt,
     alt:'Front view of the uploaded blue football jersey',reference:'0'})).headers.get('location'),/error=/);
   await successful(operation({action:'confirm-alt',job:packageJob.id,image:ten[1].public_id,current_alt:ten[1].alt,

@@ -11,21 +11,35 @@ const { alts, alt, reference, fieldClass } = Astro.props;
 const selected = reference ?? alts.findIndex(item => item.alt === alt);
 ---
 
-<label class="block text-sm">资料包 ALT
-  <select name="reference" class={fieldClass} data-package-alt-picker>
-    <option value="" selected={selected < 0}>手动填写 ALT</option>
-    {alts.map((item, index) => <option value={index} data-alt={item.alt} selected={selected === index}>
-      位置 {item.position} · {item.filename ? `${item.filename} · ` : ''}{item.alt}
-    </option>)}
-  </select>
-</label>
+<div class="space-y-2" data-package-alt>
+  <label class="block text-sm">资料包 ALT
+    <select class={fieldClass} data-package-alt-picker>
+      <option value="" selected={selected < 0}>选择资料包 ALT</option>
+      {alts.map((item, index) => <option value={index} data-alt={item.alt} selected={selected === index}>
+        位置 {item.position} · {item.filename ? `${item.filename} · ` : ''}{item.alt}
+      </option>)}
+    </select>
+  </label>
+  <input type="hidden" name="reference" value={selected >= 0 ? selected : ''} />
+  <button type="button" data-use-package-alt class="rounded-md border border-line px-2.5 py-1 text-xs font-medium text-brand">填入 ALT</button>
+</div>
 
 <script>
-  document.addEventListener('change', event => {
-    const select = event.target;
-    if (!(select instanceof HTMLSelectElement) || !select.hasAttribute('data-package-alt-picker')) return;
+  document.addEventListener('click', event => {
+    const button = event.target instanceof Element ? event.target.closest('[data-use-package-alt]') : null;
+    if (!button) return;
+    const picker = button.closest('[data-package-alt]');
+    const select = picker?.querySelector('[data-package-alt-picker]');
+    const reference = picker?.querySelector<HTMLInputElement>('input[name="reference"]');
+    const input = button.closest('form')?.querySelector<HTMLTextAreaElement>('textarea[name="alt"]');
+    if (!(select instanceof HTMLSelectElement) || !reference || !input) return;
     const alt = select.selectedOptions[0]?.dataset.alt;
-    const input = select.form?.querySelector<HTMLTextAreaElement>('textarea[name="alt"]');
-    if (alt && input) input.value = alt;
+    if (!alt) {
+      select.focus();
+      return;
+    }
+    input.value = alt;
+    reference.value = select.value;
+    input.focus();
   });
 </script>
