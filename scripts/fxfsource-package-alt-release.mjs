@@ -58,7 +58,8 @@ const [previous, settings, subdomain, migrations, products] = await Promise.all(
 ]);
 assert.equal(migrations[0]?.name, '0066_product_package_import.sql');
 assert.ok(products.length, 'No active product available for public verification');
-assert.equal(subdomain.previews_enabled, false, 'Production version URLs must be disabled before staging');
+assert.equal(typeof subdomain.enabled, 'boolean', 'Could not verify production workers.dev settings');
+assert.equal(typeof subdomain.previews_enabled, 'boolean', 'Could not verify production version URL settings');
 note(`Active rollback version: ${previous}. The required D1 migration is already applied.`);
 const before = await getVersion(previous);
 const live = new Map(settings.bindings.map(binding => [binding.name, binding]));
@@ -79,6 +80,16 @@ if (live.has('AI_PRODUCT_QUEUE')) {
 }
 writeFileSync(releaseConfig, JSON.stringify(config));
 
+const subdomainPath = scriptPath + '/subdomain';
+assert.equal(await liveVersion(), previous, 'Production changed during preflight');
+if (subdomain.previews_enabled) {
+  await api(subdomainPath, { enabled: subdomain.enabled, previews_enabled: false });
+}
+const verifiedSubdomain = await api(subdomainPath);
+assert.equal(verifiedSubdomain.enabled, subdomain.enabled, 'Production workers.dev entry changed');
+assert.equal(verifiedSubdomain.previews_enabled, false, 'Production version URLs must be disabled before staging');
+note('Production version preview URLs disabled. Existing workers.dev access preserved.');
+
 const deploy = id => wrangler(['versions','deploy',id+'@100%','--yes']);
 const upload = wrangler(['versions','upload','--keep-vars','--tag',tag]);
 const candidate = upload.match(/Worker Version ID:\s*([0-9a-f-]+)/i)?.[1];
@@ -98,7 +109,7 @@ try {
   for (let attempt = 0; ; attempt++) {
     try {
       assert.equal(await liveVersion(), candidate);
-      assert.deepEqual(await api(scriptPath + '/subdomain'), subdomain);
+      assert.deepEqual(await api(subdomainPath), verifiedSubdomain);
       for (const path of checkPaths) {
         const response = await fetch(origin + path, { signal: AbortSignal.timeout(18_000), cache: 'no-store' });
         assert.equal(response.status, 200, path);

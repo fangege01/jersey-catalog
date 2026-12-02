@@ -22,8 +22,9 @@ jobs:
           persist-credentials: false
       - name: Verify the exact approved storefront commit
         run: |
-          test "$(git rev-parse HEAD^)" = 3c25d84f64500f75de97b39ae87776f74301d79a
-          git diff --exit-code HEAD^ HEAD -- . ':!scripts/fxfsource-package-alt-release.mjs' ':!.github/workflows/fxfsource-package-alt-release.yml'
+          git fetch --depth=1 origin main
+          test "$(git rev-parse FETCH_HEAD)" = 3c25d84f64500f75de97b39ae87776f74301d79a
+          git diff --exit-code FETCH_HEAD HEAD -- . ':!scripts/fxfsource-package-alt-release.mjs' ':!.github/workflows/fxfsource-package-alt-release.yml'
       - uses: actions/setup-node@v6
         with:
           node-version: 22
