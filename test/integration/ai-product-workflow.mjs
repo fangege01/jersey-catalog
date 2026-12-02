@@ -426,8 +426,19 @@ try{
   assert.doesNotMatch((await post(ownImagePath,ownImages)).headers.get('location'),/error=/);
   const ten=(await db.prepare('SELECT public_id,alt,image_key FROM product_images WHERE product_id=? ORDER BY position').bind(packageDraft.id).all()).results;
   assert.deepEqual(ten.map(i=>i.alt),Array.from({length:10},(_,i)=>'Football jersey detail '+(i+1)));
-  await successful(operation({action:'confirm-alt',job:packageJob.id,image:ten[0].public_id,current_alt:ten[0].alt,
-    alt:'Front view of the uploaded blue football jersey',reference:'0'}));
+  const editor=await (await get('/admin/products/'+packageDraft.public_id+'/edit')).text();
+  assert.equal([...editor.matchAll(/<select\b[^>]*\bdata-package-alt-picker/g)].length,10);
+  assert.doesNotMatch((await post(ownImagePath,{_action:'seo',image_id:ten[0].public_id,confirm_ai_alt:'1',current_alt:ten[0].alt,
+    alt:'Front view of the uploaded blue football jersey',reference:'0'})).headers.get('location'),/error=/);
+  await successful(operation({action:'confirm-alt',job:packageJob.id,image:ten[1].public_id,current_alt:ten[1].alt,
+    alt:ten[1].alt,reference:'1'}));
+  const packageOrder=new FormData();packageOrder.set('_action','reorder');
+  for(const image of [...ten].reverse())packageOrder.append('order',image.public_id);
+  assert.equal((await post(ownImagePath,packageOrder)).status,204);
+  const reorderedPackageImages=(await db.prepare('SELECT public_id,alt FROM product_images WHERE product_id=? ORDER BY position').bind(packageDraft.id).all()).results;
+  assert.equal(reorderedPackageImages[0].public_id,ten[9].public_id);
+  assert.equal(reorderedPackageImages[0].alt,ten[9].alt);
+  assert.equal(reorderedPackageImages.at(-1).alt,'Front view of the uploaded blue football jersey');
   const unusual=zipProductPackage(packageContents({id:'range-other',name:'Different 2026 Football Jersey',slug:'different-2026-football-jersey',
     source:'https://example.com/jerseys/2',prices:['$20+','$18+',null,'$14+'],ranges:[[1,5],[10,49],[50,199],[200,null]]}));
   const rangePreview=await (await packRequest('preview',unusual)).json();

@@ -163,7 +163,8 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     let saved: { alt: string } | null;
     const confirmation=form.get('confirm_ai_alt')==='1';
     if(confirmation){
-      const job=await env.DB.prepare('SELECT json_array_length(reference_json) AS refs FROM ai_product_jobs WHERE product_id=?')
+      const job=await env.DB.prepare(`SELECT COALESCE(json_array_length(source_json,'$.package.alts'),json_array_length(reference_json)) AS refs
+        FROM ai_product_jobs WHERE product_id=?`)
         .bind(id).first<{refs:number}>();
       if(!job || product.active) return fail('此图片不属于待审核的 AI 草稿。',409);
       form.set('image',img.public_id??'');

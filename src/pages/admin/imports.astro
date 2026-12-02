@@ -14,6 +14,7 @@ import type { ImageReview, ReferencePhoto, WorkflowJob } from '../../features/ai
 import type { ImageFacts } from '../../features/ai-products/models';
 import type { SourceProduct } from '../../features/ai-products/source';
 import ProductPackageImport from '../../features/ai-products/ProductPackageImport.astro';
+import PackageAltPicker from '../../features/ai-products/PackageAltPicker.astro';
 
 if (!getConfig().features.catalogOnly) return Astro.redirect('/admin/products',303);
 const action='/api/admin/ai-products';
@@ -250,10 +251,7 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
               const current=review?.image_key===image.image_key?review:undefined;
               const facts=current?.analysis_json?JSON.parse(current.analysis_json) as ImageFacts:null;
               const saved=current?.reviewed_alt===image.alt&&!!image.alt;
-              const slot=packageInfo?.alts.findIndex(item=>item.position===index+1)??-1;
-              const positional=slot>=0?packageInfo?.alts[slot].alt:'';
-              const previousAuto=!!image.alt&&!saved&&packageInfo?.alts.some(item=>item.alt===image.alt);
-              const proposal=(previousAuto?positional:image.alt||positional)||(current?.match_level!=='low'?facts?.alt:'')||'';
+              const proposal=image.alt||(current?.match_level!=='low'?facts?.alt:'')||'';
               return <article class="min-w-0 space-y-2 rounded-lg border border-line bg-paper p-3">
                 <div class="flex items-start gap-3">
                   <img src={mediaUrl(image.image_key,getConfig().images.baseUrl)} alt="" class="h-20 w-20 shrink-0 rounded object-contain" loading="lazy" />
@@ -267,15 +265,15 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
                     {image.alt&&duplicates.has(image.alt.trim().toLowerCase())&&<p class="text-amber-800">ALT 与其他图片重复</p>}
                   </div>
                 </div>
-                <form action={action} method="post" data-admin-mutation data-package-alt={packageInfo?'true':undefined} class="space-y-2">
+                <form action={action} method="post" data-admin-mutation class="space-y-2">
                   <input type="hidden" name="job" value={job.id} /><input type="hidden" name="image" value={image.public_id} />
                   <input type="hidden" name="current_alt" value={image.alt??''} />
                   <label class="block text-sm">最终英文 ALT<textarea name="alt" rows="2" maxlength="180" class={field}>{proposal}</textarea></label>
+                  {packageInfo ? <PackageAltPicker alts={packageInfo.alts} alt={image.alt} reference={current?.reference_index} fieldClass={field} /> :
                   <label class="block text-sm">参考图<select name="reference" class={field}>
                     <option value="">无对应参考图</option>
-                    {packageInfo?packageInfo.alts.map((item,i)=><option value={i} data-alt={item.alt} selected={(current?.reference_index??slot)===i}>位置 {item.position} · {item.alt}</option>):
-                      references.map((item,i)=><option value={i} selected={current?.reference_index===i}>图 {i+1} · {item.facts?.view??'待分析'}</option>)}
-                  </select></label>
+                    {references.map((item,i)=><option value={i} selected={current?.reference_index===i}>图 {i+1} · {item.facts?.view??'待分析'}</option>)}
+                  </select></label>}
                   <div class="flex flex-wrap gap-2">
                     <button name="action" value="confirm-alt" class={primary}>确认并保存 ALT</button>
                     {!packageInfo&&<button name="action" value="analyze" class={secondary}>重新识别</button>}
@@ -376,14 +374,6 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
   </div>
 </AdminLayout>
 <script>
-  document.querySelectorAll<HTMLFormElement>('[data-package-alt]').forEach(form=>{
-    form.querySelector('select')?.addEventListener('change',event=>{
-      const select=event.currentTarget as HTMLSelectElement;
-      const alt=select.selectedOptions[0]?.dataset.alt;
-      const textarea=form.querySelector('textarea');
-      if(alt&&textarea)textarea.value=alt;
-    });
-  });
   import { classifyLinks } from '../../features/ai-products/source';
   const form=document.querySelector<HTMLFormElement>('[data-source-queue]');
   const counter=form?.querySelector<HTMLElement>('[data-link-count]');
