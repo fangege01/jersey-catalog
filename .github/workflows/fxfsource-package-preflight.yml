@@ -2,8 +2,7 @@ name: FXFSource ZIP production preflight
 
 on:
   push:
-    branches: [codex/product-package-import]
-    paths: [.github/workflows/fxfsource-package-preflight.yml, scripts/fxfsource-production.mjs]
+    branches: [codex/product-package-import, release/fxfsource-product-package]
 
 permissions:
   contents: read
@@ -14,6 +13,7 @@ concurrency:
 
 jobs:
   preflight:
+    if: github.ref == 'refs/heads/codex/product-package-import'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -37,3 +37,38 @@ jobs:
         run: node scripts/fxfsource-production.mjs check-package
       - name: Dry-run packaging with reviewed production bindings
         run: npx --no-install wrangler versions upload --dry-run --config dist/server/fxfsource-production.json
+
+  publish:
+    if: github.ref == 'refs/heads/release/fxfsource-product-package' && github.event.head_commit.message == 'Publish verified FXFSource ZIP import'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_ACCOUNT_ID: '1f7fda319f11e4b620008f39554d0279'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify release trigger changes no files
+        run: git diff --exit-code HEAD^ HEAD
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run deploy -- --skip-build --preflight-only
+      - name: Publish reviewed ZIP import candidate
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FXFSOURCE_PUBLISH_PACKAGE: '1'
+        run: node scripts/fxfsource-production.mjs publish-package
+      - name: Retain the production recovery point
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-d1-recovery-point
+          path: ${{ runner.temp }}/fxfsource-d1-bookmark.json
+          retention-days: 30
