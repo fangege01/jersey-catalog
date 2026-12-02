@@ -13,6 +13,7 @@ const migration = '0063_media_library_recovery.sql';
 const previousMigration = '0061_catalog_collections.sql';
 const aiMigration = '0064_ai_product_workflow.sql';
 const categoryMigration = '0065_category_translation_jobs.sql';
+const packageMigration = '0066_product_package_import.sql';
 const aiQueue = 'jersey-catalog-ai-products';
 const aiQueueBinding = 'AI_PRODUCT_QUEUE';
 const scriptPath = `/accounts/${account}/workers/scripts/${worker}`;
@@ -25,7 +26,8 @@ const mode = process.argv[2];
 const prepare = mode === 'prepare-ai';
 const publishAi = mode === 'publish-ai';
 const publishCategories = mode === 'publish-categories';
-const aiCheck = prepare || publishAi || publishCategories || mode === 'check-ai';
+const checkPackage = mode === 'check-package';
+const aiCheck = prepare || publishAi || publishCategories || checkPackage || mode === 'check-ai';
 
 assert.ok(aiCheck || mode === 'check' || mode === 'publish', 'Unknown production operation');
 assert.equal(process.env.CLOUDFLARE_ACCOUNT_ID, account, 'Wrong Cloudflare account');
@@ -78,7 +80,8 @@ async function baseline() {
     (SELECT COUNT(*) FROM product_images) AS gallery,
     (SELECT COUNT(*) FROM media) AS media,
     (SELECT COALESCE(SUM(price_cents),0) FROM products) AS price_total`);
-  const accepted = publishCategories ? [aiMigration, categoryMigration] : aiCheck ? [migration, aiMigration] : [previousMigration, migration];
+  const accepted = checkPackage ? [categoryMigration, packageMigration]
+    : publishCategories ? [aiMigration, categoryMigration] : aiCheck ? [migration, aiMigration] : [previousMigration, migration];
   assert.ok(accepted.includes(row.migration), `Unexpected production migration history: ${row.migration}`);
   return row;
 }
@@ -141,7 +144,7 @@ async function check() {
     item.id = existing;
   }
   if (aiCheck) {
-    await checkPendingMigration(data, publishCategories ? categoryMigration : aiMigration);
+    await checkPendingMigration(data, checkPackage ? packageMigration : publishCategories ? categoryMigration : aiMigration);
     const [bookmark, queues] = await Promise.allSettled([
       cloudflare(`${databasePath}/time_travel/bookmark`),
       cloudflare(`/accounts/${account}/queues?name=${encodeURIComponent(aiQueue)}`),
