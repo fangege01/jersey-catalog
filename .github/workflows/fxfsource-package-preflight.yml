@@ -2,7 +2,7 @@ name: FXFSource ZIP production preflight
 
 on:
   push:
-    branches: [codex/product-package-import, release/fxfsource-product-package]
+    branches: [codex/product-package-production-candidate, release/fxfsource-product-package]
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   preflight:
-    if: github.ref == 'refs/heads/codex/product-package-import'
+    if: github.ref == 'refs/heads/codex/product-package-production-candidate'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -30,6 +30,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: node --experimental-strip-types test/integration/ai-product-workflow.mjs
       - run: npm run deploy -- --skip-build --preflight-only
       - name: Read production deployment and D1 baseline
         env:
