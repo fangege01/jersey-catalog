@@ -1,0 +1,37 @@
+name: Publish FXFSource aligned customer gallery
+on:
+  push:
+    branches: [release/fxfsource-case-gallery-aligned]
+permissions:
+  contents: read
+concurrency:
+  group: fxfsource-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_ACCOUNT_ID: '1f7fda319f11e4b620008f39554d0279'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the approved main revision
+        run: |
+          git fetch --depth=1 origin main
+          test "$(git rev-parse FETCH_HEAD)" = 8c8a4b3f1d129d389a9626ab085269c11c0cbf46
+          git diff --exit-code FETCH_HEAD HEAD -- . ':!scripts/fxfsource-case-gallery-aligned.mjs' ':!.github/workflows/fxfsource-case-gallery-aligned.yml'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Deploy and check the live homepage layout
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/fxfsource-case-gallery-aligned.mjs
