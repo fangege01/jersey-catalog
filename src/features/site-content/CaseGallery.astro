@@ -51,7 +51,6 @@ const slides = items.map(item => {
   {carousel && (options.arrows || options.dots || options.autoplay) && (
     <div data-case-controls hidden>
       <div class="gallery-toolbar">
-        {options.arrows && <button type="button" class="gallery-control" data-case-step="-1" aria-label={zh ? '上一个案例' : 'Previous case'}>←</button>}
         {options.dots && <div class="gallery-thumbnails">
           {slides.map((slide, index) => (
             <button type="button" data-case-index={index} aria-current={index === 0 ? 'true' : 'false'}
@@ -60,22 +59,26 @@ const slides = items.map(item => {
             </button>
           ))}
         </div>}
-        {options.arrows && <button type="button" class="gallery-control" data-case-step="1" aria-label={zh ? '下一个案例' : 'Next case'}>→</button>}
-        {options.autoplay && <button type="button" class="gallery-control" data-case-pause aria-pressed="false" aria-label={zh ? '暂停轮播' : 'Pause slideshow'}>
-          <span class="pause-mark" aria-hidden="true">Ⅱ</span><span class="play-mark" aria-hidden="true">▶</span>
-        </button>}
+        {(options.arrows || options.autoplay) && <div class="gallery-actions">
+          {options.arrows && <>
+            <button type="button" class="gallery-control" data-case-step="-1" aria-label={zh ? '上一个案例' : 'Previous case'}>←</button>
+            <button type="button" class="gallery-control" data-case-step="1" aria-label={zh ? '下一个案例' : 'Next case'}>→</button>
+          </>}
+          {options.autoplay && <button type="button" class="gallery-control" data-case-pause aria-pressed="false" aria-label={zh ? '暂停轮播' : 'Pause slideshow'}>
+            <span class="pause-mark" aria-hidden="true">Ⅱ</span><span class="play-mark" aria-hidden="true">▶</span>
+          </button>}
+        </div>}
       </div>
     </div>
   )}
 </section>
 
 <style>
-  .gallery { width: min(calc(100% - 3rem), 75rem); min-width: 0; margin-inline: auto; padding-block: clamp(2.75rem, 6vw, 5rem); scroll-margin-block-start: 5rem; }
-  .case-heading { margin-bottom: 1.1rem; }
-  .case-heading h2 { margin: 0; font-size: clamp(1.8rem, 3.2vw, 2.65rem); font-weight: 750; color: var(--color-ink); line-height: 1.2; }
-  .gallery-label { margin-bottom: .55rem; color: var(--color-brand); font-size: .8rem; font-weight: 750; letter-spacing: .06em; }
-  .gallery-intro { max-width: 40rem; margin-top: .75rem; color: var(--color-muted); line-height: 1.65; white-space: pre-wrap; }
-  .gallery-stage { width: min(100%, 60rem); margin-inline: auto; }
+  .gallery { width: min(calc(100% - 3rem), 60rem); min-width: 0; margin-inline: auto; padding-block: clamp(2.75rem, 6vw, 5rem); scroll-margin-block-start: 5rem; }
+  .case-heading { display: grid; gap: .55rem; margin-bottom: clamp(1rem, 2vw, 1.5rem); }
+  .case-heading h2 { margin: 0; font-size: clamp(1.8rem, 3.2vw, 2.5rem); font-weight: 750; color: var(--color-ink); line-height: 1.16; }
+  .gallery-label { margin: 0; color: var(--color-brand); font-size: .8rem; font-weight: 750; letter-spacing: .06em; }
+  .gallery-intro { max-width: 41rem; margin: 0; color: var(--color-muted); line-height: 1.65; white-space: pre-line; overflow-wrap: anywhere; }
   .gallery-track { position: relative; }
   .gallery-scroll {
     display: grid;
@@ -102,10 +105,15 @@ const slides = items.map(item => {
     background: var(--color-paper);
   }
   .gallery-image img { display: block; width: 100%; max-width: none; height: auto; }
-  .gallery-card figcaption { padding: .65rem 0 0; }
-  .gallery-card h3 { margin: 0; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
-  .gallery-card p { margin-top: .3rem; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-muted); font-size: .9rem; }
-  .gallery-toolbar { display: flex; justify-content: center; align-items: center; gap: .5rem; margin-top: .75rem; }
+  .gallery-card figcaption { max-width: 44rem; padding-top: .85rem; }
+  .gallery-card h3 { margin: 0; color: var(--color-ink); font-size: 1.05rem; line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; }
+  .gallery-card p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; color: var(--color-muted); font-size: .925rem; line-height: 1.6; }
+  .gallery-card h3 + p { margin-top: .25rem; }
+  .gallery-toolbar {
+    display: flex; justify-content: space-between; align-items: center; gap: .75rem;
+    margin-top: .85rem; padding-top: .65rem; border-top: 1px solid var(--color-line);
+  }
+  .gallery-actions { display: flex; flex: none; gap: .4rem; margin-inline-start: auto; }
   .gallery-control {
     display: grid; flex: none; width: 2.75rem; height: 2.75rem; place-items: center; border: 1px solid var(--color-line);
     border-radius: 50%; background: var(--color-paper); color: var(--color-brand); font-size: 1.1rem;
@@ -113,7 +121,7 @@ const slides = items.map(item => {
   .gallery-control:hover { background: var(--color-surface); border-color: var(--color-brand); }
   .gallery-control .play-mark, .gallery-control[aria-pressed="true"] .pause-mark { display: none; }
   .gallery-control[aria-pressed="true"] .play-mark { display: inline; }
-  .gallery-thumbnails { display: flex; min-width: 0; max-width: 25rem; gap: .4rem; overflow-x: auto; padding: .25rem; scrollbar-width: thin; }
+  .gallery-thumbnails { display: flex; min-width: 0; max-width: 25rem; gap: .4rem; overflow-x: auto; padding: .25rem; margin-inline-start: -.25rem; scrollbar-width: thin; }
   .gallery-thumbnails button {
     flex: none; width: 4rem; height: 2.9rem; padding: 2px; border: 2px solid transparent;
     border-radius: .6rem; background: var(--color-surface);
@@ -124,9 +132,9 @@ const slides = items.map(item => {
   .gallery :is(button, [tabindex]):focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; }
   @media (max-width: 47rem) {
     .gallery { width: calc(100% - 2rem); }
-    .gallery-toolbar { gap: .35rem; }
+    .gallery-toolbar, .gallery-actions { gap: .35rem; }
     .gallery-control { width: 2.5rem; height: 2.5rem; }
-    .gallery-thumbnails button { width: 3.1rem; height: 2.75rem; }
+    .gallery-thumbnails button { width: 2.75rem; height: 2.5rem; }
   }
 </style>
 
