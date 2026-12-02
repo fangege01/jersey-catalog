@@ -1,0 +1,31 @@
+---
+import type { SourceProduct } from './source';
+
+interface Props {
+  alts: NonNullable<SourceProduct['package']>['alts'];
+  alt?: string | null;
+  reference?: number | null;
+  fieldClass: string;
+}
+const { alts, alt, reference, fieldClass } = Astro.props;
+const selected = reference ?? alts.findIndex(item => item.alt === alt);
+---
+
+<label class="block text-sm">资料包 ALT
+  <select name="reference" class={fieldClass} data-package-alt-picker>
+    <option value="" selected={selected < 0}>手动填写 ALT</option>
+    {alts.map((item, index) => <option value={index} data-alt={item.alt} selected={selected === index}>
+      位置 {item.position} · {item.filename ? `${item.filename} · ` : ''}{item.alt}
+    </option>)}
+  </select>
+</label>
+
+<script>
+  document.addEventListener('change', event => {
+    const select = event.target;
+    if (!(select instanceof HTMLSelectElement) || !select.hasAttribute('data-package-alt-picker')) return;
+    const alt = select.selectedOptions[0]?.dataset.alt;
+    const input = select.form?.querySelector<HTMLTextAreaElement>('textarea[name="alt"]');
+    if (alt && input) input.value = alt;
+  });
+</script>

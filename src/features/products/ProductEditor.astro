@@ -19,7 +19,9 @@ import { formatWeightValue } from '../shipping/weight';
 import { shippingFor } from '../shipping/effective';
 import { localizedProduct, translations } from '../i18n/db';
 import { imageSuggestions } from '../ai-products/review';
-import { sourcePriceDefaults, type PriceReference } from '../ai-products/sourcePricing';
+import PackageAltPicker from '../ai-products/PackageAltPicker.astro';
+import type { SourceProduct } from '../ai-products/source';
+import { sourcePriceDefaults } from '../ai-products/sourcePricing';
 
 interface Props { mode: 'create' | 'edit'; product?: Product | null }
 const { mode, product = null } = Astro.props;
@@ -30,15 +32,18 @@ const privatePreview=product&&!product.active&&getConfig().features.catalogOnly;
 const action = product ? '/api/admin/products/' + product.public_id : '/api/admin/products';
 const galleryAction = action + '/images';
 const publicId = product?.public_id;
-const aiJob = product && !product.active && getConfig().features.catalogOnly
+const importJob = product && getConfig().features.catalogOnly
   ? await env.DB.prepare('SELECT id, source_json FROM ai_product_jobs WHERE product_id=?').bind(product.id)
     .first<{ id: string; source_json: string | null }>()
   : null;
+const aiJob = product && !product.active ? importJob : null;
+const importSource = importJob?.source_json ? JSON.parse(importJob.source_json) as SourceProduct | null : null;
+const packageAlts = importSource?.package?.alts;
 const categoryOptions = flattenTree(buildTree(await listCategories(env.DB)));
 const publication = product ? await env.DB.prepare('SELECT published_at, image_count FROM product_publications WHERE product_id = ?')
   .bind(product.id).first<{ published_at: string; image_count: number }>().catch(() => null) : null;
 const original = product && publicId ? localizedProduct(product, (await translations(env.DB, 'zh-CN', 'product', [publicId])).get(publicId)) : null;
-const sourceOffers = aiJob?.source_json ? (JSON.parse(aiJob.source_json) as { offers?: PriceReference[] }).offers ?? [] : [];
+const sourceOffers = aiJob ? importSource?.offers ?? [] : [];
 const priceDefaults = product && aiJob && product.price_cents === 0 && product.wholesale_prices === null
   ? sourcePriceDefaults(sourceOffers, product.currency) : [];
 const selectedCategoryIds = product ? (await categoriesForProduct(env.DB, product.id)).map((c) => c.id) : [];
@@ -182,6 +187,7 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
         添加图片
       </button>
     </form>
+    {packageAlts?.length && aiJob ? <p class="mb-4 text-sm text-muted">按资料包顺序上传图片，ALT 会自动填入。在「图片 SEO 设置」可重新选择并确认保存。</p> : null}
 
     {/* Reuse a file already in the library. The picker is outside the upload
         form above — it posts its own attach request, and a nested form would be
@@ -283,7 +289,13 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
                 <form method="POST" action={galleryAction} data-image-seo-form class="mt-3 min-w-0 space-y-3">
                   <input type="hidden" name="_action" value="seo" />
                   <input type="hidden" name="image_id" value={img.public_id} />
-                  {aiJob&&<section class="min-w-0 space-y-2 rounded-md border border-line bg-paper p-3 text-sm"
+                  {packageAlts?.length ? <PackageAltPicker alts={packageAlts} alt={img.alt} reference={aiImages.get(img.public_id??'')?.reference}
+                    fieldClass="mt-1 block w-full rounded-md border border-line bg-surface p-2" /> : null}
+                  {aiJob && packageAlts && <>
+                    <input type="hidden" name="confirm_ai_alt" value="1" />
+                    <input type="hidden" name="current_alt" value={img.alt??''} />
+                  </>}
+                  {aiJob&&!packageAlts&&<section class="min-w-0 space-y-2 rounded-md border border-line bg-paper p-3 text-sm"
                     data-ai-image-review data-ai-image-state={aiImages.get(img.public_id??'')?.state??'waiting'}>
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <strong>AI ALT 建议</strong>
