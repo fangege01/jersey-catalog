@@ -54,6 +54,8 @@ const savedCategory = categoryOptions.find((item) => item.id === product?.catalo
 const primaryId = savedCategory?.depth === 0 ? savedCategory.id : savedCategory?.parent_id;
 const legacyCategory = !!product?.catalog_category_id && (!savedCategory || savedCategory.depth > 1 ||
   (savedCategory.depth === 0 && savedCategory.parent_id != null));
+const primaryCategory = legacyCategory ? undefined : categoryOptions.find(item => item.depth === 0 && item.id === primaryId);
+const hasSubcategories = !!primaryCategory && categoryOptions.some(item => item.depth === 1 && item.parent_id === primaryCategory.id);
 const catalogOnly = getConfig().features.catalogOnly;
 // New products default to the store currency; edits keep their own.
 const defaultCurrency = product?.currency ?? getConfig().currency;
@@ -258,13 +260,22 @@ const inputClass =
               <option data-id={item.id} value={item.public_id} selected={!legacyCategory && item.id === primaryId}>{item.name}</option>)}
           </select>
         </label>
-        <label class="text-sm">子分类（Subcategory）
-          <select class={inputClass} name="subcategory">
-            <option value="">未设置</option>
-            {categoryOptions.filter((item) => item.depth === 1).map((item) =>
-              <option data-parent={item.parent_id} value={item.public_id} selected={item.id === savedCategory?.id}>{item.name}</option>)}
-          </select>
-        </label>
+        <div class="text-sm">
+          <label class="block">子分类（Subcategory）
+            <select class={inputClass} name="subcategory" disabled={!hasSubcategories}>
+              <option value="">未设置</option>
+              {categoryOptions.filter((item) => item.depth === 1).map((item) =>
+                <option data-parent={item.parent_id} value={item.public_id} selected={item.id === savedCategory?.id}
+                  hidden={item.parent_id !== primaryCategory?.id} disabled={item.parent_id !== primaryCategory?.id}>{item.name}</option>)}
+            </select>
+          </label>
+          <p data-subcategory-help class="mt-1 text-xs text-muted" aria-live="polite" hidden={hasSubcategories}>
+            {primaryCategory ? '所选主要分类下暂无子分类。' : '请先选择主要分类。'}
+          </p>
+          <a data-add-subcategory hidden={!primaryCategory?.public_id} class="text-xs text-brand underline"
+            href={primaryCategory?.public_id ? `/admin/categories/new?parent=${encodeURIComponent(primaryCategory.public_id)}` : '/admin/categories/new'}
+            target="_blank" rel="noopener">新增子分类（新标签页）</a>
+        </div>
       </div>
   </fieldset>
 
@@ -344,17 +355,29 @@ const inputClass =
     const primary = fields.querySelector('[name="primary_category"]');
     const child = fields.querySelector('[name="subcategory"]');
     if (!(primary instanceof HTMLSelectElement) || !(child instanceof HTMLSelectElement)) continue;
+    const help = fields.querySelector('[data-subcategory-help]');
+    const addChild = fields.querySelector('[data-add-subcategory]');
     const update = (announce: boolean) => {
       const parent = primary.selectedOptions[0]?.dataset.id;
+      let hasChildren = false;
       for (const option of child.options) {
         if (!option.value) continue;
         option.hidden = option.disabled = !parent || option.dataset.parent !== parent;
+        hasChildren ||= !option.disabled;
       }
       if (child.selectedOptions[0]?.disabled) {
         child.value = '';
         if (announce) notifyAdmin('warning', '原子分类不属于当前主要分类，已清除。');
       }
-      child.disabled = !parent;
+      child.disabled = !hasChildren;
+      if (help instanceof HTMLElement) {
+        help.hidden = !!parent && hasChildren;
+        help.textContent = parent ? '所选主要分类下暂无子分类。' : '请先选择主要分类。';
+      }
+      if (addChild instanceof HTMLAnchorElement) {
+        addChild.hidden = !parent;
+        if (parent) addChild.href = '/admin/categories/new?parent=' + encodeURIComponent(primary.value);
+      }
     };
     primary.addEventListener('change', () => update(true));
     update(false);

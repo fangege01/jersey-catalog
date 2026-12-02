@@ -18,11 +18,12 @@ interface Props {
   publiclyVisible?: boolean;
   /** Valid parent choices (depth-tagged). For edit, excludes self + descendants. */
   parentOptions: CategoryOption[];
+  initialParentId?: number;
   error?: string | null;
   translation?: { status: TranslationStatus; manual: number; error: string | null };
 }
 
-const { action, submitLabel, category = null, chinese, publiclyVisible, parentOptions, error = null, translation } = Astro.props;
+const { action, submitLabel, category = null, chinese, publiclyVisible, parentOptions, initialParentId, error = null, translation } = Astro.props;
 const [cover, parentCopy] = await Promise.all([
   category?.cover_media_id ? getMedia(env.DB, category.cover_media_id) : null,
   translations(env.DB, 'zh-CN', 'category', parentOptions.map((parent) => parent.public_id)),
@@ -63,7 +64,7 @@ const inputClass =
       {
         // Values are cat_ public IDs — resolved back to row ids server-side.
         parentOptions.map((o) => (
-          <option value={o.public_id} selected={category?.parent_id === o.id}>
+          <option value={o.public_id} selected={(category ? category.parent_id : initialParentId) === o.id}>
             {'  '.repeat(o.depth) + (parentCopy.get(o.public_id ?? '')?.title || o.name)}
           </option>
         ))

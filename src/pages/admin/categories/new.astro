@@ -5,6 +5,8 @@ import CategoryForm from '../../../features/categories/CategoryForm.astro';
 import { listCategories, buildTree, flattenTree } from '../../../features/categories/db';
 
 const parentOptions = flattenTree(buildTree(await listCategories(env.DB))).filter((option) => option.depth === 0);
+const requestedParent = Astro.url.searchParams.get('parent');
+const initialParentId = parentOptions.find(option => option.parent_id === null && option.public_id === requestedParent)?.id;
 const error = Astro.url.searchParams.get('error');
 ---
 
@@ -15,6 +17,7 @@ const error = Astro.url.searchParams.get('error');
     action="/api/admin/categories"
     submitLabel="创建分类"
     parentOptions={parentOptions}
+    initialParentId={initialParentId}
     error={error}
   />
 </AdminLayout>

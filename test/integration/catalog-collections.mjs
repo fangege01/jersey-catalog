@@ -137,10 +137,22 @@ try {
   assert.doesNotMatch(sitemapBefore, /collections\/national-teams\//);
   await html('/collections/national-teams/', 404);
   const root = await create(rootFields);
+  await db.prepare("UPDATE products SET catalog_category_id=? WHERE public_id='prod_aaaaaaaaaa'").bind(root.id).run();
+  const productCategoryEditor = '/admin/products/prod_aaaaaaaaaa/edit';
+  const emptyChildEditor = await html(productCategoryEditor);
+  assert.match(emptyChildEditor, /<select[^>]+name="subcategory"[^>]+disabled/);
+  assert.match(emptyChildEditor, /所选主要分类下暂无子分类。/);
+  assert.ok(emptyChildEditor.includes(`/admin/categories/new?parent=${root.public_id}`));
+  const childForm = await html('/admin/categories/new?parent=' + root.public_id);
+  assert.ok(childForm.includes(`value="${root.public_id}" selected`));
   assert.match(await html('/collections/national-teams/'), /National soccer jerseys/);
   assert.match(await html('/sitemap.xml'), /collections\/national-teams\//);
   const clubs = await create({ name: 'Club Jerseys', slug: 'clubs', sort_order: '1' });
   const child = await create({ name: 'Argentina', slug: 'argentina', parent_id: root.public_id });
+  const childSelect = (await html(productCategoryEditor)).match(/<select[^>]+name="subcategory"[\s\S]*?<\/select>/)?.[0] ?? '';
+  assert.ok(childSelect.includes(`value="${child.public_id}">Argentina`));
+  assert.doesNotMatch(childSelect, /disabled/);
+  assert.doesNotMatch(await html('/admin/categories/new?parent=' + child.public_id), /<option[^>]* selected>National Team Jerseys/);
   const toastMutation = (url, fields) => request(url, {
     method: 'POST', body: new URLSearchParams(fields), headers: { origin, cookie, 'x-fxf-admin-mutation': '1' },
   });
