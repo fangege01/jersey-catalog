@@ -54,4 +54,15 @@ jobs:
             runtimeMatches: isDeepStrictEqual(current.resources?.script_runtime,previous.resources?.script_runtime),
             media: media[0].results,
           }));
+          try {
+            const info = await read('/builds/builds?version_ids=' + current.id);
+            const builds = Object.values(info?.builds ?? {}).map(build => {
+              const change = build.build_trigger_metadata;
+              return { branch: change?.branch, commit: change?.commit_hash, repository: change?.repo_name,
+                owner: change?.provider_account_name, outcome: build.build_outcome };
+            });
+            console.log('Workers Builds: ' + JSON.stringify(builds));
+          } catch (error) {
+            console.log('Workers Builds lookup unavailable: ' + error.message);
+          }
           NODE
