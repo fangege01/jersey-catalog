@@ -26,8 +26,9 @@ const mode = process.argv[2];
 const prepare = mode === 'prepare-ai';
 const publishAi = mode === 'publish-ai';
 const publishCategories = mode === 'publish-categories';
-const checkPackage = mode === 'check-package';
-const aiCheck = prepare || publishAi || publishCategories || checkPackage || mode === 'check-ai';
+const publishPackage = mode === 'publish-package';
+const packageRelease = publishPackage || mode === 'check-package';
+const aiCheck = prepare || publishAi || publishCategories || packageRelease || mode === 'check-ai';
 
 assert.ok(aiCheck || mode === 'check' || mode === 'publish', 'Unknown production operation');
 assert.equal(process.env.CLOUDFLARE_ACCOUNT_ID, account, 'Wrong Cloudflare account');
@@ -43,6 +44,10 @@ if (publishAi) {
 if (publishCategories) {
   assert.equal(process.env.GITHUB_REF, 'refs/heads/codex/category-translation-seo');
   assert.equal(process.env.FXFSOURCE_PUBLISH_CATEGORIES, '1');
+}
+if (publishPackage) {
+  assert.equal(process.env.GITHUB_REF, 'refs/heads/release/fxfsource-product-package');
+  assert.equal(process.env.FXFSOURCE_PUBLISH_PACKAGE, '1');
 }
 if (mode === 'publish') {
   assert.ok(['refs/heads/main', 'refs/heads/release/fxfsource-20261130'].includes(process.env.GITHUB_REF));
@@ -80,7 +85,7 @@ async function baseline() {
     (SELECT COUNT(*) FROM product_images) AS gallery,
     (SELECT COUNT(*) FROM media) AS media,
     (SELECT COALESCE(SUM(price_cents),0) FROM products) AS price_total`);
-  const accepted = checkPackage ? [categoryMigration, packageMigration]
+  const accepted = packageRelease ? [categoryMigration, packageMigration]
     : publishCategories ? [aiMigration, categoryMigration] : aiCheck ? [migration, aiMigration] : [previousMigration, migration];
   assert.ok(accepted.includes(row.migration), `Unexpected production migration history: ${row.migration}`);
   return row;
@@ -122,6 +127,10 @@ async function check() {
   assert.equal(previous?.length, 1, 'An existing split deployment needs manual review');
   assert.ok(uuid.test(previous[0].version_id), 'Could not identify the existing Worker version');
   note(`Current Worker version: ${previous[0].version_id}. D1 baseline: ${JSON.stringify(data)}.`);
+  if (packageRelease) {
+    const deployed = await cloudflare(`${scriptPath}/versions/${previous[0].version_id}`);
+    note(`Active Worker tag: ${deployed.annotations?.['workers/tag'] ?? 'unavailable'}.`);
+  }
 
   const config = JSON.parse(readFileSync(artifact, 'utf8'));
   assert.equal(config.account_id, account);
@@ -144,7 +153,7 @@ async function check() {
     item.id = existing;
   }
   if (aiCheck) {
-    await checkPendingMigration(data, checkPackage ? packageMigration : publishCategories ? categoryMigration : aiMigration);
+    await checkPendingMigration(data, packageRelease ? packageMigration : publishCategories ? categoryMigration : aiMigration);
     const [bookmark, queues] = await Promise.allSettled([
       cloudflare(`${databasePath}/time_travel/bookmark`),
       cloudflare(`/accounts/${account}/queues?name=${encodeURIComponent(aiQueue)}`),
@@ -264,7 +273,7 @@ async function smoke() {
     assert.equal(new URL(response.url).hostname, new URL(origin).hostname, 'Unexpected redirect off the production host');
     if (path === '/about' || path === '/zh/about') {
       assert.match(await response.text(), /id="about-company"/, `New About page was not served at ${path}`);
-    } else if ((publishAi || publishCategories) && path.startsWith('/products/')) {
+    } else if ((publishAi || publishCategories || publishPackage) && path.startsWith('/products/')) {
       const html = await response.text();
       assert.match(html, /Get a quote on WhatsApp/);
       assert.match(html, /Email for a quote/);
@@ -273,8 +282,8 @@ async function smoke() {
   }
 }
 
-async function releaseCategories({ previousVersion, data, needsKek, queueId }) {
-  assert.equal(previousVersion, 'e9be37c6-b181-4ce1-88ac-97bb207fd233', 'Unexpected active version; review before cutover');
+async function releaseCatalogUpdate({ previousVersion, data, needsKek, queueId }, { expectedVersion, targetMigration, tag }) {
+  assert.equal(previousVersion, expectedVersion, 'Unexpected active version; review before cutover');
   assert.equal(needsKek, false, 'The active AI vault encryption key must be preserved');
   const consumersPath = `/accounts/${account}/queues/${queueId}/consumers`;
   const queueBefore = await cloudflare(consumersPath);
@@ -291,18 +300,18 @@ async function releaseCategories({ previousVersion, data, needsKek, queueId }) {
   writeFileSync(join(process.env.RUNNER_TEMP, 'fxfsource-d1-bookmark.json'),
     JSON.stringify({ ...bookmark, recordedAt, previousVersion, data }), { mode: 0o600 });
   note(`D1 recovery point recorded at ${recordedAt}.`);
-  const version = await stageAiVersion(previousVersion, false, 'category-seo');
-  if (data.migration !== categoryMigration) {
+  const version = await stageAiVersion(previousVersion, false, tag);
+  if (data.migration !== targetMigration) {
     const args = ['DB', '--remote', '--config', releaseConfig];
     const pending = wrangler(['d1', 'migrations', 'list', ...args], true);
-    assert.deepEqual([...new Set(pending.match(/\b\d{4}_[a-z0-9_]+\.sql\b/g))], [categoryMigration]);
+    assert.deepEqual([...new Set(pending.match(/\b\d{4}_[a-z0-9_]+\.sql\b/g))], [targetMigration]);
     wrangler(['d1', 'migrations', 'apply', ...args]);
   } else {
-    note('Migration 0065 is already applied. No migration was executed.');
+    note(`${targetMigration} is already applied. No migration was executed.`);
   }
-  assert.deepEqual(await baseline(), { ...data, migration: categoryMigration });
+  assert.deepEqual(await baseline(), { ...data, migration: targetMigration });
   assert.deepEqual(await rows(), before);
-  note('Migration 0065 verified against existing category IDs, URLs, covers and product relationships.');
+  note(`${targetMigration} verified against existing catalog counts, category IDs, URLs, covers and product relationships.`);
   const deploy = target => wrangler(['versions', 'deploy', `${target}@100%`, '--config', releaseConfig, '--yes']);
   try {
     deploy(version);
@@ -331,7 +340,7 @@ async function releaseCategories({ previousVersion, data, needsKek, queueId }) {
     assert.deepEqual(await cloudflare(consumersPath), queueBefore);
     const { deployments } = await cloudflare(`${scriptPath}/deployments`);
     assert.deepEqual(deployments[0]?.versions?.map(item => item.version_id), [version]);
-    note(`Category Worker ${version} is live. The existing AI queue consumer was preserved.`);
+    note(`Production Worker ${version} is live. The existing AI queue consumer was preserved.`);
   } catch (error) {
     note(`Release verification failed. Restoring Worker version ${previousVersion}.`);
     deploy(previousVersion);
@@ -410,7 +419,12 @@ async function releaseAi({ previousVersion, data, queueId }) {
 const checked = await check();
 const { previousVersion, data, needsKek } = checked;
 if (publishAi) await releaseAi(checked);
-if (publishCategories) await releaseCategories(checked);
+if (publishCategories) await releaseCatalogUpdate(checked, {
+  expectedVersion: 'e9be37c6-b181-4ce1-88ac-97bb207fd233', targetMigration: categoryMigration, tag: 'category-seo',
+});
+if (publishPackage) await releaseCatalogUpdate(checked, {
+  expectedVersion: '0fc5f35f-5dd7-48ad-80b3-5ae0f0936555', targetMigration: packageMigration, tag: 'product-package',
+});
 if (prepare) {
   await stageAiVersion(previousVersion, needsKek);
   const after = await baseline();
