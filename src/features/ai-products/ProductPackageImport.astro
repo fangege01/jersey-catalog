@@ -3,13 +3,13 @@ import { packagePriceRanges } from './productPackage';
 const {panel,field,primary,secondary}=Astro.props;
 ---
 <section class={panel} id="product-package" data-product-package>
-  <h2 class="text-lg font-semibold">商品资料包 ZIP 导入</h2>
+  <h2 class="text-lg font-semibold">提交商品数据包</h2>
   <form class="space-y-3">
     <label class="block rounded-lg border border-dashed border-line p-4 text-sm" data-package-drop>选择或拖入 ZIP
       <input type="file" accept=".zip,application/zip" class={field} required />
     </label>
     <p class="text-sm text-muted" aria-live="polite" data-package-status>支持 FXFSource v1.0 文字资料包，最大 512 KB。</p>
-    <button type="submit" class={secondary}>解析与预览</button>
+    <button type="submit" class={secondary}>AI解析</button>
     <fieldset hidden class="space-y-4" data-package-preview>
       <legend class="font-semibold">导入预览</legend>
       <dl class="space-y-2 text-sm" data-package-fields
@@ -22,6 +22,7 @@ const {panel,field,primary,secondary}=Astro.props;
         </label>)}
       </div>
       <label hidden data-package-map class="text-sm"><input type="checkbox" name="map" /> 来源数量区间不一致。我已核对原始区间和上方目标档位。</label>
+      <label hidden data-package-suggestion class="text-sm"><input type="checkbox" name="suggested" /> 使用 AI 推荐分类 <strong></strong></label>
       <label hidden data-package-category class="text-sm"><input type="checkbox" name="category" /> 有分类未匹配。我会在草稿中补齐。</label>
       <button type="button" class={primary} data-package-confirm>确认创建待发布商品</button>
     </fieldset>
@@ -38,10 +39,19 @@ const {panel,field,primary,secondary}=Astro.props;
     const output=form.querySelector<HTMLElement>('[data-package-fields]')!;
     const map=form.querySelector<HTMLInputElement>('[name=map]')!;
     const category=form.querySelector<HTMLInputElement>('[name=category]')!;
+    const suggested=form.querySelector<HTMLInputElement>('[name=suggested]')!;
+    type CategorySuggestion={root:string;child:string;label:string};
+    let suggestion:CategorySuggestion|null=null, missingCategory=false;
     let selected:File|undefined, checksum='', busy=false;
+    function showCategoryConfirmation(){
+      const required=missingCategory&&!suggested.checked;
+      category.required=required;
+      category.closest('label')!.hidden=!required;
+    }
+    suggested.addEventListener('change',showCategoryConfirmation);
     function reset(file?:File){
       if(busy)return;
-      selected=file; checksum='';preview.hidden=true;
+      selected=file; checksum='';suggestion=null;preview.hidden=true;
       display.textContent=file?.name??'请选择 ZIP 文件。';
     }
     upload.addEventListener('change',()=>reset(upload.files?.[0]));
@@ -57,7 +67,8 @@ const {panel,field,primary,secondary}=Astro.props;
       if(mode==='confirm'&&(!checksum||!form.reportValidity()))return;
       if(selected.size>512*1024){notifyAdmin('error','ZIP 文件不能超过 512 KB。');return;}
       const prices=[...form.querySelectorAll<HTMLInputElement>('input[type=number]')];
-      const submit={checksum,amounts:prices.map(input=>input.value),map:map.checked,category:category.checked};
+      const submit={checksum,amounts:prices.map(input=>input.value),map:map.checked,category:category.checked,
+        categoryChoice:suggested.checked?suggestion:undefined};
       display.textContent=mode==='preview'?'正在校验 ZIP 与资料…':'正在创建商品草稿…';
       busy=true;
       const buttons=[...form.querySelectorAll('button')];buttons.forEach(button=>button.disabled=true);upload.disabled=true;
@@ -70,7 +81,7 @@ const {panel,field,primary,secondary}=Astro.props;
         const result=await response.json() as {
           [key:string]:unknown; error?:string; href:string; description:string; checksum:string;
           amounts:(number|null)[]; tiers:{min:number;max:number|null;original:string}[];
-          mappingRequired:boolean; missingCategory:boolean; score:number;
+          mappingRequired:boolean; missingCategory:boolean; suggestion:CategorySuggestion|null; score:number;
         };
         if(!response.ok)throw new Error(result.error??'资料包处理失败。');
         if(mode==='confirm'){showAdminResult(result.href,'资料包导入成功，草稿已创建。');return;}
@@ -89,9 +100,14 @@ const {panel,field,primary,secondary}=Astro.props;
           const amount=result.amounts[index];
           input.value=amount==null?'':String(amount/100);
         });
-        for(const [input,show] of [[map,result.mappingRequired],[category,result.missingCategory]] as const){
-          input.checked=false;input.required=show;input.closest('label')!.hidden=!show;
-        }
+        map.checked=false;map.required=result.mappingRequired;map.closest('label')!.hidden=!result.mappingRequired;
+        missingCategory=result.missingCategory;
+        suggestion=result.suggestion;
+        suggested.checked=!!suggestion;
+        suggested.closest('label')!.hidden=!suggestion;
+        suggested.closest('label')!.querySelector('strong')!.textContent=suggestion?.label??'';
+        category.checked=false;
+        showCategoryConfirmation();
         checksum=result.checksum;preview.hidden=false;
         display.textContent=result.score<90?'解析成功，SEO 评分低于 90，请检查文案。':'解析成功，请检查映射并确认导入。';
         notifyAdmin(result.mappingRequired?'warning':'success',result.mappingRequired?'来源区间有差异，请确认四档映射。':'资料包解析成功。');

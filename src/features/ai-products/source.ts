@@ -7,7 +7,6 @@ export type { PriceReference } from './sourcePricing';
 const MAX_HTML = 2 * 1024 * 1024;
 const MAX_SOURCE_IMAGES = 30;
 const hostPattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/u;
-const ignoredParameters = /^(?:utm_.+|fbclid|gclid|msclkid)$/i;
 
 export class RetryableSourceError extends Error {}
 
@@ -73,22 +72,6 @@ export function publicSourceUrl(value: string, hosts: readonly string[], base?: 
   }
   url.hash = '';
   return url;
-}
-
-export function classifyLinks(value: string, hosts: readonly string[]) {
-  const links = new Set<string>();
-  let invalid = 0;
-  let duplicate = 0;
-  for (const line of value.split(/\r?\n/u).map(text => text.trim()).filter(Boolean)) {
-    try {
-      const url = publicSourceUrl(line, hosts);
-      for (const key of [...url.searchParams.keys()]) if (ignoredParameters.test(key)) url.searchParams.delete(key);
-      url.searchParams.sort();
-      if (links.has(url.href)) duplicate++;
-      else links.add(url.href);
-    } catch { invalid++; }
-  }
-  return { links: [...links], invalid, duplicate };
 }
 
 async function fetchPublic(url: URL, hosts: readonly string[], accept: string) {

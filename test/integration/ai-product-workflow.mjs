@@ -55,6 +55,11 @@ const mock=async request=>{
     const image=Array.isArray(body.messages[1].content)?body.messages[1].content[1]?.image_url?.url:null;
     if(image&&body.model==='fixture-vision-failure')return new MockResponse('',{status:429});
     const png=image?.split(',')[1], input=body.messages[1].content;
+    if(body.messages[0].content.startsWith('Match a ZIP product')){
+      const fields=JSON.parse(input);
+      const suggested=fields.category==='Team kits' ? {root:'cat_bbbbbbbbbb',child:''} : {root:'',child:''};
+      return MockResponse.json({choices:[{message:{content:JSON.stringify(suggested)}}]});
+    }
     if(body.messages[0].content.startsWith('Rewrite each source product detail block')){
       const blocks=JSON.parse(input).blocks;
       const edits={'Blue geometric chest panels.':'Geometric blue panels define the chest.',
@@ -136,6 +141,11 @@ try{
     return result;
   };
   const jobs=()=>db.prepare('SELECT * FROM ai_product_jobs ORDER BY source_url').all().then(r=>r.results);
+  const resumeLegacyFixtures=async (...links)=>{
+    await db.batch(links.map(url=>db.prepare('INSERT INTO ai_product_jobs(id,source_url) VALUES (?,?)').bind(randomUUID(),url)));
+    const {AI_PRODUCT_QUEUE}=await mf.getBindings('shop');
+    await AI_PRODUCT_QUEUE.send({kind:'drain'});
+  };
   const ready=async (predicate)=>{
     for(let i=0;i<140;i++){if(await predicate())return;await new Promise(r=>setTimeout(r,75));}
     throw Error('Queue did not reach target: '+JSON.stringify(await jobs()));
@@ -145,7 +155,8 @@ try{
   assert.equal((await request('/api/import/product-translation')).status,401);
   const home=await(await get('/admin/imports')).text();
   assert.match(home,/AI 商品工作流/);
-  assert.doesNotMatch(home,/采集助手连接|PRODUCT_IMPORT_TOKEN/);
+  assert.match(home,/提交商品数据包/);
+  assert.doesNotMatch(home,/采集助手连接|PRODUCT_IMPORT_TOKEN|提交商品来源链接|商品资料包 ZIP 导入/);
   const modelSettings={action:'settings',base:'https://api.deepseek.com',model:'deepseek-flash',
     hosts:'catalog-fixtures.com\nprivate-fixtures.com',image_hosts:'images-fixtures.com',banned:'unsupported-claim',shipping:'DHL with tracking'};
   assert.match((await operation({...modelSettings,model:'fixture-vision-failure',text_key:secret})).headers.get('location'), /error=/);
@@ -163,7 +174,9 @@ try{
   await successful(operation(modelSettings));
   await successful(operation({action:'test'}));
 
-  await successful(operation({action:'submit',links:[example,example+'?utm_source=foo','https://catalog-fixtures.com/private','https://127.0.0.1/private'].join('\n')}));
+  assert.match((await operation({action:'submit',links:example})).headers.get('location'),/error=/);
+  assert.equal((await jobs()).length,0);
+  await resumeLegacyFixtures(example,'https://catalog-fixtures.com/private');
   assert.equal((await jobs()).length,2);
   await ready(async()=>{const rows=await jobs();return rows.some(x=>x.status==='done')&&rows.some(x=>x.status==='failed');});
   const first=(await jobs()).find(row=>row.source_url===example);
@@ -189,7 +202,7 @@ try{
   await successful(operation({action:'retry',job:failed.id}));
   await ready(async()=>(await jobs()).some(row=>row.id===failed.id&&row.status==='failed'&&row.attempts===1));
   assert.equal((await jobs()).find(row=>row.id===failed.id).product_id,null);
-  await successful(operation({action:'submit',links:'https://catalog-fixtures.com/redirect\nhttps://catalog-fixtures.com/rate-limit'}));
+  await resumeLegacyFixtures('https://catalog-fixtures.com/redirect','https://catalog-fixtures.com/rate-limit');
   await ready(async()=>{const rows=await jobs();return rows.some(row=>row.source_url.endsWith('/redirect')&&row.status==='failed')&&rows.some(row=>row.source_url.endsWith('/rate-limit')&&row.retries===1);});
   assert.match((await jobs()).find(row=>row.source_url.endsWith('/redirect')).error,/非公网/);
   assert.ok(await db.prepare("SELECT 1 FROM ai_product_steps WHERE job_id=? AND stage='source' AND status='retrying'").bind((await jobs()).find(row=>row.source_url.endsWith('/rate-limit')).id).first());
@@ -236,7 +249,6 @@ try{
   assert.equal(await (await mf.getR2Bucket('BUCKET','shop')).get(sourceKey),null);
   assert.equal(await db.prepare('SELECT count(*) AS n FROM product_images WHERE product_id=?').bind(draft.id).first('n'),0);
   assert.equal((await request('/products/'+draft.slug)).status,404);
-  await successful(operation({action:'submit',links:example}));
   assert.equal((await jobs()).length,4);
 
   const parent=await db.prepare("INSERT INTO categories(name,slug,public_id) VALUES ('Teams','teams','cat_bbbbbbbbbb') RETURNING id").first();
@@ -356,7 +368,7 @@ try{
     currency:'usd',price:'16',wholesale_10:'14',wholesale_50:'12',wholesale_200:'10'})).headers.get('location'),/error=/);
   const packageJob=await db.prepare('SELECT * FROM ai_product_jobs WHERE product_id=?').bind(packageDraft.id).first();
   assert.equal(JSON.parse(packageJob.source_json).package.alts.length,10);
-  assert.match(await (await get('/admin/imports')).text(),/商品资料包 ZIP 导入/);
+  assert.match(await (await get('/admin/imports')).text(),/提交商品数据包/);
   const ownImages=new FormData();ownImages.set('_action','add');
   for(let i=1;i<=10;i++)ownImages.append('images',new File([jpgLike],'own-'+i+'.webp',{type:'image/webp'}));
   const ownImagePath='/api/admin/products/'+packageDraft.public_id+'/images';
@@ -377,16 +389,19 @@ try{
   assert.equal(reorderedPackageImages[0].public_id,ten[9].public_id);
   assert.equal(reorderedPackageImages[0].alt,ten[9].alt);
   assert.equal(reorderedPackageImages.at(-1).alt,'Front view of the uploaded blue football jersey');
-  const unusual=zipProductPackage(packageContents({id:'range-other',name:'Different 2026 Football Jersey',slug:'different-2026-football-jersey',
+  const unusual=zipProductPackage(packageContents({id:'range-other',name:'Different 2026 Football Jersey',slug:'different-2026-football-jersey',category:'Team kits',linkUrl:'',
     source:'https://example.com/jerseys/2',prices:['$20+','$18+',null,'$14+'],ranges:[[1,5],[10,49],[50,199],[200,null]]}));
   const rangePreview=await (await packRequest('preview',unusual)).json();
   assert.equal(rangePreview.mappingRequired,true);
+  assert.deepEqual(rangePreview.suggestion,{root:'cat_bbbbbbbbbb',child:'',label:'Teams'});
   const manual={checksum:rangePreview.checksum,amounts:['20','18','','14']};
   assert.equal((await packRequest('confirm',unusual,manual)).status,400);
-  assert.equal((await packRequest('confirm',unusual,{...manual,map:true})).status,201);
-  const rangeDraft=await db.prepare('SELECT price_cents,wholesale_prices FROM products WHERE slug=?').bind(rangePreview.slug).first();
+  assert.equal((await packRequest('confirm',unusual,{...manual,map:true,categoryChoice:{root:'cat_0000000000'}})).status,400);
+  assert.equal((await packRequest('confirm',unusual,{...manual,map:true,categoryChoice:rangePreview.suggestion})).status,201);
+  const rangeDraft=await db.prepare('SELECT price_cents,wholesale_prices,catalog_category_id FROM products WHERE slug=?').bind(rangePreview.slug).first();
   assert.equal(rangeDraft.price_cents,2000);
   assert.deepEqual(JSON.parse(rangeDraft.wholesale_prices),[1800,null,1400]);
+  assert.equal(rangeDraft.catalog_category_id,parent.id);
   const catalogHistory=await (await get('/admin/imports')).text();
   assert.equal([...catalogHistory.matchAll(/data-package-file-status="cleared"/g)].length,2);
   assert.ok(catalogHistory.includes(privatePreview));

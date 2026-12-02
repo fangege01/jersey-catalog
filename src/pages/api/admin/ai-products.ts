@@ -3,9 +3,9 @@ import { env } from 'cloudflare:workers';
 import { getConfig } from '../../../config';
 import { getProduct } from '../../../features/products/db';
 import { testText, testVision } from '../../../features/ai-products/modelProbe';
-import { classifyLinks, collectProduct, type SourceProduct } from '../../../features/ai-products/source';
+import { collectProduct, type SourceProduct } from '../../../features/ai-products/source';
 import { modelKey, rotateModelKeys, saveModelTests, updateWorkflowSettings, workflowSettings } from '../../../features/ai-products/settings';
-import { dispatchAiWork, queueSources, workflowError, type ReferencePhoto, type WorkflowJob } from '../../../features/ai-products/workflow';
+import { dispatchAiWork, workflowError, type ReferencePhoto, type WorkflowJob } from '../../../features/ai-products/workflow';
 import { confirmImageAlt, queueProductImages } from '../../../features/ai-products/review';
 import { refreshSeoCopy, rewriteSourceDetails } from '../../../features/ai-products/models';
 
@@ -66,16 +66,7 @@ export const POST:APIRoute=async({request,redirect})=>{
       return success('文字生成和图片识别测试均通过。');
     }
     if(action==='submit'){
-      if(!env.AI_PRODUCT_QUEUE) throw new Error('隔离 Worker 尚未配置商品任务队列。');
-      const {hosts,test}=await workflowSettings();
-      if(test?.text!=='已连接'||test.vision!=='已连接') throw new Error('请先通过文字和视觉模型测试。');
-      const raw=String(form.get('links')??'');
-      if(raw.length>24_000)throw new Error('提交的链接内容太长。');
-      const {links,invalid,duplicate}=classifyLinks(raw,hosts);
-      if(!links.length)throw new Error('没有有效链接，请确认已将来源主机加入允许列表。');
-      const inserted=await queueSources(links);
-      if(inserted)await run();
-      return success('已提交 '+inserted+' 个任务，重复 '+(duplicate+links.length-inserted)+' 个，无效 '+invalid+' 个。');
+      throw new Error('请通过商品资料包导入新商品。');
     }
     if(action==='discard-many'){
       const ids=[...new Set(form.getAll('jobs').map(String).filter(id=>/^[a-f0-9-]{36}$/u.test(id)))];

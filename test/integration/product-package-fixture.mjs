@@ -3,10 +3,10 @@ import { deflateRawSync } from 'node:zlib';
 import { packageFiles } from '../../src/features/ai-products/packageZip.ts';
 
 const digest=value=>createHash('sha256').update(value).digest('hex');
-/** @param {{id?:string,name?:string,slug?:string,source?:string,category?:string,subcategory?:string,prices?:(string|null)[],ranges?:[number,number|null][],altCount?:number}} options */
+/** @param {{id?:string,name?:string,slug?:string,source?:string,category?:string,subcategory?:string,prices?:(string|null)[],ranges?:[number,number|null][],altCount?:number,linkUrl?:string}} options */
 export function packageContents({id='sample-01',name='Example 2026 Football Jersey',slug='example-2026-football-jersey',
   source='https://example.com/jerseys/1', category='', subcategory='', prices=['$16+','$14+','$12+','$10+'],
-  ranges=[[1,9],[10,49],[50,199],[200,null]], altCount=10}={}){
+  ranges=[[1,9],[10,49],[50,199],[200,null]], altCount=10,linkUrl='/products/'}={}){
   const description='## Product Introduction\n\nA short-sleeve football jersey with blue panels.';
   const text=new Map([
     ['product.json',JSON.stringify({product_name:name,product_description:'product-description.md',source_url:source,slug,category,subcategory,product_type:'Football Jersey',team:'Example',release_year:2026,version:'Player Version',sleeve_type:'Short Sleeve'})],
@@ -16,7 +16,7 @@ export function packageContents({id='sample-01',name='Example 2026 Football Jers
     ['image-alt.csv','image_index,image_filename,image_position,image_alt,image_description\n'+Array.from({length:altCount},(_,i)=>i+1+',photo-'+(i+1)+'.webp,'+(i+1)+',Football jersey detail '+(i+1)+',Reference angle').join('\n')],
     ['keyword-research.csv','keyword,keyword_type,search_intent,target_market,placement,data_source,verified_status\nfootball jersey,primary,buyer,US,title,source title,unverified'],
     ['competitor-analysis.md','## Design analysis\n\nReference design notes.'],
-    ['internal-links.json',JSON.stringify([{target_category:'Football Jerseys',anchor_text:'football jerseys',suggested_url:'/products/',link_type:'catalog'}])],
+    ['internal-links.json',JSON.stringify([{target_category:'Football Jerseys',anchor_text:'football jerseys',suggested_url:linkUrl,link_type:'catalog'}])],
     ['seo-quality-report.json',JSON.stringify({total_score:88,keyword_score:90,title_score:90,description_score:89,meta_score:89,image_alt_score:87,originality_score:91,factual_accuracy_score:90,recommendations:['Verify actual image angles.']})],
   ]);
   const files=Object.fromEntries([...text].map(([name,body])=>[name,digest(body)]));

@@ -111,8 +111,8 @@ export async function readProductPackage(file:File){
     .map(row=>row.map((value,index)=>field(value,'关键词资料',300,index!==0)));
   const links=list(json('internal-links.json'),30).map(raw=>{
     const row=object(raw);
-    const href=field(row.suggested_url,'建议内链',2048);
-    if(!href.startsWith('/')||href.startsWith('//')||/[\s\\]/u.test(href))throw new Error('建议内链须使用站内相对路径。');
+    const href=field(typeof row.suggested_url==='string'?row.suggested_url.trim():row.suggested_url,'建议内链',2048,true);
+    if(href&&(!href.startsWith('/')||href.startsWith('//')||/[\s\\]/u.test(href)))throw new Error('建议内链请留空或填写站内相对路径。');
     return {href,category:field(row.target_category,'目标分类',100),anchor:field(row.anchor_text,'锚文本',180),type:field(row.link_type,'链接类型',40)};
   });
   const quality=object(json('seo-quality-report.json'));

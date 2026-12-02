@@ -160,7 +160,7 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
           <p>原始报价 {packageInfo.tiers.map(item=>(item.max==null?item.min+'+':item.min+'–'+item.max)+' 件 '+item.original).join(' / ')||'未提供'}</p>
           <p>导入时确认的四档 USD {packageInfo.amounts.map(amount=>amount==null?'留空':amount/100).join(' / ')}</p>
           <ul>{packageInfo.keywords.map(item=><li class="break-words">{item.join(' · ')}</li>)}</ul>
-          <ul>{packageInfo.links.map(item=><li class="break-words">{item.anchor} · {item.href}</li>)}</ul>
+          <ul>{packageInfo.links.map(item=><li class="break-words">{item.anchor} · {item.href || `${item.category}（未填写链接）`}</li>)}</ul>
           <p class="max-h-56 overflow-auto whitespace-pre-wrap break-words">{packageInfo.analysis}</p>
         </details>
       </section>:<details class={panel} open>
@@ -273,18 +273,6 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
         </section>
       </>}
     </div>:rawId?<p class="text-sm text-muted">未找到该任务。</p>:<>
-      <nav class="flex flex-wrap gap-3"><a href="#source-links" class={secondary}>同行商品链接分析</a><a href="#product-package" class={secondary}>商品资料包 ZIP 导入</a></nav>
-      <section class={panel} id="source-links">
-        <h2 class="text-lg font-semibold">提交商品来源链接</h2>
-        {!env.AI_PRODUCT_QUEUE&&<p class="text-sm text-muted">此环境尚未绑定 AI 商品任务队列。</p>}
-        <form action={action} method="post" data-admin-mutation class="space-y-3" data-source-queue data-hosts={JSON.stringify(settings.hosts)}>
-          <label class="block text-sm">每行一个公开 HTTPS 商品链接
-            <textarea name="links" rows="5" required maxlength="24000" class={field} placeholder="https://www.example.com/product/01"></textarea>
-          </label>
-          <p class="text-sm text-muted" data-link-count aria-live="polite">每批最多 10 个链接。来源和图片主机可在模型设置中添加。</p>
-          <button name="action" value="submit" class={primary}>开始 AI 分析</button>
-        </form>
-      </section>
       <ProductPackageImport {panel} {field} {primary} {secondary} />
       <section class={panel}>
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -320,15 +308,6 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
   </div>
 </AdminLayout>
 <script>
-  import { classifyLinks } from '../../features/ai-products/source';
-  const form=document.querySelector<HTMLFormElement>('[data-source-queue]');
-  const counter=form?.querySelector<HTMLElement>('[data-link-count]');
-  form?.querySelector('textarea')?.addEventListener('input',event=>{
-    if(!counter)return;
-    const input=event.currentTarget as HTMLTextAreaElement;
-    const {links,invalid,duplicate}=classifyLinks(input.value,JSON.parse(form.dataset.hosts??'[]'));
-    counter.textContent='有效 '+links.length+' 个 · 无效 '+invalid+' 个 · 重复 '+duplicate+' 个。每批最多 10 个链接。';
-  });
   const states=document.querySelectorAll<HTMLElement>('[data-job-state]');
   if(states.length && [...states].some(row=>/排队中|处理中/u.test(row.textContent??''))) {
     const status:Record<string,string>={queued:'排队中',running:'处理中',failed:'失败 · 查看详情',done:'已完成 · 查看草稿'};

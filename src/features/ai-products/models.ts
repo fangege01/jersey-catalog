@@ -81,7 +81,7 @@ function imageData({bytes,type}: Image) {
 
 export async function deepSeek(
   settings: WorkflowSettings, key: string | null, role: 'text' | 'vision',
-  instruction: string, input: unknown, image?: Image, outputTokens = role==='vision'?550:1300,
+  instruction: string, input: unknown, image?: Image, outputTokens = role==='vision'?550:1300, timeoutMs = 22_000,
 ): Promise<Record<string,unknown>> {
   if (!key) throw new Error(role === 'vision' ? '请先配置视觉模型 API Key。' : '请先配置 DeepSeek 文字 API Key。');
   if (settings.baseUrl !== 'https://api.deepseek.com') throw new Error('DeepSeek API 地址无效。');
@@ -103,7 +103,7 @@ export async function deepSeek(
           ] : content},
         ],
       }),
-      signal:AbortSignal.timeout(22_000),
+      signal:AbortSignal.timeout(timeoutMs),
     });
   } catch { throw new RetryableSourceError('DeepSeek 连接超时或网络请求失败。'); }
   if (!response.ok) {

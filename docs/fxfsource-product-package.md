@@ -20,7 +20,7 @@ ZIP 根目录放置以下十个 UTF-8 文件。支持常规 Store 和 Deflate，
 | `image-alt.csv` | `image_index,image_filename,image_position,image_alt,image_description`。编号和位置为不重复的正整数，从 1 开始 |
 | `keyword-research.csv` | `keyword,keyword_type,search_intent,target_market,placement,data_source,verified_status`。没有真实量化数据时不要填写虚构数据 |
 | `competitor-analysis.md` | 私有来源分析和创作建议；正文以 `product-description.md` 为准 |
-| `internal-links.json` | 数组，每项有 `target_category`、`anchor_text`、`suggested_url`、`link_type`，建议网址使用站内相对路径 |
+| `internal-links.json` | 数组，每项有 `target_category`、`anchor_text`、`suggested_url`、`link_type`。`suggested_url` 可留空，填写时使用站内相对路径 |
 | `seo-quality-report.json` | `total_score`、`keyword_score`、`title_score`、`description_score`、`meta_score`、`image_alt_score`、`originality_score`、`factual_accuracy_score`，以及 `recommendations` 字符串数组。低于 90 分显示提醒 |
 
 `manifest.files` 是除清单本身以外的九个文件名与其原始字节 SHA-256 小写十六进制值的映射。`manifest.checksum` 是把九行 `文件名:小写SHA-256` 按上表顺序使用 LF 连接后的 SHA-256。行尾不添加额外换行。CSV 允许引号和双引号转义。

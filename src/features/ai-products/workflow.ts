@@ -28,15 +28,6 @@ export function workflowError(error:unknown) {
   return '操作未完成，请检查网络或模型配置后重试。';
 }
 
-export async function queueSources(links:string[]) {
-  if (!links.length || links.length>10) throw new Error('每次请提交 1 至 10 个有效链接。');
-  const count=await env.DB.prepare("SELECT COUNT(*) AS count FROM ai_product_jobs WHERE status IN ('queued','running')").first<number>('count');
-  if ((count??0)+links.length>100) throw new Error('任务队列暂满，请等待现有任务处理后重试。');
-  const result=await env.DB.batch(links.map(url=>env.DB.prepare(
-    'INSERT OR IGNORE INTO ai_product_jobs(id,source_url) VALUES (?,?)').bind(crypto.randomUUID(),url)));
-  return result.reduce((total,item)=>total+Number(item.meta.changes??0),0);
-}
-
 export function matchReference(facts:ImageFacts, references:ReferencePhoto[]) {
   const normalized=(value:string)=>value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   const same=(left:string,right:string)=>{

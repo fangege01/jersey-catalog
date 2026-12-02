@@ -20,6 +20,13 @@ describe('FXFSource product package',()=>{
     expect(data.amounts[0]).toBeNull();
     expect(data.tiers[0]).toMatchObject({min:1,max:4,original:'$16+'});
   });
+  it('preserves the suggestion when its destination is not yet known',async ()=>{
+    const data=await readProductPackage(file(packageContents({linkUrl:''})));
+    expect(data.links).toEqual([{href:'',category:'Football Jerseys',anchor:'football jerseys',type:'catalog'}]);
+  });
+  it.each(['https://example.com/products/','//example.com/products/'])('rejects the off-site suggested URL %s',async linkUrl=>{
+    await expect(readProductPackage(file(packageContents({linkUrl})))).rejects.toThrow(/站内相对路径/);
+  });
   it('rejects path traversal and altered content',async ()=>{
     const bad=packageContents();
     bad.delete('product.json');bad.set('../product.json','{}');
