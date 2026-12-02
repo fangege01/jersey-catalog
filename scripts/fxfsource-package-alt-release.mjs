@@ -62,6 +62,7 @@ assert.equal(typeof subdomain.enabled, 'boolean', 'Could not verify production w
 assert.equal(typeof subdomain.previews_enabled, 'boolean', 'Could not verify production version URL settings');
 note(`Active rollback version: ${previous}. The required D1 migration is already applied.`);
 const before = await getVersion(previous);
+note('Current deployment tag: ' + (before.annotations?.['workers/tag'] ?? 'unavailable') + '.');
 const live = new Map(settings.bindings.map(binding => [binding.name, binding]));
 const config = JSON.parse(readFileSync(artifact, 'utf8'));
 assert.equal(config.account_id, account);
@@ -82,10 +83,17 @@ writeFileSync(releaseConfig, JSON.stringify(config));
 
 const subdomainPath = scriptPath + '/subdomain';
 assert.equal(await liveVersion(), previous, 'Production changed during preflight');
+let verifiedSubdomain = subdomain;
 if (subdomain.previews_enabled) {
-  await api(subdomainPath, { enabled: subdomain.enabled, previews_enabled: false });
+  const update = await api(subdomainPath, { enabled: subdomain.enabled, previews_enabled: false });
+  note('Cloudflare accepted the preview configuration update. Reported previews enabled: ' + update?.previews_enabled + '.');
+  for (const wait of [0, 1_000, 2_000, 4_000, 8_000, 12_000]) {
+    if (wait) await delay(wait);
+    verifiedSubdomain = await api(subdomainPath);
+    if (verifiedSubdomain.previews_enabled === false) break;
+  }
 }
-const verifiedSubdomain = await api(subdomainPath);
+assert.equal(await liveVersion(), previous, 'Production changed while updating version previews');
 assert.equal(verifiedSubdomain.enabled, subdomain.enabled, 'Production workers.dev entry changed');
 assert.equal(verifiedSubdomain.previews_enabled, false, 'Production version URLs must be disabled before staging');
 note('Production version preview URLs disabled. Existing workers.dev access preserved.');
