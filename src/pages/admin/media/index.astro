@@ -228,6 +228,7 @@ function formatSize(bytes: number | null): string | null {
           const seoFilename = storedSeoFilename(m.image_key);
           const locations = entry ? usageLinks(entry) : [];
           const alts = [...new Set([...(entry?.alts ?? []), ...siteAlts(entry)])];
+          const needsWebp = entry?.products.some(product => product.places.includes('主图') || product.places.includes('相册'));
           return (
             <li class="flex min-w-0 flex-col gap-1.5 rounded-xl border border-line bg-surface p-2.5">
               <div class="flex items-center gap-2">
@@ -273,7 +274,7 @@ function formatSize(bytes: number | null): string | null {
                   复制网址
                 </button>
                 {m.public_id && (
-                  <form method="post" action={`/api/admin/media/${m.public_id}`} data-media-confirm data-single-delete data-admin-mutation
+                  <form method="post" action={`/api/admin/media/${encodeURIComponent(m.public_id)}`} data-media-confirm data-single-delete data-admin-mutation
                     data-admin-confirm={`确认删除「${m.original_name}」？\n${[m.mime_type,dimensions,size].filter(Boolean).join(' · ')}\n删除后可从回收记录恢复。`}>
                     <input type="hidden" name="_action" value="delete" />
                     {filterInputs.map(([name,value])=><input type="hidden" name={'filter_'+name} value={value} />)}
@@ -290,6 +291,20 @@ function formatSize(bytes: number | null): string | null {
                   </form>
                 )}
               </div>
+              {m.public_id && <details class="text-xs">
+                <summary class="cursor-pointer text-brand">替换图片</summary>
+                <form method="post" action={`/api/admin/media/${encodeURIComponent(m.public_id)}`} enctype="multipart/form-data"
+                  data-admin-mutation data-media-replacement data-requires-webp={needsWebp ? '' : undefined}
+                  data-admin-confirm={`替换「${m.original_name}」？所有引用位置将使用新图，原有 ALT 会保留。`} class="mt-2 space-y-2">
+                  <input type="hidden" name="_action" value="replace" />
+                  <input type="hidden" name="expected_key" value={m.image_key} />
+                  {filterInputs.map(([name,value])=><input type="hidden" name={'filter_'+name} value={value} />)}
+                  <input type="hidden" name="page" value={page} />
+                  <input type="file" name="replacement" accept={needsWebp ? 'image/jpeg,image/png,image/webp' : 'image/jpeg,image/png,image/webp,image/gif'} required
+                    aria-label={`选择替换 ${m.original_name} 的图片`} class="w-full min-w-0" />
+                  <button type="submit" class="rounded-md border border-line px-2 py-1 text-brand">确认替换</button>
+                </form>
+              </details>}
             </li>
           );
         })}

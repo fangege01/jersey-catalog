@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 import { MEDIA_PAGE_SIZE } from '../../../../features/media/db';
 import { assignMediaCategory, mediaCategoryId, removeMediaCategory, saveMediaCategory } from '../../../../features/media/categories';
 import { mediaLibraryReturn } from '../../../../features/media/libraryReturn';
-import { parsePublicId } from '../../../../features/ids/publicId';
+import { parseMediaLibraryId } from '../../../../features/media/libraryId';
 import { processMediaRemovals, queueMediaRemoval, restoreMedia } from '../../../../features/media/removals';
 
 export const POST: APIRoute = async ({ request, redirect }) => {
@@ -27,7 +27,7 @@ export const POST: APIRoute = async ({ request, redirect }) => {
     }
 
     if (action === 'restore' || action === 'retry-removal') {
-      const id = parsePublicId(form.get('removal_id'), 'media');
+      const id = parseMediaLibraryId(form.get('removal_id'));
       if (!id) return error('回收记录无效。');
       if (action === 'restore') return await restoreMedia(env.DB,env.BUCKET,env.FILES,id)
         ? success('图片已恢复，继续使用原地址。') : error('无法恢复图片，请检查回收记录。');
@@ -39,7 +39,7 @@ export const POST: APIRoute = async ({ request, redirect }) => {
     if (action !== 'assign' && form.get('confirm_removal') !== '1') return error('请先核对所选素材并确认。');
     const selected = form.getAll('selected');
     if (!selected.length || selected.length > MEDIA_PAGE_SIZE) return error(`请选择 1 至 ${MEDIA_PAGE_SIZE} 张图片。`);
-    const ids = selected.map(value => parsePublicId(value, 'media'));
+    const ids = selected.map(parseMediaLibraryId);
     if (ids.some(id => id === null)) return error('选中的图片包含无效记录。');
     const mediaIds = [...new Set(ids.filter(id => id !== null))];
     if (action === 'assign') {

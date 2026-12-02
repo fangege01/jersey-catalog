@@ -8,6 +8,7 @@ import { hashPassword } from '../../src/features/auth/password.ts';
 
 const dist = resolve(process.env.CATALOG_TEST_DIST || 'dist');
 const binary = readFileSync('public/teal/football-kits-540.webp');
+const replacementBytes = readFileSync('public/teal/football-kits-900.webp');
 const migrations = readdirSync('migrations').filter(file => file.endsWith('.sql')).sort();
 const archiveMigration = migrations.findIndex(file => file.startsWith('0063_'));
 assert.ok(archiveMigration > 0);
@@ -43,7 +44,7 @@ async function fixture(archiveAvailable = true) {
     const cookie = login.headers.getSetCookie().find(value => value.startsWith('admin_session='))?.split(';')[0];
     assert.ok(cookie);
     const get = path => route(path,{headers:{cookie}});
-    const post = (path,data,accept='') => route(path,{method:'POST',headers:{origin,cookie,accept},body:new URLSearchParams(data)});
+    const post = (path,data,accept='') => route(path,{method:'POST',headers:{origin,cookie,accept},body:data instanceof FormData ? data : new URLSearchParams(data)});
     const add = async (id,name=id) => {
       const key='media/'+id+'.webp';
       await bucket.put(key,binary,{httpMetadata:{contentType:'image/webp'}});
@@ -58,7 +59,7 @@ async function fixture(archiveAvailable = true) {
 
 const shop = await fixture();
 try {
-  const {db,bucket,backup,get,post,add,archive,migrated} = shop;
+  const {db,bucket,backup,get,post,add,archive,migrated,origin,cookie} = shop;
   const photos = Object.fromEntries(await Promise.all(
     ['aaaaaaaaaa','bbbbbbbbbb','cccccccccc','dddddddddd','eeeeeeeeee','ffffffffff','gggggggggg','hhhhhhhhhh','jjjjjjjjjj']
       .map(async token => ['med_'+token,await add('med_'+token)]),
@@ -124,6 +125,70 @@ try {
     const html=await response.text();
     assert.match(html,/med_[a-f]{10}\.webp/,path);
   }
+
+  const legacyId = 'med_old-site_case_1';
+  const legacyKey = await add(legacyId, 'customer-case-1.webp');
+  const legacyDeletion = await fetch(origin+'/api/admin/media/'+legacyId, { method:'POST',redirect:'manual',
+    headers:{origin,cookie,'x-fxf-admin-mutation':'1'},body:new URLSearchParams({_action:'delete',confirm_removal:'1'}) });
+  assert.equal(legacyDeletion.status,200);
+  assert.match((await legacyDeletion.json()).message,/回收备份/);
+  assert.equal(await bucket.head(legacyKey),null);
+  assert.equal((await archive(legacyId)).state,'archived');
+  await post('/api/admin/media/manage',{action:'restore',removal_id:legacyId});
+  assert.ok(await bucket.head(legacyKey));
+  const legacyBatch = await post('/api/admin/media/manage',{action:'delete',confirm_removal:'1',selected:legacyId});
+  assert.match(new URL(legacyBatch.headers.get('location'), origin).searchParams.get('success'),/已删除 1 张/);
+  assert.equal(await bucket.head(legacyKey),null);
+
+  const mediaId = 'med_dddddddddd';
+  const oldKey = photos[mediaId];
+  const stored = () => db.prepare('SELECT * FROM media WHERE public_id=?').bind(mediaId).first();
+  const original = await stored();
+  const gallery = () => db.prepare("SELECT id,position,image_key,alt FROM product_images WHERE public_id='pimg_aaaaaaaaaa'").first();
+  const originalGallery = await gallery();
+  const oldAlias = 'seo/pimg_aaaaaaaaaa/0123456789abcdef0123/older-gallery.webp';
+  await db.batch([
+    db.prepare("UPDATE products SET image_key=?,description=? WHERE slug='gallery-jersey'").bind(oldKey,`![Original description](/images/${oldKey})`),
+    db.prepare("INSERT INTO settings(key,value) VALUES ('site_image:home-slide:000000002',?)").bind(oldKey),
+    db.prepare("INSERT INTO product_image_translations(image_id,locale,image_key,alt_text,image_title,caption) VALUES (?,'zh-CN',?,'球衣侧面','','')").bind(originalGallery.id,oldKey),
+    db.prepare("INSERT INTO ai_product_image_reviews(image_id,image_key,state,reviewed_alt) VALUES (?,?,'ready','Jersey side view')").bind(originalGallery.id,oldKey),
+    db.prepare('INSERT INTO product_image_url_aliases(alias_key,image_key) VALUES (?,?)').bind(oldAlias,oldKey),
+  ]);
+  const mediaHtml = await (await get('/admin/media?usage=used')).text();
+  assert.match(mediaHtml,/data-media-replacement/);
+  const replace = async (file, expected = oldKey) => {
+    const data = new FormData();
+    data.set('_action','replace');
+    data.set('expected_key',expected);
+    data.set('replacement',file);
+    return post('/api/admin/media/'+mediaId,data,'application/json');
+  };
+  assert.equal((await replace(new File(['invalid'],'fake.webp',{type:'image/webp'}))).status,422);
+  assert.equal((await stored()).image_key,oldKey);
+  const file = new File([replacementBytes],'replacement.webp',{type:'image/webp'});
+  const replaced = await replace(file);
+  assert.equal(replaced.status,200,await replaced.clone().text());
+  const updated = await stored();
+  assert.equal(updated.id,original.id);
+  assert.notEqual(updated.image_key,oldKey);
+  assert.equal(updated.original_name,'replacement.webp');
+  assert.deepEqual(await gallery(),{...originalGallery,image_key:updated.image_key});
+  assert.equal(await db.prepare("SELECT value FROM settings WHERE key='site_image:home-slide:000000002'").first('value'),updated.image_key);
+  assert.deepEqual(await db.prepare('SELECT image_key,alt_text FROM product_image_translations WHERE image_id=?').bind(originalGallery.id).first(),
+    {image_key:updated.image_key,alt_text:'球衣侧面'});
+  assert.equal(await db.prepare('SELECT reviewed_alt FROM ai_product_image_reviews WHERE image_id=? AND image_key=?').bind(originalGallery.id,updated.image_key).first('reviewed_alt'),'Jersey side view');
+  assert.deepEqual(await db.prepare("SELECT image_key,description FROM products WHERE slug='gallery-jersey'").first(),
+    {image_key:updated.image_key,description:`![Original description](/images/${updated.image_key})`});
+  assert.deepEqual(Buffer.from(await (await bucket.get(updated.image_key)).arrayBuffer()),replacementBytes);
+  const oldImage = await get('/images/'+oldAlias);
+  assert.equal(oldImage.status,200);
+  assert.ok(Buffer.from(await oldImage.arrayBuffer()).equals(binary));
+  assert.ok((await (await get('/')).text()).includes(updated.image_key));
+  const productHtml = await (await get('/products/gallery-jersey')).text();
+  assert.ok(productHtml.includes(updated.image_key));
+  assert.match(productHtml,/alt="Jersey side view"/);
+  assert.equal((await replace(file)).status,409);
+  assert.equal((await post('/api/admin/media/'+mediaId,{_action:'delete'},'application/json')).status,409);
 } finally { await shop.mf.dispose(); }
 
 const failed = await fixture(false);

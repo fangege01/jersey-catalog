@@ -175,10 +175,19 @@ function bindAdminNotifications(): void {
     try {
       const confirmation = confirmationFor(form, data, url.pathname);
       const legacy = data.get('action') === 'mark-legacy';
+      const replacingMedia = form.hasAttribute('data-media-replacement');
       if (confirmation && !await confirmAdminDeletion(confirmation,
-        legacy ? { title: '确认素材来源', action: '确认标记' } : undefined)) return;
+        replacingMedia ? { title: '确认替换图片', action: '确认替换' }
+          : legacy ? { title: '确认素材来源', action: '确认标记' } : undefined)) return;
       if (confirmation && form.hasAttribute('data-media-confirm')) data.set('confirm_removal', '1');
       finish = startAdminSubmission(form);
+      if (replacingMedia && form.hasAttribute('data-requires-webp')) {
+        const original = data.get('replacement');
+        if (original instanceof File && original.size) {
+          const { browserProductWebp } = await import('../products/productImageBrowser');
+          data.set('replacement', await browserProductWebp(original));
+        }
+      }
       const response = await fetch(url, {
         method: 'POST', body: data, headers: { [ADMIN_MUTATION_HEADER]: '1' },
       });

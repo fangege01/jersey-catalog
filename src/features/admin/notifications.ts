@@ -1,7 +1,8 @@
 export const ADMIN_MUTATION_HEADER = 'x-fxf-admin-mutation';
 
 export function supportsAdminMutation(path: string): boolean {
-  return /^\/api\/admin\/(?:categories|pages|media)(?:\/[a-z0-9_]+)?$/.test(path) ||
+  return /^\/api\/admin\/(?:categories|pages)(?:\/[a-z0-9_]+)?$/.test(path) ||
+    /^\/api\/admin\/media(?:\/[A-Za-z0-9][A-Za-z0-9_.-]{0,119})?$/.test(path) ||
     /^\/api\/admin\/products\/prod_[a-z0-9]+$/.test(path) ||
     path === '/api/admin/navigation' ||
     /^\/admin\/(?:testimonials|showcase|seo|navigation|site-content|home-slides|ad-tracking|whatsapp)$/.test(path);
