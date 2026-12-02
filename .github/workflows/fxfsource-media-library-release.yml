@@ -1,0 +1,49 @@
+name: FXFSource media library production release
+
+on:
+  push:
+    branches: [release/fxfsource-media-library]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fxfsource-production-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/release/fxfsource-media-library' && github.event.head_commit.message == 'Publish verified FXFSource media library changes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_ACCOUNT_ID: '1f7fda319f11e4b620008f39554d0279'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify release trigger changes no files
+        run: git diff --exit-code HEAD^ HEAD
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --experimental-strip-types test/integration/media-recovery.mjs
+      - run: npm run deploy -- --skip-build --preflight-only
+      - name: Publish media deletion and replacement fixes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FXFSOURCE_PUBLISH_MEDIA: '1'
+        run: node scripts/fxfsource-production.mjs publish-media
+      - name: Retain the production recovery point
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-d1-recovery-point
+          path: ${{ runner.temp }}/fxfsource-d1-bookmark.json
+          retention-days: 30

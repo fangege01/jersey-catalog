@@ -27,8 +27,9 @@ const prepare = mode === 'prepare-ai';
 const publishAi = mode === 'publish-ai';
 const publishCategories = mode === 'publish-categories';
 const publishPackage = mode === 'publish-package';
-const packageRelease = publishPackage || mode === 'check-package';
-const aiCheck = prepare || publishAi || publishCategories || packageRelease || mode === 'check-ai';
+const publishMedia = mode === 'publish-media';
+const packageSchema = publishPackage || publishMedia || mode === 'check-package';
+const aiCheck = prepare || publishAi || publishCategories || packageSchema || mode === 'check-ai';
 
 assert.ok(aiCheck || mode === 'check' || mode === 'publish', 'Unknown production operation');
 assert.equal(process.env.CLOUDFLARE_ACCOUNT_ID, account, 'Wrong Cloudflare account');
@@ -48,6 +49,10 @@ if (publishCategories) {
 if (publishPackage) {
   assert.equal(process.env.GITHUB_REF, 'refs/heads/release/fxfsource-product-package');
   assert.equal(process.env.FXFSOURCE_PUBLISH_PACKAGE, '1');
+}
+if (publishMedia) {
+  assert.equal(process.env.GITHUB_REF, 'refs/heads/release/fxfsource-media-library');
+  assert.equal(process.env.FXFSOURCE_PUBLISH_MEDIA, '1');
 }
 if (mode === 'publish') {
   assert.ok(['refs/heads/main', 'refs/heads/release/fxfsource-20261130'].includes(process.env.GITHUB_REF));
@@ -85,7 +90,7 @@ async function baseline() {
     (SELECT COUNT(*) FROM product_images) AS gallery,
     (SELECT COUNT(*) FROM media) AS media,
     (SELECT COALESCE(SUM(price_cents),0) FROM products) AS price_total`);
-  const accepted = packageRelease ? [categoryMigration, packageMigration]
+  const accepted = publishMedia ? [packageMigration] : packageSchema ? [categoryMigration, packageMigration]
     : publishCategories ? [aiMigration, categoryMigration] : aiCheck ? [migration, aiMigration] : [previousMigration, migration];
   assert.ok(accepted.includes(row.migration), `Unexpected production migration history: ${row.migration}`);
   return row;
@@ -127,7 +132,7 @@ async function check() {
   assert.equal(previous?.length, 1, 'An existing split deployment needs manual review');
   assert.ok(uuid.test(previous[0].version_id), 'Could not identify the existing Worker version');
   note(`Current Worker version: ${previous[0].version_id}. D1 baseline: ${JSON.stringify(data)}.`);
-  if (packageRelease) {
+  if (packageSchema) {
     const deployed = await cloudflare(`${scriptPath}/versions/${previous[0].version_id}`);
     note(`Active Worker tag: ${deployed.annotations?.['workers/tag'] ?? 'unavailable'}.`);
   }
@@ -153,7 +158,7 @@ async function check() {
     item.id = existing;
   }
   if (aiCheck) {
-    await checkPendingMigration(data, packageRelease ? packageMigration : publishCategories ? categoryMigration : aiMigration);
+    await checkPendingMigration(data, packageSchema ? packageMigration : publishCategories ? categoryMigration : aiMigration);
     const [bookmark, queues] = await Promise.allSettled([
       cloudflare(`${databasePath}/time_travel/bookmark`),
       cloudflare(`/accounts/${account}/queues?name=${encodeURIComponent(aiQueue)}`),
@@ -273,7 +278,7 @@ async function smoke() {
     assert.equal(new URL(response.url).hostname, new URL(origin).hostname, 'Unexpected redirect off the production host');
     if (path === '/about' || path === '/zh/about') {
       assert.match(await response.text(), /id="about-company"/, `New About page was not served at ${path}`);
-    } else if ((publishAi || publishCategories || publishPackage) && path.startsWith('/products/')) {
+    } else if ((publishAi || publishCategories || publishPackage || publishMedia) && path.startsWith('/products/')) {
       const html = await response.text();
       assert.match(html, /Get a quote on WhatsApp/);
       assert.match(html, /Email for a quote/);
@@ -424,6 +429,9 @@ if (publishCategories) await releaseCatalogUpdate(checked, {
 });
 if (publishPackage) await releaseCatalogUpdate(checked, {
   expectedVersion: '0fc5f35f-5dd7-48ad-80b3-5ae0f0936555', targetMigration: packageMigration, tag: 'product-package',
+});
+if (publishMedia) await releaseCatalogUpdate(checked, {
+  expectedVersion: 'fb3d1021-762b-46d8-9c1e-aaac8aebc530', targetMigration: packageMigration, tag: 'media-library',
 });
 if (prepare) {
   await stageAiVersion(previousVersion, needsKek);
