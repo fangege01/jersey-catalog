@@ -75,7 +75,7 @@ const slides = items.map(item => {
   .case-heading h2 { margin: 0; font-size: clamp(1.8rem, 3.2vw, 2.65rem); font-weight: 750; color: var(--color-ink); line-height: 1.2; }
   .gallery-label { margin-bottom: .55rem; color: var(--color-brand); font-size: .8rem; font-weight: 750; letter-spacing: .06em; }
   .gallery-intro { max-width: 40rem; margin-top: .75rem; color: var(--color-muted); line-height: 1.65; white-space: pre-wrap; }
-  .gallery-stage { width: 100%; }
+  .gallery-stage { width: min(100%, 60rem); margin-inline: auto; }
   .gallery-track { position: relative; }
   .gallery-scroll {
     display: grid;
