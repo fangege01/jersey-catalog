@@ -1,0 +1,39 @@
+name: FXFSource ZIP production preflight
+
+on:
+  push:
+    branches: [codex/product-package-import]
+    paths: [.github/workflows/fxfsource-package-preflight.yml, scripts/fxfsource-production.mjs]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fxfsource-production-release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_ACCOUNT_ID: '1f7fda319f11e4b620008f39554d0279'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run deploy -- --skip-build --preflight-only
+      - name: Read production deployment and D1 baseline
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/fxfsource-production.mjs check-package
+      - name: Dry-run packaging with reviewed production bindings
+        run: npx --no-install wrangler versions upload --dry-run --config dist/server/fxfsource-production.json
