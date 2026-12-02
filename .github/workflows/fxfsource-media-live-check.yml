@@ -1,0 +1,57 @@
+name: FXFSource media library live version check
+
+on:
+  push:
+    branches: [codex/media-library-live-check]
+    paths: [.github/workflows/fxfsource-media-live-check.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Compare the deployed Worker with the verified release
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { isDeepStrictEqual } from 'node:util';
+          const root = 'https://api.cloudflare.com/client/v4/accounts/1f7fda319f11e4b620008f39554d0279';
+          const script = '/workers/scripts/jersey-catalog';
+          const previousId = 'fb3d1021-762b-46d8-9c1e-aaac8aebc530';
+          assert.ok(process.env.CLOUDFLARE_API_TOKEN, 'Production token missing');
+          async function read(path, body) {
+            const response = await fetch(root + path, {
+              method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(20000),
+              headers: { authorization: 'Bearer ' + process.env.CLOUDFLARE_API_TOKEN, 'content-type': 'application/json' },
+              body: body && JSON.stringify(body),
+            });
+            const data = await response.json();
+            assert.ok(response.ok && data.success, `${path} failed with HTTP ${response.status}`);
+            return data.result;
+          }
+          const { deployments } = await read(script + '/deployments');
+          const active = deployments[0];
+          assert.equal(active.versions.length, 1);
+          const [current, previous, media] = await Promise.all([
+            read(script + '/versions/' + active.versions[0].version_id),
+            read(script + '/versions/' + previousId),
+            read('/d1/database/b247a985-af8f-4d7e-b2ac-9c4d2818a116/query', {
+              sql: "SELECT public_id,original_name FROM media WHERE original_name GLOB 'customer-case-[123].*' ORDER BY original_name LIMIT 12",
+            }),
+          ]);
+          const summary = version => ({ id: version.id, createdAt: version.metadata?.created_on, source: version.metadata?.source,
+            tag: version.annotations?.['workers/tag'], message: version.annotations?.['workers/message'],
+            etag: version.resources?.script?.etag });
+          const byName = resources => Object.values(resources?.bindings ?? {}).sort((left,right) => left.name.localeCompare(right.name));
+          console.log(JSON.stringify({ active: summary(current), previous: summary(previous),
+            deploymentSource: active.source, deploymentDate: active.created_on,
+            bindingsMatch: isDeepStrictEqual(byName(current.resources),byName(previous.resources)),
+            runtimeMatches: isDeepStrictEqual(current.resources?.script_runtime,previous.resources?.script_runtime),
+            media: media[0].results,
+          }));
+          NODE
