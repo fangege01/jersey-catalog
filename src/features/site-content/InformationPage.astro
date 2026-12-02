@@ -16,6 +16,10 @@ const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, section, locale);
 const contactCopy = section === 'contact' ? readSiteCopy(settings?.siteContent, 'contact', locale) : null;
 const aboutCopy = section === 'about' ? readSiteCopy(settings?.siteContent, 'about', locale) : null;
+const partnershipBenefits = aboutCopy ? [
+  aboutCopy.partnershipBenefit1, aboutCopy.partnershipBenefit2, aboutCopy.partnershipBenefit3,
+  aboutCopy.partnershipBenefit4, aboutCopy.partnershipBenefit5, aboutCopy.partnershipBenefit6,
+] : [];
 const number = whatsappInquiryUrl(settings?.whatsappNumber);
 const key = settings?.siteImages?.[siteImageKey(section)];
 const image = key ? buildStorefrontImage(key, copy.imageAlt, {
@@ -65,6 +69,18 @@ const points = [[copy.point1Title, copy.point1Text], [copy.point2Title, copy.poi
           <p class="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted">{description}</p>
         </section>)}
       </div>
+    </section>
+    <section class="space-y-5 sm:space-y-7" aria-labelledby="about-partnership">
+      <header class="space-y-2 text-center">
+        <p class="text-sm font-bold tracking-wide text-brand">{aboutCopy.partnershipKicker}</p>
+        <h2 id="about-partnership" class="text-2xl font-bold text-balance break-words sm:text-3xl">{aboutCopy.partnershipTitle}</h2>
+      </header>
+      <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3" role="list">
+        {partnershipBenefits.map(benefit => <li class="flex min-w-0 items-start gap-3 rounded-lg border border-line bg-paper px-4 py-4 sm:px-5 sm:py-5">
+          <span class="shrink-0 font-bold text-brand" aria-hidden="true">✓</span>
+          <span class="min-w-0 font-semibold break-words">{benefit}</span>
+        </li>)}
+      </ul>
     </section>
     <Showcase section="factory" />
     <div class="flex flex-wrap gap-3">

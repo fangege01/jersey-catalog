@@ -58,6 +58,7 @@ const fields = Object.entries(sectionInfo.fields)
 const aboutGroups = [
   { id: 'about-company-copy', title: '公司介绍', pattern: /^(kicker|title|intro|body|imageAlt)$/ },
   { id: 'about-audience-copy', title: '客户类型', pattern: /^(panelTitle|audienceIntro|point[123](Title|Text))$/ },
+  { id: 'about-partnership-copy', title: '合作优势', pattern: /^partnership/ },
   { id: 'about-seo-copy', title: '搜索优化与询价', pattern: /^(seoTitle|seoDescription|cta)$/ },
 ];
 const previous: Record<string, string> = readSiteCopy({ [key]: current ?? undefined }, section, locale);
