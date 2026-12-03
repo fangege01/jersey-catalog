@@ -51,6 +51,8 @@ const siteAlts = (entry: ReturnType<typeof usage.get>) => {
   return [...sections].flatMap(section => (['zh-CN','en'] as const).map(locale =>
     section === 'home' ? readSiteCopy(storeCopy, 'home', locale).heroAlt :
     section === 'factoryWarehouse' ? readSiteCopy(storeCopy, 'factory', locale).warehouseAlt :
+    section === 'factoryGallery2' ? readSiteCopy(storeCopy, 'factory', locale).factoryGallery2Alt :
+    section === 'factoryGallery3' ? readSiteCopy(storeCopy, 'factory', locale).factoryGallery3Alt :
     readSiteCopy(storeCopy,section,locale).imageAlt));
 };
 

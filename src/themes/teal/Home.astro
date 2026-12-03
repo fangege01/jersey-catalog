@@ -131,7 +131,7 @@ const steps = [
   </div>
 </section>
 
-<section class="section team-section">
+<section id="team-order" class="section team-section" aria-labelledby="team-order-title">
   <div class="frame team-layout">
     <ul class="team-card" role="list">
       <li>{copy.teamTag1}</li>
@@ -139,21 +139,21 @@ const steps = [
       <li>{copy.teamTag3}</li>
     </ul>
     <div class="team-copy">
-      <h2>{copy.teamCalloutTitle}</h2>
+      <h2 id="team-order-title">{copy.teamCalloutTitle}</h2>
       <p>{copy.teamCalloutText}</p>
       <a class="team-link" href={contact || '/products'} data-whatsapp-inquiry={contact ? '' : undefined}>{contact ? copy.teamCalloutLink : t('Explore the catalog', '浏览球衣目录')} <span aria-hidden="true">→</span></a>
     </div>
   </div>
 </section>
 
-<section class="section pale supply-feature">
+<section id="supply-quality" class="section pale supply-feature" aria-labelledby="supply-quality-title">
   <div class="frame">
     <div class="supply-feature-inner">
       <div>
-        <h2>{copy.supplyTitle}</h2>
+        <h2 id="supply-quality-title">{copy.supplyTitle}</h2>
         <p>{copy.supplyText}</p>
       </div>
-      <a class="button" href="/factory">{copy.supplyLink} <span aria-hidden="true">→</span></a>
+      <a class="button" href={t('/factory', '/zh/factory')}>{copy.supplyLink} <span aria-hidden="true">→</span></a>
     </div>
   </div>
 </section>
@@ -308,10 +308,20 @@ const steps = [
 .hero-slide-controls button:hover { background: #ffffff25; }
 .hero-slide-controls button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .hero-slide-stack img { transition: none; } }
-.supply-feature-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.35rem; padding: clamp(1.25rem, 4vw, 2.5rem); border: 1px solid #cde4e1; border-radius: 1.4rem; background: #fff; }
-.supply-feature-inner p { max-width: 42rem; margin-top: .6rem; color: var(--color-muted); line-height: 1.65; }
-.supply-feature-inner a { gap: .65rem; border: 1px solid #cde4e1; color: var(--color-brand); }
-.supply-feature-inner a:hover { background: #edf7f4; }
+.supply-feature { background: var(--color-surface); }
+.supply-feature-inner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem;
+  padding: clamp(1.25rem, 4vw, 2.5rem); border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg); background: var(--color-paper); overflow-wrap: anywhere;
+}
+.supply-feature-inner h2 { color: #0e1b2c; font-size: clamp(1.75rem, 3.1vw, 2.5rem); }
+.supply-feature-inner p { max-width: 42rem; margin-top: .65rem; color: var(--color-muted); line-height: 1.7; }
+.supply-feature-inner a {
+  min-height: 44px; max-width: 100%; gap: .6rem; border-radius: .75rem;
+  border: 1px solid var(--color-line); color: var(--color-brand-hover); background: var(--color-surface);
+}
+.supply-feature-inner a:hover { border-color: var(--color-brand); }
+.supply-feature-inner a:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; }
 .section{scroll-margin-top:84px;padding-block:clamp(2.5rem,5.3vw,5rem);}
 .section h2{font-size:clamp(1.75rem,3.5vw,2.7rem);font-weight:800;line-height:1.18;}
 .order-path-heading { max-width: 52rem; margin: 0 auto clamp(1.4rem, 3vw, 2.25rem); text-align: center; }
