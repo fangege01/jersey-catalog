@@ -1,0 +1,40 @@
+name: Publish FXFSource bilingual About Us
+on:
+  push:
+    branches: [release/fxfsource-about-enterprise-polish]
+    paths:
+      - '.github/workflows/fxfsource-about-enterprise-release.yml'
+      - 'scripts/fxfsource-about-enterprise-release.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: fxfsource-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_ACCOUNT_ID: '1f7fda319f11e4b620008f39554d0279'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the approved main revision
+        run: |
+          git fetch --depth=1 origin main
+          test "$(git rev-parse FETCH_HEAD)" = 1e569c20efd19bfcbbd613453b6426dfe9cd4c5e
+          git diff --exit-code FETCH_HEAD HEAD -- . ':!.github/workflows/fxfsource-about-enterprise-release.yml' ':!scripts/fxfsource-about-enterprise-release.mjs'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Deploy and verify the production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/fxfsource-about-enterprise-release.mjs
