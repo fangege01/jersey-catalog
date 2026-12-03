@@ -1,0 +1,44 @@
+name: Publish FXFSource batch packages
+on:
+  push:
+    branches: [release/fxfsource-batch-packages-migration, release/fxfsource-batch-packages]
+permissions:
+  contents: read
+concurrency:
+  group: fxfsource-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_ACCOUNT_ID: '1f7fda319f11e4b620008f39554d0279'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the approved revision and main ordering
+        run: |
+          test "$(git rev-parse HEAD^)" = ea630b6a258d38cc493a9ce8bdd75347a51d17e3
+          git diff --exit-code HEAD^ HEAD -- . ':!.github/workflows/fxfsource-batch-packages.yml' ':!scripts/fxfsource-batch-packages-release.mjs'
+          git fetch --depth=1 origin main
+          if [[ "$GITHUB_REF" == "refs/heads/release/fxfsource-batch-packages-migration" ]]; then
+            test "$(git rev-parse FETCH_HEAD)" = db2a63170d5ce961e80fec2a3a8b085f8b2231ae
+          else
+            test "$(git rev-parse FETCH_HEAD)" = ea630b6a258d38cc493a9ce8bdd75347a51d17e3
+          fi
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Verify imports, drafts, publication and history cleanup in isolation
+        run: node --experimental-strip-types test/integration/ai-product-workflow.mjs
+      - name: Apply the approved migration or activate the verified version
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/fxfsource-batch-packages-release.mjs
