@@ -463,6 +463,20 @@ try{
   assert.match(descriptionTable,/\$16\.00/);
   assert.match(descriptionTable,/\$10\.00/);
   assert.doesNotMatch(descriptionTable,/\$99\.00/);
+  assert.equal((await request('/api/admin/ai-products',{method:'POST',headers:{origin},body:new URLSearchParams({action:'clear-published-history'})})).status,401);
+  await successful(operation({action:'clear-published-history'}));
+  const recent=await (await get('/admin/imports')).text();
+  const archived=await (await get('/admin/imports?history=archived')).text();
+  assert.doesNotMatch(recent,new RegExp(packageJob.id));
+  assert.match(archived,new RegExp(packageJob.id));
+  assert.match(recent,/Different 2026 Football Jersey/);
+  assert.doesNotMatch(archived,/Different 2026 Football Jersey/);
+  assert.equal((await request('/products/'+proposed.slug)).status,200);
+  assert.equal((await packRequest('confirm',pack,packOptions)).status,409);
+  assert.equal(await db.prepare('SELECT source_json FROM ai_product_jobs WHERE id=?').bind(packageJob.id).first('source_json'),packageJob.source_json);
+  await successful(operation({action:'clear-published-history'}));
+  await db.prepare('UPDATE products SET active=0 WHERE id=?').bind(packageDraft.id).run();
+  assert.match(await (await get('/admin/imports')).text(),new RegExp(packageJob.id));
   console.log('AI workflow passed: link jobs, package preview, duplicate rejection, price mapping, and eleven automatically saved ALTs.');
 }finally{
   await mf.dispose();

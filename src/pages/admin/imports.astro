@@ -20,6 +20,7 @@ const action='/api/admin/ai-products';
 const rawId=Astro.url.searchParams.get('job')??'';
 const settingsTab=Astro.url.searchParams.get('tab')==='settings';
 const tab=settingsTab ? 'settings' : 'jobs';
+const archived=Astro.url.searchParams.get('history')==='archived';
 const settings=await workflowSettings();
 const job=/^[a-f0-9-]{36}$/u.test(rawId)?await env.DB.prepare('SELECT * FROM ai_product_jobs WHERE id=?').bind(rawId).first<WorkflowJob>():null;
 const product=job?.product_id?await getProduct(env.DB,job.product_id):null;
@@ -41,7 +42,10 @@ const jobs=!rawId&&!settingsTab?(await env.DB.prepare(`SELECT j.id,j.source_url,
   CASE WHEN json_valid(j.source_json) THEN json_extract(j.source_json,'$.package.fileName') END AS package_file,
   CASE WHEN json_valid(j.source_json) THEN json_extract(j.source_json,'$.package.quality.total_score') END AS package_score,
   p.price_cents,p.seo_title,(SELECT COUNT(*) FROM product_images i WHERE i.product_id=p.id) AS images
-  FROM ai_product_jobs j LEFT JOIN products p ON p.id=j.product_id ORDER BY j.created_at DESC,j.id LIMIT 60`).all<WorkflowJob & {
+  FROM ai_product_jobs j LEFT JOIN products p ON p.id=j.product_id
+  WHERE (?1=1 AND j.history_hidden_at IS NOT NULL AND p.active=1)
+     OR (?1=0 AND (j.history_hidden_at IS NULL OR COALESCE(p.active,0)=0))
+  ORDER BY j.created_at DESC,j.id LIMIT 60`).bind(archived?1:0).all<WorkflowJob & {
     name:string|null;active:number|null;product_public_id:string|null;product_slug:string|null;package_file:string|null;package_score:number|null;price_cents:number|null;seo_title:string|null;images:number
   }>()).results:[];
 const pending=!rawId&&!settingsTab?await env.DB.prepare('SELECT COUNT(*) AS count FROM ai_product_jobs j JOIN products p ON p.id=j.product_id WHERE p.active=0').first<number>('count'):0;
@@ -273,15 +277,23 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
         </section>
       </>}
     </div>:rawId?<p class="text-sm text-muted">未找到该任务。</p>:<>
-      <ProductPackageImport {panel} {field} {primary} {secondary} />
-      <section class={panel}>
+      {!archived&&<ProductPackageImport {panel} {field} {primary} {secondary} />}
+      <section class={panel} id="product-history">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-lg font-semibold">最近处理记录</h2><span class="text-sm text-muted">AI 待发布商品 {pending??0} 件</span>
+          <h2 class="text-lg font-semibold">{archived?'已清理记录':'最近处理记录'}</h2><span class="text-sm text-muted">AI 待发布商品 {pending??0} 件</span>
         </div>
-        {jobs.length===0?<p class="text-sm text-muted">暂无商品处理任务。</p>:<>
-          <form id="discard-jobs" action={action} method="post" data-admin-mutation data-admin-confirm="确定删除所选的未完成任务？">
-            <button name="action" value="discard-many" class={secondary}>删除所选未完成任务</button>
-          </form>
+        <div class="flex flex-wrap items-center gap-2">
+          {!archived&&jobs.some(row=>['queued','failed'].includes(row.status))&&(
+            <form id="discard-jobs" action={action} method="post" data-admin-mutation data-admin-confirm="确定删除所选的未完成任务？">
+              <button name="action" value="discard-many" class={secondary}>删除所选未完成任务</button>
+            </form>
+          )}
+          {!archived&&<form action={action} method="post" data-admin-mutation data-admin-confirm="确定清空所有已上架商品的处理记录？商品、草稿、图片和导入资料都会保留。">
+            <button name="action" value="clear-published-history" class={secondary}>一键清空已上架记录</button>
+          </form>}
+          <a href={archived?'/admin/imports':'/admin/imports?history=archived'} class="text-sm text-brand underline">{archived?'返回最近处理记录':'查看已清理记录'}</a>
+        </div>
+        {jobs.length===0?<p class="text-sm text-muted">{archived?'暂无已清理记录。':'暂无商品处理任务。'}</p>:<>
           <ul class="space-y-2">
             {jobs.map(row=><li class="flex flex-wrap items-start gap-3 rounded-md border border-line bg-paper p-3 text-sm">
               {['queued','failed'].includes(row.status)&&<input type="checkbox" name="jobs" form="discard-jobs" value={row.id} aria-label="选择任务" />}

@@ -4,118 +4,52 @@ const {panel,field,primary,secondary}=Astro.props;
 ---
 <section class={panel} id="product-package" data-product-package>
   <h2 class="text-lg font-semibold">提交商品数据包</h2>
-  <form class="space-y-3">
-    <label class="block rounded-lg border border-dashed border-line p-4 text-sm" data-package-drop>选择或拖入 ZIP
-      <input type="file" accept=".zip,application/zip" class={field} required />
-    </label>
-    <p class="text-sm text-muted" aria-live="polite" data-package-status>支持 FXFSource v1.0 文字资料包，最大 512 KB。</p>
-    <button type="submit" class={secondary}>AI解析</button>
-    <fieldset hidden class="space-y-4" data-package-preview>
-      <legend class="font-semibold">导入预览</legend>
-      <dl class="space-y-2 text-sm" data-package-fields
-        data-items="name:商品名称,category:分类,subcategory:子分类,seoTitle:SEO Title,metaDescription:Meta Description,slug:Slug,altCount:ALT 数量,score:SEO 评分"></dl>
-      <details><summary>查看完整英文描述</summary><pre class="mt-2 whitespace-pre-wrap break-words text-sm" data-package-description></pre></details>
-      <p data-package-original class="break-words text-sm"></p>
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {packagePriceRanges.map((range,index)=><label class="text-sm">{range} 件 · USD
-          <input name={'price'+index} type="number" min="0.01" max="99999999.99" step="0.01" class={field} />
-        </label>)}
+  <label class="block rounded-lg border border-dashed border-line p-4 text-sm" data-package-drop>选择或拖入多个 ZIP
+    <input type="file" accept=".zip,application/zip" multiple class={field} />
+  </label>
+  <p class="text-sm text-muted">每批最多处理 10 个 ZIP，单包最大 512 KB。待处理文件保留在当前标签页。</p>
+  <div class="flex flex-wrap items-center gap-2" data-package-toolbar hidden>
+    <label class="flex items-center gap-2 px-2 text-sm"><input type="checkbox" data-package-select-all /> 全选待处理资料包</label>
+    <span class="text-sm text-muted" data-package-selected></span>
+  </div>
+  <ul class="space-y-2" data-package-queue role="list"></ul>
+  <p class="text-sm text-muted" role="status" data-package-status></p>
+  <div class="flex flex-wrap gap-2">
+    <button type="button" class={secondary} data-package-analyze disabled>AI解析所选</button>
+    <button type="button" class={primary} data-package-create-selected hidden disabled>批量创建待发布商品</button>
+    <a href="/admin/imports#product-history" class={secondary} data-package-history target="_blank" rel="noopener" hidden>查看最近处理记录</a>
+  </div>
+  <template data-package-row>
+    <li class="rounded-lg border border-line bg-paper p-3 text-sm">
+      <div class="flex flex-wrap items-start gap-3">
+        <label class="flex min-w-0 grow basis-40 items-start gap-2 font-semibold">
+          <input type="checkbox" class="mt-1" data-package-select /><span class="min-w-0 break-all" data-package-name></span>
+        </label>
+        <button type="button" class="text-sm text-muted underline" data-package-remove>移出列表</button>
+        <a class={secondary} data-package-result target="_blank" rel="noopener" hidden>查看导入任务</a>
       </div>
-      <label hidden data-package-map class="text-sm"><input type="checkbox" name="map" /> 来源数量区间不一致。我已核对原始区间和上方目标档位。</label>
-      <label hidden data-package-suggestion class="text-sm"><input type="checkbox" name="suggested" /> 使用 AI 推荐分类 <strong></strong></label>
-      <label hidden data-package-category class="text-sm"><input type="checkbox" name="category" /> 有分类未匹配。我会在草稿中补齐。</label>
-      <button type="button" class={primary} data-package-confirm>确认创建待发布商品</button>
-    </fieldset>
-  </form>
+      <p class="mt-2 break-words text-muted" data-package-row-status></p>
+      <details data-package-preview class="mt-2 space-y-3" hidden>
+        <summary class="cursor-pointer font-semibold">导入预览与价格确认</summary>
+        <dl class="grid gap-2 text-sm sm:grid-cols-2" data-package-fields
+          data-items="name:商品名称,category:分类,subcategory:子分类,seoTitle:SEO Title,metaDescription:Meta Description,slug:Slug,altCount:ALT 数量,score:SEO 评分"></dl>
+        <details><summary>查看完整描述</summary><pre class="mt-2 whitespace-pre-wrap break-words text-sm" data-package-description></pre></details>
+        <p data-package-original class="break-words text-sm"></p>
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {packagePriceRanges.map((range,index)=><label class="text-sm">{range} 件 · USD
+            <input name={'price'+index} type="number" min="0.01" max="99999999.99" step="0.01" class={field} />
+          </label>)}
+        </div>
+        <label hidden data-package-map class="block"><input type="checkbox" name="map" /> 来源数量区间不一致。我已核对原始区间和上方目标档位。</label>
+        <label hidden data-package-suggestion class="block"><input type="checkbox" name="suggested" /> 使用 AI 推荐分类 <strong></strong></label>
+        <label hidden data-package-category class="block"><input type="checkbox" name="category" /> 有分类未匹配。我会在草稿中补齐。</label>
+        <button type="button" class={primary} data-package-confirm>确认创建待发布商品</button>
+      </details>
+    </li>
+  </template>
 </section>
 <script>
-  import { notifyAdmin, showAdminResult } from '../admin/notifications.browser';
-  const panel=document.querySelector<HTMLElement>('[data-product-package]');
-  if(panel){
-    const form=panel.querySelector('form')!;
-    const upload=form.querySelector<HTMLInputElement>('input[type=file]')!;
-    const display=form.querySelector<HTMLElement>('[data-package-status]')!;
-    const preview=form.querySelector<HTMLFieldSetElement>('[data-package-preview]')!;
-    const output=form.querySelector<HTMLElement>('[data-package-fields]')!;
-    const map=form.querySelector<HTMLInputElement>('[name=map]')!;
-    const category=form.querySelector<HTMLInputElement>('[name=category]')!;
-    const suggested=form.querySelector<HTMLInputElement>('[name=suggested]')!;
-    type CategorySuggestion={root:string;child:string;label:string};
-    let suggestion:CategorySuggestion|null=null, missingCategory=false;
-    let selected:File|undefined, checksum='', busy=false;
-    function showCategoryConfirmation(){
-      const required=missingCategory&&!suggested.checked;
-      category.required=required;
-      category.closest('label')!.hidden=!required;
-    }
-    suggested.addEventListener('change',showCategoryConfirmation);
-    function reset(file?:File){
-      if(busy)return;
-      selected=file; checksum='';suggestion=null;preview.hidden=true;
-      display.textContent=file?.name??'请选择 ZIP 文件。';
-    }
-    upload.addEventListener('change',()=>reset(upload.files?.[0]));
-    const drop=panel.querySelector('[data-package-drop]')!;
-    drop.addEventListener('dragover',event=>event.preventDefault());
-    drop.addEventListener('drop',event=>{
-      event.preventDefault(); const files=(event as DragEvent).dataTransfer?.files;
-      if(files?.length===1){upload.files=files;reset(files[0]);}
-      else notifyAdmin('error','每次只可导入一个 ZIP 文件。');
-    });
-    async function send(mode:'preview'|'confirm'){
-      if(!selected||busy)return;
-      if(mode==='confirm'&&(!checksum||!form.reportValidity()))return;
-      if(selected.size>512*1024){notifyAdmin('error','ZIP 文件不能超过 512 KB。');return;}
-      const prices=[...form.querySelectorAll<HTMLInputElement>('input[type=number]')];
-      const submit={checksum,amounts:prices.map(input=>input.value),map:map.checked,category:category.checked,
-        categoryChoice:suggested.checked?suggestion:undefined};
-      display.textContent=mode==='preview'?'正在校验 ZIP 与资料…':'正在创建商品草稿…';
-      busy=true;
-      const buttons=[...form.querySelectorAll('button')];buttons.forEach(button=>button.disabled=true);upload.disabled=true;
-      if(mode==='preview'){preview.hidden=true;checksum='';}
-      try{
-        const response=await fetch('/api/admin/product-package?mode='+mode,{method:'POST',body:selected,headers:{
-          'Content-Type':'application/zip','x-fxf-filename':encodeURIComponent(selected.name),
-          ...(mode==='confirm'&&{'x-fxf-confirm':JSON.stringify(submit)}),
-        }});
-        const result=await response.json() as {
-          [key:string]:unknown; error?:string; href:string; description:string; checksum:string;
-          amounts:(number|null)[]; tiers:{min:number;max:number|null;original:string}[];
-          mappingRequired:boolean; missingCategory:boolean; suggestion:CategorySuggestion|null; score:number;
-        };
-        if(!response.ok)throw new Error(result.error??'资料包处理失败。');
-        if(mode==='confirm'){showAdminResult(result.href,'资料包导入成功，草稿已创建。');return;}
-        output.replaceChildren();
-        for(const row of (output.dataset.items??'').split(',')){
-          const [key,label]=row.split(':');
-          const term=document.createElement('dt');term.textContent=label;term.className='font-semibold';
-          const detail=document.createElement('dd');detail.textContent=String(result[key]??'');detail.className='break-words';
-          output.appendChild(term);
-          output.appendChild(detail);
-        }
-        form.querySelector('[data-package-description]')!.textContent=result.description;
-        form.querySelector('[data-package-original]')!.textContent='原始报价 · '+result.tiers.map((tier:{min:number;max:number|null;original:string})=>
-          (tier.max===null?tier.min+'+':tier.min+'–'+tier.max)+' 件 '+tier.original).join(' / ');
-        prices.forEach((input,index)=>{
-          const amount=result.amounts[index];
-          input.value=amount==null?'':String(amount/100);
-        });
-        map.checked=false;map.required=result.mappingRequired;map.closest('label')!.hidden=!result.mappingRequired;
-        missingCategory=result.missingCategory;
-        suggestion=result.suggestion;
-        suggested.checked=!!suggestion;
-        suggested.closest('label')!.hidden=!suggestion;
-        suggested.closest('label')!.querySelector('strong')!.textContent=suggestion?.label??'';
-        category.checked=false;
-        showCategoryConfirmation();
-        checksum=result.checksum;preview.hidden=false;
-        display.textContent=result.score<90?'解析成功，SEO 评分低于 90，请检查文案。':'解析成功，请检查映射并确认导入。';
-        notifyAdmin(result.mappingRequired?'warning':'success',result.mappingRequired?'来源区间有差异，请确认四档映射。':'资料包解析成功。');
-      }catch(error){
-        display.textContent=error instanceof Error?error.message:'资料包处理失败。';notifyAdmin('error',display.textContent);
-      }finally{busy=false;buttons.forEach(button=>button.disabled=false);upload.disabled=false;}
-    }
-    form.addEventListener('submit',event=>{event.preventDefault();void send('preview');});
-    form.querySelector('[data-package-confirm]')?.addEventListener('click',()=>void send('confirm'));
-  }
+  import { connectProductPackageQueue } from './productPackageQueue';
+  const panel = document.querySelector<HTMLElement>('[data-product-package]');
+  if (panel) connectProductPackageQueue(panel);
 </script>

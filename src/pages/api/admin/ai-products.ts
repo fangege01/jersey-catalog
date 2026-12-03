@@ -43,7 +43,7 @@ export const POST:APIRoute=async({request,redirect})=>{
   const action=String(form.get('action')??'');
   const rawId=String(form.get('job')??'');
   const jobId=/^[a-f0-9-]{36}$/u.test(rawId)?rawId:undefined;
-  const detail=jobId&&!['retry','discard'].includes(action)?endpoint(jobId):home;
+  const detail=jobId&&!['retry','discard','clear-published-history'].includes(action)?endpoint(jobId):home;
   const path=['settings','test','rotate-keys'].includes(action)?home+'?tab=settings':detail;
   const success=(message:string)=>redirect(withMessage(path,'success',message),303);
   const run=async()=>await dispatchAiWork();
@@ -67,6 +67,12 @@ export const POST:APIRoute=async({request,redirect})=>{
     }
     if(action==='submit'){
       throw new Error('请通过商品资料包导入新商品。');
+    }
+    if(action==='clear-published-history'){
+      const result=await env.DB.prepare(`UPDATE ai_product_jobs SET history_hidden_at=CURRENT_TIMESTAMP
+        WHERE history_hidden_at IS NULL AND status='done'
+          AND EXISTS (SELECT 1 FROM products p WHERE p.id=ai_product_jobs.product_id AND p.active=1)`).run();
+      return success(result.meta.changes ? '已清空 '+result.meta.changes+' 条已上架记录。' : '没有可清空的已上架记录。');
     }
     if(action==='discard-many'){
       const ids=[...new Set(form.getAll('jobs').map(String).filter(id=>/^[a-f0-9-]{36}$/u.test(id)))];
