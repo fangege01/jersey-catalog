@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { aboutGroups, aboutLayoutFromForm, aboutLink, readAboutLayout } from './aboutLayout';
+import { readSiteCopy } from './copy';
+
+describe('About Us layout settings', () => {
+  it('falls back from incomplete layouts without dropping other saved groups', () => {
+    const layout = readAboutLayout('{"blocks":[{"id":"company","enabled":false}],"closingLink":"/contact"}');
+    expect(layout.blocks.map(item => item.id)).toEqual(aboutGroups.blocks);
+    expect(layout.closingLink).toBe('/contact');
+  });
+
+  it('supports reordered and hidden modules without touching cards', () => {
+    const current = readAboutLayout();
+    const form = new FormData();
+    form.set('group', 'blocks');
+    aboutGroups.blocks.forEach((id, index) => {
+      form.set('order-' + id, String(aboutGroups.blocks.length - index));
+      if (id !== 'company') form.set('enabled-' + id, '1');
+    });
+    const saved = aboutLayoutFromForm(form, current);
+    expect(saved?.blocks[0]?.id).toBe('closing');
+    expect(saved?.blocks.find(item => item.id === 'company')?.enabled).toBe(false);
+    expect(saved?.partnership).toEqual(current.partnership);
+    form.set('order-banner', form.get('order-company')!);
+    expect(aboutLayoutFromForm(form, current)).toBeNull();
+  });
+
+  it('accepts explicit HTTPS or local links and preserves independently saved copy', () => {
+    expect(aboutLink('https://wa.me/12025550124')).toBe('https://wa.me/12025550124');
+    expect(aboutLink('/products?season=2026')).toBe('/products?season=2026');
+    expect(aboutLink('//example.com')).toBeNull();
+    expect(aboutLink('javascript:alert(1)')).toBeNull();
+    const copy = readSiteCopy({ 'site_content:about:en': '{"body":"Saved company copy","highlight1Unit":""}' }, 'about', 'en');
+    expect(copy.body).toBe('Saved company copy');
+    expect(copy.highlight1Unit).toBe('');
+  });
+});

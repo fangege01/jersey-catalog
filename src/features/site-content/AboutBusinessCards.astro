@@ -1,7 +1,8 @@
 ---
 import type { SiteCopy } from './copy';
+import type { AboutIcon } from './aboutLayout';
 
-interface Props { copy: SiteCopy<'about'>; }
+interface Props { copy: SiteCopy<'about'>; group: 'audience' | 'partnership'; layout: { id: string; enabled: boolean }[]; icons?: AboutIcon[]; }
 interface CardSection {
   id: string;
   label: string;
@@ -10,7 +11,7 @@ interface CardSection {
   surface?: boolean;
   cards: { icon: string; title: string; text: string; accent?: boolean }[];
 }
-const { copy } = Astro.props;
+const { copy, group, layout, icons: selectedIcons } = Astro.props;
 const icons = {
   bag: 'M5 8h14l1 13H4L5 8Zm4 2V6a3 3 0 0 1 6 0v4',
   people: 'M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m18 0v-2a4 4 0 0 0-3-4M13 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Zm4-3a3.4 3.4 0 0 1 0 6.5',
@@ -43,16 +44,23 @@ const sections: CardSection[] = [
     ],
   },
 ];
+const section = sections[group === 'audience' ? 0 : 1];
+const cards = layout.filter(item => item.enabled).map(item => {
+  const index = Number(item.id) - 1;
+  const card = section.cards[index];
+  const icon = selectedIcons?.[index];
+  return icon ? { ...card, icon: icons[icon] } : card;
+});
 ---
 
-{sections.map(section => <section class:list={['about-card-section', section.surface && 'about-card-section-pale']} aria-labelledby={section.id}>
+{cards.length > 0 && <section class:list={['about-card-section', section.surface && 'about-card-section-pale']} aria-labelledby={section.id}>
   <header>
     {section.label && <p class="about-card-kicker">{section.label}</p>}
     <h2 id={section.id}>{section.title}</h2>
     <p class="about-card-intro">{section.intro}</p>
   </header>
   <ul class="about-card-grid" role="list">
-    {section.cards.map(card => <li class:list={['about-business-card', card.accent && 'about-business-card-accent']}>
+    {cards.map(card => <li class:list={['about-business-card', card.accent && 'about-business-card-accent']}>
       <span class="about-card-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
           <path d={card.icon} />
@@ -62,7 +70,7 @@ const sections: CardSection[] = [
       <p>{card.text}</p>
     </li>)}
   </ul>
-</section>)}
+</section>}
 
 <style>
   .about-card-section { overflow-wrap: anywhere; }

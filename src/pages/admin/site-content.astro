@@ -15,6 +15,8 @@ import { localizedHref } from '../../features/i18n/locale';
 import { purgeCacheTags } from '../../features/cache/purge';
 import { CACHE_TAG } from '../../features/cache/tags';
 import { ADMIN_MUTATION_HEADER } from '../../features/admin/notifications';
+import AboutLayoutEditor from '../../features/site-content/AboutLayoutEditor.astro';
+import { aboutLayoutFromForm, aboutLayoutKey, readAboutLayout } from '../../features/site-content/aboutLayout';
 import { readSupplyLayout, supplyGallery, supplyLayoutFromForm, supplyLayoutKey, supplyServices } from '../../features/site-content/supply';
 import { homeMetricSlots, homeMetricsForm, homeMetricsKey, HomeMetricInputError, loadHomeMetrics, prepareHomeMetrics, type HomeMetrics } from '../../features/site-content/homeMetrics';
 
@@ -60,17 +62,21 @@ const anchor = bottomInquiry ? '#bottom-inquiry' : '';
 const path = sectionInfo.url + (orderWorkflow ? '#how-to-order' : bottomInquiry ? '#bottom-cta' : teamOrder ? '#team-order' : supplyEntry ? '#supply-quality' : '');
 const workflowFields = /^(process|step)/;
 const retiredOrderCardFields = /^(team|custom)Text$/;
-const englishAboutCardFields = /^(audienceKicker|partnershipIntro|partnershipBenefit[1-6]Text)$/;
 const fields = Object.entries(sectionInfo.fields)
   .filter(([name]) => focusedFields ? focusedFields.test(name) :
-    !(section === 'contact' && /^(body|panelTitle|point)/.test(name)) && !(section === 'home' && retiredOrderCardFields.test(name)) &&
-    !(about && locale === 'zh-CN' && englishAboutCardFields.test(name)));
+    !(section === 'contact' && /^(body|panelTitle|point)/.test(name)) && !(section === 'home' && retiredOrderCardFields.test(name)));
 const supplyLayout = factory ? readSupplyLayout(settings ? settings.supplyLayout : await getSetting(env.DB, supplyLayoutKey)) : null;
+const aboutLayoutValue = about ? settings?.aboutLayout ?? await getSetting(env.DB, aboutLayoutKey) : null;
+const aboutLayout = about ? readAboutLayout(aboutLayoutValue) : null;
 const aboutGroups = [
-  { id: 'about-company-copy', title: '公司介绍', pattern: /^(kicker|title|intro|body|imageAlt)$/ },
+  { id: 'about-banner-copy', title: '顶部品牌 Banner', pattern: /^(title|bannerIntro|bannerCta)$/ },
+  { id: 'about-company-copy', title: '公司介绍', pattern: /^(kicker|companyTitle|intro|body|imageAlt)$/ },
+  { id: 'about-highlights-copy', title: '企业实力', pattern: /^highlight/ },
+  { id: 'about-showcase-copy', title: '工厂与定制展示 · 区块标题和介绍', pattern: /^showcase/ },
   { id: 'about-audience-copy', title: '客户类型', pattern: /^(panelTitle|audienceKicker|audienceIntro|point[123](Title|Text))$/ },
   { id: 'about-partnership-copy', title: '合作优势', pattern: /^partnership/ },
-  { id: 'about-seo-copy', title: '搜索优化与询价', pattern: /^(seoTitle|seoDescription|cta)$/ },
+  { id: 'about-closing-copy', title: '底部采购询价', pattern: /^(closingTitle|closingIntro|cta|productsCta)$/ },
+  { id: 'about-seo-copy', title: '搜索优化', pattern: /^(seoTitle|seoDescription)$/ },
 ];
 const previous: Record<string, string> = readSiteCopy({ [key]: current ?? undefined }, section, locale);
 let draft: Record<string, string> = previous;
@@ -93,6 +99,17 @@ if (Astro.request.method === 'POST') {
     const action = form.get('_action');
     if (!validSection) {
       error = '页面无效。';
+    } else if (action === 'about-layout' && aboutLayout) {
+      const updated = aboutLayoutFromForm(form, aboutLayout);
+      if (!updated) error = '请检查显示顺序、图标和按钮链接。同组内顺序不能重复。';
+      else {
+        const write = await env.DB.prepare(`INSERT INTO settings (key,value) VALUES (?,?)
+          ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')
+          WHERE settings.value IS ?`).bind(aboutLayoutKey, JSON.stringify(updated), aboutLayoutValue).run();
+        persisted = write.meta.changes === 1;
+        if (!persisted) error = '页面展示设置已被修改，请刷新后重试。';
+        savedAnchor = '#about-layout';
+      }
     } else if (action === 'supply-layout' && factory) {
       const layout = supplyLayoutFromForm(form);
       if (!layout) error = '服务与图片的顺序须分别从 1 开始，且不能重复。';
@@ -110,7 +127,7 @@ if (Astro.request.method === 'POST') {
       for (const [name, field] of fields.filter(([name]) => !group || group.pattern.test(name))) {
         const raw = form.get(name);
         const value = typeof raw === 'string' ? raw.trim() : '';
-        if (!value || value.length > field.max) error ||= field.label + '需要填写，最多 ' + field.max + ' 个字符。';
+        if ((!value && !('optional' in field && field.optional)) || value.length > field.max) error ||= field.label + '需要填写，最多 ' + field.max + ' 个字符。';
         values[name] = value;
       }
       draft = { ...previous, ...values };
@@ -256,7 +273,7 @@ const descriptions: Record<SiteSection, string> = {
   home: '编辑首屏、精选商品、分类、采购说明、供应介绍、询价流程、FAQ 和底部按钮。精选商品与分类来自已上架商品及分类库。',
   products: '编辑目录介绍、SEO 和空列表文案。商品详情和图片可在「商品管理」编辑。',
   factory: '管理供应详情页、首页四项服务和实拍图片。服务排序与显隐只作用于首页展示。',
-  about: '编辑公司介绍、工厂图片、客户类型和合作优势。中英文文案分别保存。',
+  about: '编辑 About Us 的各模块。中英文文案分别保存，排序、图片和显示设置共用。',
   contact: '编辑联系页、表单按钮和运输信息。WhatsApp 号码在「WhatsApp 管理」修改，收到的表单在「询盘管理」查看。',
 };
 ---
@@ -329,6 +346,7 @@ const descriptions: Record<SiteSection, string> = {
       </fieldset>
       <button class={buttonClass}>保存显示顺序</button>
     </form>}
+    {aboutLayout && <AboutLayoutEditor layout={aboutLayout} copy={readSiteCopy({ [siteCopyKey('about', locale)]: current ?? undefined }, 'about', locale)} action={formUrl} />}
     {images.filter(({slot}) => !(hasHeroImageEditor && slot === 'home')).map(({slot, label, image}) => {
       const bundled = factory && image == null ? slot === 'factory' ? '/teal/jersey-customization.webp'
         : supplyGallery.find(item => item.slot === slot)?.fallback : undefined;
@@ -362,9 +380,10 @@ const descriptions: Record<SiteSection, string> = {
           <p>简介适合用一句话概括业务。正文段落之间空一行，前台会分段显示。</p>
           <a class="underline" href="#about-company-image">更换工厂图片</a>
         </div>}
+        {group.id === 'about-showcase-copy' && <a class="mb-3 inline-block text-sm underline" href="/admin/showcase?section=factory">管理三个展示项的图片、双语文案、排序和图文方向</a>}
         <div class="grid gap-4 sm:grid-cols-2">
         {group.fields.map(([name, field]) => <label class:list={['block text-sm font-medium', (field.max > 160 || group.id === 'about-company-copy' && name === 'imageAlt') && 'sm:col-span-2']}>{field.label}
-          {field.max > 160 && name !== 'contactEmail' ? <textarea rows={group.id === 'about-company-copy' && name === 'body' ? 7 : 3} class={fieldClass} name={name} maxlength={field.max} required>{draft[name]}</textarea> :
+          {field.max > 160 && name !== 'contactEmail' ? <textarea rows={group.id === 'about-company-copy' && name === 'body' ? 7 : 3} class={fieldClass} name={name} maxlength={field.max} required={!('optional' in field && field.optional)}>{draft[name]}</textarea> :
             <input type={name === 'contactEmail' ? 'email' : 'text'} class={fieldClass} name={name} value={draft[name]} maxlength={field.max}
               required={!('optional' in field && field.optional)} />}
         </label>)}
