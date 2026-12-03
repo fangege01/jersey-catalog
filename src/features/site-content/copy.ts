@@ -4,6 +4,10 @@ function revisedCopy(label: string, en: string, zh: string, max: number, previou
   return { label, en, zh, max, supplyTeamRevision: true, olderEn, legacyDefault: { en: previousEn, 'zh-CN': previousZh } };
 }
 
+function aboutCardCopy(label: string, en: string, zh: string, max: number, legacyEn: string, legacyZh = zh, olderEn?: string) {
+  return { label, en, zh, max, aboutCardsRevision: true, olderEn, legacyDefault: { en: legacyEn, 'zh-CN': legacyZh } };
+}
+
 export const siteSections = {
   global: {
     label: "菜单与页脚", url: "/",
@@ -131,7 +135,7 @@ export const siteSections = {
       point2Text: revisedCopy("质量协调 · 介绍", "We review confirmed product specifications and coordinate order checks before dispatch.", "发货前，我们核对已确认的商品规格，并协调订单检查。", 600, "We confirm the product specifications, materials and quality-check requirements for each order.", "每笔订单会核对产品规格、面料及品质检查要求。"),
       point3Title: revisedCopy("包装和发运 · 标题", "Packaging & Shipping", "包装与发运", 120, "Packing and Shipping"),
       point3Text: revisedCopy("包装和发运 · 介绍", "We support international shipping for individual, team and wholesale orders. Available methods, costs and estimated delivery times depend on order quantities and destination.", "我们支持个人、球队及批发订单的国际配送。运输方式、费用和预计时效取决于订单数量和收货地区。", 600, "Packing requirements, shipping methods, costs and estimated timing are agreed according to quantity and destination.", "根据订单数量和目的地确认包装要求、运输方式、费用及预计时效。"),
-      galleryTitle: { label: "画廊无障碍名称", en: "Supply in Pictures", zh: "供应实拍", max: 120 },
+      galleryTitle: { label: "详情页画廊标题", en: "Supply in Pictures", zh: "供应实拍", max: 120 },
       galleryText: { label: "供应实拍说明", en: "See how jersey preparation and packing are organized.", zh: "查看球衣准备和分拣包装的照片。", max: 600 },
       audienceTitle: { label: "服务对象标题", en: "Who We Support", zh: "服务对象", max: 120 },
       audienceText: { label: "服务对象说明", en: "We welcome inquiries from individual buyers, clubs, teams, retailers and wholesale customers.", zh: "欢迎个人买家、俱乐部、球队、零售商及批发客户咨询。", max: 600 },
@@ -155,27 +159,30 @@ export const siteSections = {
       body: { label: "公司介绍正文", en: "FXFSource supplies football jerseys and teamwear to individual buyers, clubs, teams, wholesalers, and retailers. Our own factory supports teamwear customization, including names, numbers, and team logos.\n\nShare your preferred styles, quantities, and customization needs so we can discuss production and supply options for your order.", zh: "FXFSource 为个人买家、俱乐部、球队、批发商和零售商供应足球球衣及运动服饰。我们拥有自有生产工厂，可按订单需求提供姓名、号码和球队标识等定制服务。\n\n欢迎提供所需款式、数量和定制要求，我们会与您确认适合的生产与供货方案。", max: 1600,
         legacyDefault: { en: "Use the catalog to compare styles and share your requirements with us. We can then discuss which options are available for your order.", "zh-CN": "你可以先在目录中对比款式，再把采购要求发给我们，一起确认可选方案。" } },
       imageAlt: { label: "配图 Alt", en: "Football jersey collection", zh: "足球球衣款式展示", max: 120 },
-      panelTitle: { label: "客户类型标题", en: "Who We Serve", zh: "我们服务的客户", max: 120,
-        legacyDefault: { en: "Who we work with", "zh-CN": "适合哪些客户" } },
-      audienceIntro: { label: "客户类型副标题", en: "We supply sportswear and production services for a range of purchasing needs.", zh: "为不同采购需求的客户提供运动服饰产品与生产供应服务。", max: 600 },
-      point1Title: { label: "卡片一标题", en: "Individual buyers", zh: "个人买家", max: 120 },
-      point1Text: { label: "卡片一说明", en: "Browse styles for personal purchases or small orders and ask us about products and availability.", zh: "适合个人选购及小批量订单，支持产品咨询与采购需求沟通。", max: 600,
-        legacyDefault: { en: "Browse individual styles and ask about sizing.", "zh-CN": "浏览单件款式并询问尺码。" } },
-      point2Title: { label: "卡片二标题", en: "Clubs and teams", zh: "俱乐部与球队", max: 120 },
-      point2Text: { label: "卡片二说明", en: "Order custom jerseys and sportswear for your team, with options for names, numbers, and team logos.", zh: "提供球队球衣及运动服饰定制生产，支持姓名、号码和球队标识定制。", max: 600,
-        legacyDefault: { en: "Discuss matching kits and printing requirements.", "zh-CN": "沟通成套球衣、混合尺码和印制需求。" } },
-      point3Title: { label: "卡片三标题", en: "Wholesalers and retailers", zh: "批发与零售商", max: 120,
-        legacyDefault: { en: "Wholesale buyers", "zh-CN": "批量采购客户" } },
-      point3Text: { label: "卡片三说明", en: "Source sportswear from our factory and request quotes for bulk orders.", zh: "依托自有生产工厂，为批发商和零售商提供产品供应及批量采购报价。", max: 600,
-        legacyDefault: { en: "Share your size mix and total quantities to request a quote.", "zh-CN": "提供尺码组合和总数量以获取报价。" } },
-      partnershipKicker: { label: "合作优势小标题", en: "Partnership", zh: "合作伙伴关系", max: 80 },
-      partnershipTitle: { label: "合作优势主标题", en: "Why Work With Us", zh: "为什么选择与我们合作", max: 120 },
-      partnershipBenefit1: { label: "合作优势一", en: "Flexible Order Options", zh: "灵活的订单选项", max: 120 },
-      partnershipBenefit2: { label: "合作优势二", en: "Custom Jersey Support", zh: "定制球衣支持", max: 120 },
-      partnershipBenefit3: { label: "合作优势三", en: "Quality Coordination", zh: "质量协调", max: 120 },
-      partnershipBenefit4: { label: "合作优势四", en: "International Shipping Support", zh: "国际运输支持", max: 120 },
-      partnershipBenefit5: { label: "合作优势五", en: "Production at Our Own Factory", zh: "自有工厂生产", max: 120 },
-      partnershipBenefit6: { label: "合作优势六", en: "Quotes for Bulk Orders", zh: "批量采购报价", max: 120 },
+      panelTitle: aboutCardCopy("客户类型标题", "Who We Serve", "我们服务的客户", 120, "Who we work with", "适合哪些客户"),
+      audienceKicker: { label: "客户类型小标题", en: "OUR CUSTOMERS", zh: "", max: 80 },
+      audienceIntro: aboutCardCopy("客户类型副标题", "From individual buyers to football clubs and wholesale partners, we provide sportswear solutions tailored to different purchasing needs.", "为不同采购需求的客户提供运动服饰产品与生产供应服务。", 600, "We supply sportswear and production services for a range of purchasing needs.", "为不同采购需求的客户提供运动服饰产品与生产供应服务。"),
+      point1Title: aboutCardCopy("卡片一标题", "Individual Buyers", "个人买家", 120, "Individual buyers", "个人买家"),
+      point1Text: aboutCardCopy("卡片一说明", "Explore our football jersey collections for personal purchases and small orders, with support for product selection and availability.", "适合个人选购及小批量订单，支持产品咨询与采购需求沟通。", 600, "Browse styles for personal purchases or small orders and ask us about products and availability.", "浏览单件款式并询问尺码。", "Browse individual styles and ask about sizing."),
+      point2Title: aboutCardCopy("卡片二标题", "Clubs & Teams", "俱乐部与球队", 120, "Clubs and teams", "俱乐部与球队"),
+      point2Text: aboutCardCopy("卡片二说明", "Equip your team with football jerseys and sportswear, including custom names, numbers, team logos and mixed-size orders.", "提供球队球衣及运动服饰定制生产，支持姓名、号码和球队标识定制。", 600, "Order custom jerseys and sportswear for your team, with options for names, numbers, and team logos.", "沟通成套球衣、混合尺码和印制需求。", "Discuss matching kits and printing requirements."),
+      point3Title: aboutCardCopy("卡片三标题", "Wholesalers & Retailers", "批发与零售商", 120, "Wholesalers and retailers", "批量采购客户", "Wholesale buyers"),
+      point3Text: aboutCardCopy("卡片三说明", "Source football jerseys and sportswear with quantity-based wholesale pricing, customization options and order coordination.", "依托自有生产工厂，为批发商和零售商提供产品供应及批量采购报价。", 600, "Source sportswear from our factory and request quotes for bulk orders.", "提供尺码组合和总数量以获取报价。", "Share your size mix and total quantities to request a quote."),
+      partnershipKicker: aboutCardCopy("合作优势小标题", "OUR ADVANTAGES", "合作伙伴关系", 80, "Partnership", "合作伙伴关系"),
+      partnershipTitle: aboutCardCopy("合作优势主标题", "Why Partner with FXFSource?", "为什么选择与我们合作", 120, "Why Work With Us", "为什么选择与我们合作"),
+      partnershipIntro: { label: "合作优势副标题", en: "Practical sourcing solutions, flexible customization and dedicated order support for your sportswear business.", zh: "", max: 600 },
+      partnershipBenefit1: aboutCardCopy("优势一标题", "Flexible Order Quantities", "灵活的订单选项", 120, "Flexible Order Options", "灵活的订单选项"),
+      partnershipBenefit1Text: { label: "优势一说明", en: "Flexible purchasing options for small orders, team requirements and bulk sourcing.", zh: "", max: 600 },
+      partnershipBenefit2: aboutCardCopy("优势二标题", "Custom Jersey Solutions", "定制球衣支持", 120, "Custom Jersey Support", "定制球衣支持"),
+      partnershipBenefit2Text: { label: "优势二说明", en: "Personalize your jerseys with names, numbers, team logos and sponsor prints.", zh: "", max: 600 },
+      partnershipBenefit3: aboutCardCopy("优势三标题", "Product Quality Checks", "质量协调", 120, "Quality Coordination", "质量协调"),
+      partnershipBenefit3Text: { label: "优势三说明", en: "Order specifications and product details are checked before dispatch.", zh: "", max: 600 },
+      partnershipBenefit4: aboutCardCopy("优势四标题", "International Shipping", "国际运输支持", 120, "International Shipping Support", "国际运输支持"),
+      partnershipBenefit4Text: { label: "优势四说明", en: "International delivery options with shipment tracking and destination-based shipping arrangements.", zh: "", max: 600 },
+      partnershipBenefit5: aboutCardCopy("优势五标题", "In-House Production", "自有工厂生产", 120, "Production at Our Own Factory", "自有工厂生产"),
+      partnershipBenefit5Text: { label: "优势五说明", en: "Our own production facility supports sportswear preparation and customization.", zh: "", max: 600 },
+      partnershipBenefit6: aboutCardCopy("优势六标题", "Tiered Wholesale Pricing", "批量采购报价", 120, "Quotes for Bulk Orders", "批量采购报价"),
+      partnershipBenefit6Text: { label: "优势六说明", en: "Clear quantity-based pricing for wholesalers, retailers and bulk buyers.", zh: "", max: 600 },
       seoTitle: { label: "SEO 标题", en: "About FXF", zh: "关于我们的足球球衣目录", max: 120 },
       seoDescription: { label: "SEO 描述", en: "Explore how individual buyers, football teams, and wholesale customers can request jersey information.", zh: "了解个人买家、足球队和批量采购客户如何咨询球衣。", max: 160 },
       cta: { label: "WhatsApp 按钮", en: "Talk to us on WhatsApp", zh: "WhatsApp 联系我们", max: 120 },
@@ -270,7 +277,8 @@ export function readSiteCopy<T extends SiteSection>(
   return Object.fromEntries(Object.entries(siteSections[section].fields).map(([key, field]) => {
     const legacyKey = key === 'retailCardTitle' ? 'retailTitle' : key === 'wholesaleCardTitle' ? 'wholesaleTitle' : key;
     const value = saved[key] ?? saved[legacyKey];
-    const hasUpdatedField = 'supplyTeamRevision' in field ? saved.supplyTeamVersion === '1'
+    const hasUpdatedField = 'aboutCardsRevision' in field ? (locale === 'en' ? saved.aboutCardsVersion === 1 : hasUpdatedDefaults)
+      : 'supplyTeamRevision' in field ? saved.supplyTeamVersion === '1'
       : section === 'home' && /^(options|retail|wholesale|teamCallout|teamTag)/.test(key)
       ? hasOrderingPaths
       : hasUpdatedDefaults;
