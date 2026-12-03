@@ -4,6 +4,7 @@ on:
     branches: [release/fxfsource-home-order-experience]
     paths:
       - '.github/workflows/fxfsource-home-order-release.yml'
+      - 'scripts/fxfsource-home-order-release.mjs'
 permissions:
   contents: read
 concurrency:
