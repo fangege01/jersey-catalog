@@ -1,0 +1,39 @@
+name: Publish FXFSource About company layout
+on:
+  push:
+    branches: [release/fxfsource-about-company-layout]
+permissions:
+  contents: read
+concurrency:
+  group: fxfsource-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_ACCOUNT_ID: '1f7fda319f11e4b620008f39554d0279'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the approved main revision
+        run: |
+          git fetch --depth=1 origin main
+          test "$(git rev-parse FETCH_HEAD)" = 65f58662e8968e7905d1f75b75ded494490dbd18
+          git diff --exit-code FETCH_HEAD HEAD -- . ':!.github/workflows/fxfsource-about-company-layout.yml' ':!scripts/fxfsource-about-company-layout-release.mjs' ':!scripts/fxfsource-about-company-layout-check.mjs'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Verify About copy and images in an isolated Worker
+        run: node --experimental-strip-types scripts/fxfsource-about-company-layout-check.mjs
+      - name: Deploy and verify the live About layout
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/fxfsource-about-company-layout-release.mjs
