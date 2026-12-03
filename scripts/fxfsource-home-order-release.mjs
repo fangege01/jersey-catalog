@@ -85,64 +85,82 @@ writeFileSync(releaseConfig, JSON.stringify(config));
 
 const subdomainPath = scriptPath + '/subdomain';
 assert.equal(await liveVersion(), previous, 'Production changed during preflight');
-const verifiedSubdomain = subdomain;
-assert.equal(verifiedSubdomain.previews_enabled, false, 'Production version URLs must already be disabled before staging');
-note('Production workers.dev and preview settings verified.');
-
-const deploy = id => wrangler(['versions','deploy',id+'@100%','--yes']);
-const upload = wrangler(['versions','upload','--keep-vars','--tag',tag]);
-const candidate = upload.match(/Worker Version ID:\s*([0-9a-f-]+)/i)?.[1];
-assert.match(candidate ?? '', /^[0-9a-f-]{36}$/i);
-const next = await getVersion(candidate);
-const oldBindings = bindings(before);
-const newBindings = bindings(next);
-assert.ok(isDeepStrictEqual(oldBindings, newBindings),
-  'Production bindings differ. Current: ' + oldBindings.map(({name,type})=>name + ':' + type).join(', ') +
-  '. Candidate: ' + newBindings.map(({name,type})=>name + ':' + type).join(', '));
-assert.ok(isDeepStrictEqual(before.resources?.script_runtime, next.resources?.script_runtime), 'Worker runtime settings differ');
-assert.equal(await liveVersion(), previous, 'Production changed while the new version was staged');
-
-const checkPaths = ['/', '/about', '/zh/about', '/contact', '/products', '/sitemap.xml', ...products.map(item => '/products/' + encodeURIComponent(item.slug))];
-try {
-  deploy(candidate);
-  for (let attempt = 0; ; attempt++) {
-    try {
-      assert.equal(await liveVersion(), candidate);
-      assert.deepEqual(await api(subdomainPath), verifiedSubdomain);
-      for (const path of checkPaths) {
-        const url = new URL(path, origin);
-        if (path === '/') url.searchParams.set('fxf-release', tag);
-        const response = await fetch(url, { signal: AbortSignal.timeout(18_000), cache: 'no-store' });
-        assert.equal(response.status, 200, path);
-        assert.equal(new URL(response.url).origin, origin);
-        if (path === '/') {
-          const html = await response.text();
-          const section = marker => html.match(new RegExp('<section[^>]*' + marker + '[\\s\\S]*?<\\/section>'))?.[0] ?? '';
-          const paths = section('id="order-options"');
-          assert.equal((paths.match(/<article\b/g) ?? []).length, 2, 'Expected two buying paths');
-          assert.match(paths, /href="\/products"/);
-          assert.match(paths, /href="\/contact#contact-inquiry"/);
-          const team = section('class="section team-section');
-          assert.equal((team.match(/<li\b/g) ?? []).length, 3, 'Expected three team order requirements');
-          assert.match(team, /href="https:\/\/wa\.me\/\d+/);
-          const steps = section('id="how-to-order"');
-          assert.equal((steps.match(/<li\b/g) ?? []).length, 4, 'Expected four order steps');
-          note('Public homepage includes both purchase paths, the team WhatsApp CTA and four process cards.');
-        } else if (path.startsWith('/products/')) assert.match(await response.text(), /Unit price \(USD\)/i);
-        else await response.body?.cancel();
-      }
-      break;
-    } catch (error) {
-      if (attempt === 3) throw error;
-      await delay(5_000 * (attempt + 1));
-    }
+async function setPreviews(enabled) {
+  await api(subdomainPath, { enabled: subdomain.enabled, previews_enabled: enabled });
+  for (const wait of [0, 1_000, 2_000, 4_000, 8_000, 12_000]) {
+    if (wait) await delay(wait);
+    const current = await api(subdomainPath);
+    assert.equal(current.enabled, subdomain.enabled, 'The workers.dev entry changed unexpectedly');
+    if (current.previews_enabled === enabled) return current;
   }
-} catch (error) {
-  if (await liveVersion() === candidate) {
-    deploy(previous);
-    assert.equal(await liveVersion(), previous);
-    note(`Public checks failed. Restored ${previous}.`);
-  }
-  throw error;
+  throw new Error('Production Version URLs setting did not converge');
 }
-note(`Live production version ${candidate} (${tag}). HTTP 200 verified for ${checkPaths.join(', ')}. No D1 migration was run.`);
+
+try {
+  const verifiedSubdomain = subdomain.previews_enabled ? await setPreviews(false) : subdomain;
+  assert.equal(await liveVersion(), previous, 'Production changed while preparing the version');
+  const deploy = id => wrangler(['versions','deploy',id+'@100%','--yes']);
+  const upload = wrangler(['versions','upload','--keep-vars','--tag',tag]);
+  const candidate = upload.match(/Worker Version ID:\s*([0-9a-f-]+)/i)?.[1];
+  assert.match(candidate ?? '', /^[0-9a-f-]{36}$/i);
+  const next = await getVersion(candidate);
+  const oldBindings = bindings(before);
+  const newBindings = bindings(next);
+  assert.ok(isDeepStrictEqual(oldBindings, newBindings),
+    'Production bindings differ. Current: ' + oldBindings.map(({name,type})=>name + ':' + type).join(', ') +
+    '. Candidate: ' + newBindings.map(({name,type})=>name + ':' + type).join(', '));
+  assert.ok(isDeepStrictEqual(before.resources?.script_runtime, next.resources?.script_runtime), 'Worker runtime settings differ');
+  assert.equal(await liveVersion(), previous, 'Production changed while the new version was staged');
+
+  const checkPaths = ['/', '/about', '/zh/about', '/contact', '/products', '/sitemap.xml', ...products.map(item => '/products/' + encodeURIComponent(item.slug))];
+  try {
+    deploy(candidate);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        assert.equal(await liveVersion(), candidate);
+        assert.deepEqual(await api(subdomainPath), verifiedSubdomain);
+        for (const path of checkPaths) {
+          const url = new URL(path, origin);
+          if (path === '/') url.searchParams.set('fxf-release', tag);
+          const response = await fetch(url, { signal: AbortSignal.timeout(18_000), cache: 'no-store' });
+          assert.equal(response.status, 200, path);
+          assert.equal(new URL(response.url).origin, origin);
+          if (path === '/') {
+            const html = await response.text();
+            const section = marker => html.match(new RegExp('<section[^>]*' + marker + '[\\s\\S]*?<\\/section>'))?.[0] ?? '';
+            const paths = section('id="order-options"');
+            assert.equal((paths.match(/<article\b/g) ?? []).length, 2, 'Expected two buying paths');
+            assert.match(paths, /href="\/products"/);
+            assert.match(paths, /href="\/contact#contact-inquiry"/);
+            const team = section('class="section team-section');
+            assert.equal((team.match(/<li\b/g) ?? []).length, 3, 'Expected three team order requirements');
+            assert.match(team, /href="https:\/\/wa\.me\/\d+/);
+            const steps = section('id="how-to-order"');
+            assert.equal((steps.match(/<li\b/g) ?? []).length, 4, 'Expected four order steps');
+            note('Public homepage includes both purchase paths, the team WhatsApp CTA and four process cards.');
+          } else if (path.startsWith('/products/')) assert.match(await response.text(), /Unit price \(USD\)/i);
+          else await response.body?.cancel();
+        }
+        break;
+      } catch (error) {
+        if (attempt === 3) throw error;
+        await delay(5_000 * (attempt + 1));
+      }
+    }
+  } catch (error) {
+    if (await liveVersion() === candidate) {
+      deploy(previous);
+      assert.equal(await liveVersion(), previous);
+      note(`Public checks failed. Restored ${previous}.`);
+    }
+    throw error;
+  }
+  note(`Live production version ${candidate} (${tag}). HTTP 200 verified for ${checkPaths.join(', ')}. No D1 migration was run.`);
+} finally {
+  if (subdomain.previews_enabled) {
+    const current = await api(subdomainPath);
+    if (!current.previews_enabled) await setPreviews(true);
+    assert.equal((await api(subdomainPath)).enabled, subdomain.enabled);
+    note('Previous production Version URLs setting restored.');
+  }
+}
