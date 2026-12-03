@@ -2,8 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 import { getConfig } from '../config';
 import { localizedHref } from '../features/i18n/locale';
-import { readSiteCopy, siteImageKey, type ImageSection } from '../features/site-content/copy';
-import { readSupplyLayout, supplyGallery, supplyServices } from '../features/site-content/supply';
+import { readSiteCopy, siteImageKey } from '../features/site-content/copy';
 import { whatsappInquiryUrl } from '../features/storefront/catalogMode';
 import StoreImage from '../features/storefront/controls/StoreImage.astro';
 import { buildStorefrontImage } from '../features/storefront/productCard';
@@ -12,99 +11,147 @@ import type { StorefrontImage } from '../features/storefront/models';
 const locale = Astro.locals.storeLocale ?? 'en';
 const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, 'factory', locale);
-const layout = readSupplyLayout(settings?.supplyLayout);
 const whatsapp = whatsappInquiryUrl(settings?.whatsappNumber);
 const quote = localizedHref('/contact#contact-inquiry', locale);
-const photo = (slot: ImageSection, alt: string, fallback: string | undefined, priority = false): StorefrontImage | null => {
+const browse = localizedHref('/products', locale);
+const home = localizedHref('/', locale);
+const photo = (slot: 'factory' | 'factoryWarehouse', src: string, alt: string, priority = false): StorefrontImage | null => {
   const key = settings?.siteImages?.[siteImageKey(slot)];
   if (key === '') return null;
   return key ? buildStorefrontImage(key, alt, {
     baseUrl: getConfig().images.baseUrl, delivery: settings?.imageDelivery,
-    sizes: priority ? '(min-width: 80rem) 560px, (min-width: 64rem) 46vw, 94vw'
-      : '(min-width: 80rem) 280px, (min-width: 64rem) 23vw, 46vw',
-    priority,
-  }) : fallback ? { src: fallback, alt, priority } : null;
+    sizes: '(min-width: 768px) 48vw, 92vw', priority,
+  }) : { src, alt, priority };
 };
-const hero = photo('factory', copy.imageAlt, '/teal/jersey-customization.webp', true);
-const gallery = layout.gallery.flatMap(slot => {
-  const item = supplyGallery.find(entry => entry.slot === slot)!;
-  const image = photo(slot, copy[item.alt], item.fallback);
-  return image && image.src !== hero?.src ? [{ slot, image }] : [];
-});
-const services = layout.services.filter(item => item.enabled)
-  .map(item => supplyServices.find(service => service.id === item.id)!);
-const shareImage = hero ?? gallery[0]?.image;
+const hero = photo('factory', '/teal/jersey-customization.webp', copy.imageAlt, true);
+const warehouse = photo('factoryWarehouse', '/teal/supply-packing.webp', copy.warehouseAlt);
+const photos = [hero, warehouse].filter((image): image is StorefrontImage => image !== null);
+const steps = [
+  { id: 'production', title: copy.productionTitle, text: copy.productionText },
+  { id: 'printing', title: copy.customizationTitle, text: copy.customizationText },
+  { id: 'quality', title: copy.point2Title, text: copy.point2Text },
+];
 ---
-<Layout title={copy.seoTitle} exactTitle description={copy.seoDescription} image={shareImage?.src} imageAlt={shareImage?.alt}>
+<Layout title={copy.seoTitle} exactTitle description={copy.seoDescription} image={photos[0]?.src} imageAlt={photos[0]?.alt}>
   <article class="supply">
-    <header>
-      <nav class="breadcrumb" aria-label={locale === 'zh-CN' ? '当前位置' : 'Breadcrumb'}>
-        <a href={localizedHref('/', locale)}>{locale === 'zh-CN' ? '首页' : 'Home'}</a>
-        <span aria-hidden="true">/</span><span aria-current="page">{copy.title}</span>
-      </nav>
-      <h1>{copy.title}</h1>
-      <p class="lead">{copy.intro}</p>
-    </header>
-
-    <div class:list={['supply-layout', (hero || gallery.length > 0) && 'has-photos']}>
-      {(hero || gallery.length > 0) && <section id="factory-media" class="photos" aria-label={copy.galleryTitle}>
-        {hero && <div id="production" class="photo-frame"><StoreImage image={hero} class="supply-photo" /></div>}
-        {gallery.length > 0 && <ul class="photo-grid" role="list">
-          {gallery.map(({ slot, image }) => <li id={slot === 'factoryWarehouse' ? 'warehouse' : undefined} class="photo-frame">
-            <StoreImage image={image} class="supply-photo" />
-          </li>)}
-        </ul>}
-      </section>}
-      <div class="service-content">
-        {services.length > 0 && <ol class="service-grid" role="list">
-          {services.map((service, index) => <li id={service.id} class="service-card">
-            <span class="number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-            <h2>{copy[service.title]}</h2>
-            <p>{copy[service.text]}</p>
-          </li>)}
-        </ol>}
-        <div id="supply-quote">
-          <a class="supply-cta" href={whatsapp ?? quote} data-whatsapp-inquiry={whatsapp ? '' : undefined}>
-            {whatsapp ? copy.cta : copy.quoteLabel} <span aria-hidden="true">→</span>
-          </a>
+    <section class:list={['hero-panel', hero && 'has-supply-photo']} aria-labelledby="supply-title">
+      <div>
+        <nav class="breadcrumb" aria-label={locale === 'zh-CN' ? '当前位置' : 'Breadcrumb'}>
+          <a href={home}>{locale === 'zh-CN' ? '首页' : 'Home'}</a>
+          <span aria-hidden="true">/</span><span aria-current="page">{copy.title}</span>
+        </nav>
+        <h1 id="supply-title">{copy.title}</h1>
+        <p class="lead">{copy.intro}</p>
+        <div class="actions">
+          <a class="primary" href={quote}>{copy.quoteLabel}</a>
+          {whatsapp && <a class="secondary" href={whatsapp} data-whatsapp-inquiry>{copy.cta}</a>}
         </div>
       </div>
+      {hero && <div class="hero-photo-frame">
+        <StoreImage image={hero} class="supply-photo" />
+      </div>}
+    </section>
+
+    <section id="overview" class="intro-panel">
+      <h2>{copy.panelTitle}</h2>
+      <p>{copy.body}</p>
+    </section>
+
+    <div class="process-grid">
+      {steps.map(step => <section id={step.id} class="process-panel">
+        <h2>{step.title}</h2>
+        <p>{step.text}</p>
+      </section>)}
     </div>
+
+    <section id="warehouse" class:list={['stock-panel', warehouse && 'has-supply-photo']}>
+      <div>
+        <h2>{copy.point1Title}</h2>
+        <p>{copy.point1Text}</p>
+        <div class="actions"><a class="secondary" href={browse}>{copy.browseLabel}</a></div>
+      </div>
+      {warehouse && <StoreImage image={warehouse} class="supply-photo" />}
+    </section>
+
+    <section id="packing" class="intro-panel packing-panel">
+      <h2>{copy.point3Title}</h2>
+      <p>{copy.point3Text}</p>
+    </section>
+
+    {photos.length > 0 && <section id="factory-media" class="gallery">
+      <h2>{copy.galleryTitle}</h2>
+      <p>{copy.galleryText}</p>
+      <div class="photo-grid">
+        {photos.map(image => <figure>
+          <StoreImage image={{ ...image, priority: false }} class="supply-photo" />
+          <figcaption>{image.alt}</figcaption>
+        </figure>)}
+      </div>
+    </section>}
+
+    <section id="audience" class="intro-panel">
+      <h2>{copy.audienceTitle}</h2>
+      <p>{copy.audienceText}</p>
+    </section>
+
+    <section id="supply-quote" class="quote-panel">
+      <h2>{copy.closingTitle}</h2>
+      <p>{copy.closingText}</p>
+      <div class="actions">
+        <a class="secondary" href={quote}>{copy.quoteLabel}</a>
+        {whatsapp && <a class="secondary" href={whatsapp} data-whatsapp-inquiry>{copy.cta}</a>}
+      </div>
+    </section>
   </article>
 </Layout>
 
 <style>
-  .supply { margin-inline: auto; max-width: var(--page-max); }
-  .supply header { margin-bottom: clamp(1.35rem, 3vw, 2rem); }
-  .breadcrumb { display: flex; flex-wrap: wrap; gap: .55rem; color: var(--color-muted); font-size: .875rem; }
-  .breadcrumb a { color: var(--color-brand-hover); }
+  .supply { display: grid; gap: clamp(1.6rem, 5vw, 4rem); }
+  .supply section { min-width: 0; scroll-margin-top: 6rem; }
+  .supply h1, .supply h2 { font-weight: 780; letter-spacing: -.025em; line-height: 1.16; overflow-wrap: anywhere; }
+  .supply h1 { font-size: clamp(2rem, 4.4vw, 4rem); margin-block: 1rem; }
+  .supply h2 { font-size: clamp(1.2rem, 2.3vw, 1.85rem); }
+  .supply p { margin-top: .7rem; color: var(--color-muted); line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
+  .hero-panel, .stock-panel { display: grid; gap: clamp(1.3rem, 4vw, 3rem); align-items: center; padding: clamp(1.1rem, 4vw, 3rem); border-radius: 1.5rem; background: var(--color-surface); }
+  .hero-panel {
+    align-items: center;
+    padding: clamp(1.35rem, 4.5vw, 3.7rem);
+    border: 1px solid var(--color-line);
+    background: linear-gradient(140deg, var(--color-surface), var(--color-paper));
+    color: var(--color-ink);
+  }
+  .hero-photo-frame { min-width: 0; padding: .45rem; border: 1px solid var(--color-line); border-radius: 1.3rem; background: var(--color-paper); }
+  .breadcrumb { display: flex; flex-wrap: wrap; gap: .55rem; font-size: .85rem; color: var(--color-muted); }
+  .breadcrumb a { color: var(--color-brand); }
   .breadcrumb a:hover { text-decoration: underline; }
-  h1, h2 { color: #0e1b2c; font-weight: 750; overflow-wrap: anywhere; }
-  h1 { margin-block: .65rem .55rem; font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.1; }
-  p { color: var(--color-muted); font-size: .9375rem; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
-  .lead { max-width: 46rem; font-size: 1rem; }
-  .supply-layout, .photos, .service-content { display: grid; gap: 1rem; align-content: start; min-width: 0; }
-  .photo-grid, .service-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-  .photo-frame, .service-card { min-width: 0; border: 1px solid var(--color-line); border-radius: var(--radius-lg); }
-  .photo-frame { overflow: hidden; background: var(--color-surface); }
-  .photo-frame :global(.supply-photo) { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: contain; }
-  .service-card { padding: clamp(.95rem, 2vw, 1.25rem); background: var(--color-paper); scroll-margin-top: 6rem; }
-  .number {
-    display: inline-grid; place-items: center; min-width: 2.2rem; min-height: 2.2rem;
-    border-radius: .65rem; background: var(--color-surface); color: var(--color-brand-hover);
-    font-size: .85rem; font-weight: 750; font-variant-numeric: tabular-nums;
-  }
-  h2 { margin-block: .65rem .4rem; font-size: clamp(1.1rem, 1.55vw, 1.3rem); line-height: 1.23; }
-  .supply-cta {
-    display: inline-flex; align-items: center; gap: .45rem; max-width: 100%; min-height: 44px; padding: .625rem .95rem;
-    border-radius: .75rem; background: var(--color-brand-hover); color: var(--color-on-brand); font-weight: 750;
-    overflow-wrap: anywhere;
-  }
-  .supply-cta:focus-visible, .breadcrumb a:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; }
-  @media (min-width: 64rem) {
-    .has-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 2.8vw, 2rem); }
-  }
-  @media (max-width: 31.99rem) {
-    .service-grid { grid-template-columns: minmax(0, 1fr); }
+  .lead { font-size: clamp(1rem, 1.6vw, 1.15rem); }
+  .actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.2rem; }
+  .actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .6rem 1rem; border-radius: .75rem; font-size: .9rem; font-weight: 700; }
+  .primary { background: var(--color-brand); color: var(--color-on-brand); }
+  .primary:hover { background: var(--color-brand-hover); }
+  .secondary { color: var(--color-ink); background: var(--color-paper); border: 1px solid var(--color-line); }
+  .secondary:hover { border-color: var(--color-brand); }
+  .intro-panel { padding-block: 1.5rem; border-block: 1px solid var(--color-line); }
+  .packing-panel { padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--color-line); border-radius: 1.25rem; background: var(--color-surface); }
+  .intro-panel p, .quote-panel p { max-width: 46rem; }
+  .process-grid, .photo-grid { display: grid; gap: 1rem; }
+  .process-panel { border: 1px solid var(--color-line); border-block-start: 3px solid var(--color-brand); border-radius: 1rem; padding: clamp(1.2rem, 3vw, 1.75rem); background: var(--color-paper); box-shadow: 0 10px 30px #0d39310b; }
+  .process-panel h2 { font-size: clamp(1.24rem, 2.1vw, 1.5rem); }
+  .stock-panel { border: 1px solid var(--color-line); }
+  .stock-panel > div { max-width: 33rem; }
+  .photo-grid { margin-top: 1rem; }
+  .photo-grid figure { margin: 0; min-width: 0; border: 1px solid var(--color-line); border-radius: 1rem; overflow: hidden; background: #fff; }
+  .photo-grid figcaption { padding: .8rem 1rem; border-top: 1px solid var(--color-line); font-size: .9rem; color: var(--color-muted); }
+  .supply :global(.supply-photo) { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 1rem; background: var(--color-surface); }
+  .photo-grid :global(.supply-photo) { border-radius: 0; }
+  .hero-photo-frame :global(.supply-photo) { border-radius: .9rem; }
+  .quote-panel { border-radius: 1.25rem; padding: clamp(1.25rem, 4vw, 2.75rem); background: linear-gradient(115deg, #0b2b2a, #0f766e); color: white; }
+  .quote-panel p { color: #e0f5f2; }
+  @media (min-width: 48rem) {
+    .hero-panel.has-supply-photo { grid-template-columns: minmax(0, .93fr) minmax(0, 1.07fr); }
+    .stock-panel.has-supply-photo, .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stock-panel.has-supply-photo :global(.supply-photo) { grid-row: 1; grid-column: 1; }
+    .stock-panel.has-supply-photo > div { grid-row: 1; grid-column: 2; }
+    .process-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 </style>

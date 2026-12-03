@@ -60,15 +60,15 @@ const anchor = bottomInquiry ? '#bottom-inquiry' : '';
 const path = sectionInfo.url + (orderWorkflow ? '#how-to-order' : bottomInquiry ? '#bottom-cta' : teamOrder ? '#team-order' : supplyEntry ? '#supply-quality' : '');
 const workflowFields = /^(process|step)/;
 const retiredOrderCardFields = /^(team|custom)Text$/;
-const retiredFactoryFields = /^(production|point1|galleryText|audience|closing|browseLabel)/;
+const englishAboutCardFields = /^(audienceKicker|partnershipIntro|partnershipBenefit[1-6]Text)$/;
 const fields = Object.entries(sectionInfo.fields)
   .filter(([name]) => focusedFields ? focusedFields.test(name) :
     !(section === 'contact' && /^(body|panelTitle|point)/.test(name)) && !(section === 'home' && retiredOrderCardFields.test(name)) &&
-    !(factory && retiredFactoryFields.test(name)));
+    !(about && locale === 'zh-CN' && englishAboutCardFields.test(name)));
 const supplyLayout = factory ? readSupplyLayout(settings ? settings.supplyLayout : await getSetting(env.DB, supplyLayoutKey)) : null;
 const aboutGroups = [
   { id: 'about-company-copy', title: '公司介绍', pattern: /^(kicker|title|intro|body|imageAlt)$/ },
-  { id: 'about-audience-copy', title: '客户类型', pattern: /^(panelTitle|audienceIntro|point[123](Title|Text))$/ },
+  { id: 'about-audience-copy', title: '客户类型', pattern: /^(panelTitle|audienceKicker|audienceIntro|point[123](Title|Text))$/ },
   { id: 'about-partnership-copy', title: '合作优势', pattern: /^partnership/ },
   { id: 'about-seo-copy', title: '搜索优化与询价', pattern: /^(seoTitle|seoDescription|cta)$/ },
 ];
@@ -117,7 +117,7 @@ if (Astro.request.method === 'POST') {
       if (!error) {
         const write = await env.DB.prepare(`INSERT INTO settings (key,value) VALUES (?,?)
           ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')
-          WHERE settings.value IS ?`).bind(key, JSON.stringify({ ...draft, aboutVersion: 1 }), current ?? null).run();
+          WHERE settings.value IS ?`).bind(key, JSON.stringify({ ...draft, aboutVersion: 1, ...(locale === 'en' ? { aboutCardsVersion: 1 } : {}) }), current ?? null).run();
         persisted = write.meta.changes === 1;
         if (!persisted) error = '此语言的内容已在另一个页面修改，请核对后重新保存。';
       }
@@ -147,8 +147,7 @@ if (Astro.request.method === 'POST') {
         const limits = Object.fromEntries(Object.entries(sectionInfo.fields).map(([name, field]) => [name, field.max]));
         const defaults: Record<string, string> = readSiteCopy(undefined, section, locale);
         const retry = (sync?.remaining ?? Object.keys(limits).filter(name => previous[name] !== defaults[name]))
-          .filter(name => Object.hasOwn(limits, name) && !(section === 'home' && retiredOrderCardFields.test(name)) &&
-            !(factory && retiredFactoryFields.test(name)));
+          .filter(name => Object.hasOwn(limits, name) && !(section === 'home' && retiredOrderCardFields.test(name)));
         const candidates = Object.fromEntries([...new Set([...Object.keys(values), ...retry])]
           .map(name => [name, draft[name]]));
         const { fallback, pending } = prepareEnglishSave(candidates, { source: previous, english: priorEnglish }, retry);
@@ -224,7 +223,7 @@ const homeGroups = [
   { id: 'wholesale-order-copy', title: '采购入口 · 企业买家', pattern: /^wholesale(Label|CardTitle|Text|Button)$/ },
   { id: 'team-callout-copy', title: '球队采购与定制 · 右侧文案', pattern: /^teamCallout/ },
   { id: 'team-needs-copy', title: '球队采购与定制 · 左侧需求', pattern: /^teamTag/ },
-  { id: 'supply-copy', title: '供应与质量', pattern: /^supply/ },
+  { id: 'supply-copy', title: '首页供应与质量 · 标题与详情链接', pattern: /^supply/ },
   { id: 'process-copy', title: '订购流程', pattern: workflowFields },
   { id: 'faq-copy', title: '常见问题', pattern: /^(faq|question|answer)/ },
   { id: 'bottom-inquiry', title: '底部询盘设置', pattern: /^closing/ },
@@ -239,8 +238,9 @@ const contactGroups = [
 ];
 const factoryGroups = [
   { id: 'factory-hero', title: '详情页基本信息', pattern: /^(title|intro|cta|quoteLabel)$/ },
-  { id: 'factory-services', title: '四项服务文案', pattern: /^(panelTitle|body|customization|point[23])/ },
-  { id: 'factory-gallery', title: '图片替代文字', pattern: /^(imageAlt|galleryTitle|warehouseAlt|factoryGallery)/ },
+  { id: 'factory-services', title: '首页四项服务（详情页共用文案）', pattern: /^(panelTitle|body|customization|point[23])/ },
+  { id: 'factory-gallery', title: '供应实拍与图片替代文字', pattern: /^(imageAlt|gallery|warehouseAlt|factoryGallery)/ },
+  { id: 'factory-details', title: '详情页 · 生产、备货、客户与询盘', pattern: /^(production|point1|audience|closing|browseLabel)/ },
   { id: 'factory-seo', title: '详情页 SEO', pattern: /^seo/ },
 ];
 const groups = about ? aboutGroups : section === 'home' ? homeGroups : section === 'contact' ? contactGroups : section === 'factory' ? factoryGroups : null;
@@ -255,7 +255,7 @@ const descriptions: Record<SiteSection, string> = {
   global: '调整五个主菜单的显示文字和页脚介绍。站点名称和 Logo 在「站点设置」修改。',
   home: '编辑首屏、精选商品、分类、采购说明、供应介绍、询价流程、FAQ 和底部按钮。精选商品与分类来自已上架商品及分类库。',
   products: '编辑目录介绍、SEO 和空列表文案。商品详情和图片可在「商品管理」编辑。',
-  factory: '管理供应详情页、四项服务和实拍图片。WhatsApp 联系方式沿用全站设置。',
+  factory: '管理供应详情页、首页四项服务和实拍图片。服务排序与显隐只作用于首页展示。',
   about: '编辑公司介绍、工厂图片、客户类型和合作优势。中英文文案分别保存。',
   contact: '编辑联系页、表单按钮和运输信息。WhatsApp 号码在「WhatsApp 管理」修改，收到的表单在「询盘管理」查看。',
 };
@@ -277,7 +277,7 @@ const descriptions: Record<SiteSection, string> = {
     </nav>
     {!focusedFields && <p class="text-sm text-muted">{descriptions[section]}</p>}
     {teamOrder && <p class="text-sm text-muted">分别编辑首页团队采购模块的右侧文案和左侧需求标签。WhatsApp 联系方式沿用全站设置。</p>}
-    {factory && <a class="block text-sm underline" href="/admin/site-content?section=home&amp;focus=supply-copy">编辑供应与质量的首页入口</a>}
+    {factory && <a class="block text-sm underline" href="/admin/site-content?section=home&amp;focus=supply-copy">编辑首页供应模块的标题、介绍和详情链接</a>}
     {supplyEntry && <a class="block text-sm underline" href="/admin/site-content?section=factory">返回供应与质量详情页设置</a>}
     {metricsDraft && <a class="block text-sm underline" href="#home-metrics">首页数字指标</a>}
     {canEditMetrics && hasHeroImageEditor && <a class="block text-sm underline" href="/admin/home-slides">管理首页首屏图</a>}
@@ -306,8 +306,8 @@ const descriptions: Record<SiteSection, string> = {
     </form>}
     {supplyLayout && <form id="factory-layout" method="POST" data-admin-mutation action={formUrl} class="space-y-4 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="supply-layout" />
-      <h2 class="font-semibold">服务和图片显示顺序</h2>
-      <p class="text-sm text-muted">数字越小越靠前。首页入口和详情页文案分别保存。</p>
+      <h2 class="font-semibold">首页服务和图片显示顺序</h2>
+      <p class="text-sm text-muted">数字越小越靠前。首页使用供应首图和已选择的画廊配图。</p>
       <fieldset class="space-y-2">
         <legend class="mb-2 text-sm font-bold">四项服务</legend>
         {supplyLayout.services.map(({ id, enabled }, index) => {

@@ -137,6 +137,11 @@ export interface CatalogPageModel {
     copy: import('../site-content/copy').SiteCopy<'home'>;
     image: StorefrontImage;
     slides?: StorefrontImage[];
+    supply?: {
+      photos: StorefrontImage[];
+      services: { id: string; title: string; text: string }[];
+      href: string;
+    };
     metrics?: { value: string; label: string; suffix: string }[];
   };
   copy?: import('../site-content/copy').SiteCopy<'products'>;

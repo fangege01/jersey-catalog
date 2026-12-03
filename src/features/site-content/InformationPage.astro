@@ -7,6 +7,7 @@ import { whatsappInquiryUrl } from '../storefront/catalogMode';
 import StoreImage from '../storefront/controls/StoreImage.astro';
 import Showcase from './Showcase.astro';
 import ContactInquiry from './ContactInquiry.astro';
+import AboutBusinessCards from './AboutBusinessCards.astro';
 
 interface Props { section: Exclude<InformationPage, 'factory'>; }
 const { section } = Astro.props;
@@ -68,6 +69,7 @@ const points = [[copy.point1Title, copy.point1Text], [copy.point2Title, copy.poi
         )}
       </div>
     </section>
+    {zh ? <>
     <section class="space-y-4 break-words" aria-labelledby="about-audience">
       <div>
         <h2 id="about-audience" class="text-2xl font-bold sm:text-3xl">{aboutCopy.panelTitle}</h2>
@@ -92,6 +94,7 @@ const points = [[copy.point1Title, copy.point1Text], [copy.point2Title, copy.poi
         </li>)}
       </ul>
     </section>
+    </> : <AboutBusinessCards copy={aboutCopy} />}
     <Showcase section="factory" />
     <div class="flex flex-wrap gap-3">
       {number && <a href={number} data-whatsapp-inquiry class="inline-flex min-h-11 items-center rounded-md bg-brand px-4 text-sm font-semibold text-on-brand">{copy.cta}</a>}

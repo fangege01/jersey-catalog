@@ -1,0 +1,97 @@
+---
+import type { SiteCopy } from './copy';
+
+interface Props { copy: SiteCopy<'about'>; }
+interface CardSection {
+  id: string;
+  label: string;
+  title: string;
+  intro: string;
+  surface?: boolean;
+  cards: { icon: string; title: string; text: string; accent?: boolean }[];
+}
+const { copy } = Astro.props;
+const icons = {
+  bag: 'M5 8h14l1 13H4L5 8Zm4 2V6a3 3 0 0 1 6 0v4',
+  people: 'M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m18 0v-2a4 4 0 0 0-3-4M13 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Zm4-3a3.4 3.4 0 0 1 0 6.5',
+  store: 'M4 10v10h16V10M3 10l2-6h14l2 6M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0m-11 10v-5h4v5',
+  sliders: 'M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M13 4v4M7 10v4m8 2v4',
+  shirt: 'm8 4-5 3 2 5 3-1v9h8v-9l3 1 2-5-5-3a4 4 0 0 1-8 0Z',
+  shield: 'M12 22S4 18 4 11V5l8-3 8 3v6c0 7-8 11-8 11Zm-3-10 2 2 4-4',
+  globe: 'M22 12a10 10 0 1 0-20 0 10 10 0 0 0 20 0ZM2 12h20M12 2a15 15 0 0 1 0 20m0-20a15 15 0 0 0 0 20',
+  factory: 'M3 21V11l6 3V9l6 4V8l6 3v10H3ZM5 12V4h3v9m-2 4h2m3 0h2m3 0h2',
+  tags: 'M3 3h7l8 8-7 7-8-8V3Zm4 4h.01m5-4h2l8 8-7 7',
+};
+const sections: CardSection[] = [
+  {
+    id: 'about-audience', label: copy.audienceKicker, title: copy.panelTitle, intro: copy.audienceIntro,
+    cards: [
+      { icon: icons.bag, title: copy.point1Title, text: copy.point1Text },
+      { icon: icons.people, title: copy.point2Title, text: copy.point2Text },
+      { icon: icons.store, title: copy.point3Title, text: copy.point3Text, accent: true },
+    ],
+  },
+  {
+    id: 'about-partnership', label: copy.partnershipKicker, title: copy.partnershipTitle, intro: copy.partnershipIntro, surface: true,
+    cards: [
+      { icon: icons.sliders, title: copy.partnershipBenefit1, text: copy.partnershipBenefit1Text },
+      { icon: icons.shirt, title: copy.partnershipBenefit2, text: copy.partnershipBenefit2Text },
+      { icon: icons.shield, title: copy.partnershipBenefit3, text: copy.partnershipBenefit3Text },
+      { icon: icons.globe, title: copy.partnershipBenefit4, text: copy.partnershipBenefit4Text },
+      { icon: icons.factory, title: copy.partnershipBenefit5, text: copy.partnershipBenefit5Text },
+      { icon: icons.tags, title: copy.partnershipBenefit6, text: copy.partnershipBenefit6Text },
+    ],
+  },
+];
+---
+
+{sections.map(section => <section class:list={['about-card-section', section.surface && 'about-card-section-pale']} aria-labelledby={section.id}>
+  <header>
+    {section.label && <p class="about-card-kicker">{section.label}</p>}
+    <h2 id={section.id}>{section.title}</h2>
+    <p class="about-card-intro">{section.intro}</p>
+  </header>
+  <ul class="about-card-grid" role="list">
+    {section.cards.map(card => <li class:list={['about-business-card', card.accent && 'about-business-card-accent']}>
+      <span class="about-card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+          <path d={card.icon} />
+        </svg>
+      </span>
+      <h3>{card.title}</h3>
+      <p>{card.text}</p>
+    </li>)}
+  </ul>
+</section>)}
+
+<style>
+  .about-card-section { overflow-wrap: anywhere; }
+  .about-card-section-pale {
+    padding: clamp(1rem, 3vw, 2.4rem); background: var(--color-surface); border-radius: var(--radius-lg);
+  }
+  header { margin-bottom: clamp(1.15rem, 2.5vw, 1.7rem); }
+  .about-card-kicker { margin-bottom: .4rem; color: var(--color-brand-hover); font-size: .75rem; font-weight: 750; letter-spacing: .09em; }
+  h2, h3 { color: #0e1b2c; font-weight: 750; }
+  h2 { font-size: clamp(1.75rem, 3.2vw, 2.375rem); line-height: 1.17; text-wrap: balance; }
+  .about-card-intro { max-width: 44rem; margin-top: .55rem; color: var(--color-muted); line-height: 1.7; white-space: pre-line; }
+  .about-card-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(.85rem, 1.7vw, 1.4rem); }
+  .about-business-card {
+    min-width: 0; padding: clamp(1.15rem, 2vw, 1.65rem);
+    border: 1px solid var(--color-line); border-radius: 1rem; background: var(--color-paper);
+  }
+  .about-business-card-accent { border-color: #badad4; }
+  .about-card-icon {
+    display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-bottom: .85rem;
+    border-radius: .75rem; background: var(--color-surface); color: var(--color-brand-hover);
+  }
+  h3 { font-size: clamp(1.125rem, 1.6vw, 1.25rem); line-height: 1.3; }
+  li p { margin-top: .45rem; color: var(--color-muted); font-size: .9375rem; line-height: 1.7; white-space: pre-line; }
+  @media (min-width: 40rem) { .about-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 64rem) { .about-card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (hover: hover) and (pointer: fine) {
+    .about-business-card:hover { border-color: #a9cec7; box-shadow: 0 .2rem .75rem rgb(15 47 43 / .05); }
+  }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .about-business-card { transition: border-color 200ms ease, box-shadow 200ms ease; }
+  }
+</style>

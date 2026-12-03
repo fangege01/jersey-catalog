@@ -11,6 +11,8 @@ import { buildStorefrontImage } from '../features/storefront/productCard';
 import { whatsappInquiryUrl } from '../features/storefront/catalogMode';
 import { getConfig } from '../config';
 import { homeHeroSources } from '../features/site-content/homeImage';
+import { readSupplyLayout, supplyGallery, supplyServices } from '../features/site-content/supply';
+import type { StorefrontImage } from '../features/storefront/models';
 
 // A store can point `/` at a page or a single product instead of the catalog.
 // Rewriting rather than duplicating those templates keeps one implementation of
@@ -45,11 +47,39 @@ const image = slides[0] ?? (imageKey ? heroImage(imageKey, true) : {
   srcset: '/teal/football-kits-540.webp 540w, /teal/football-kits-900.webp 900w',
   sizes: heroSizes, alt: copy.heroAlt, priority: true,
 });
+const supplyCopy = readSiteCopy(settings?.siteContent, 'factory', locale);
+const aboutCopy = readSiteCopy(settings?.siteContent, 'about', locale);
+const supplyLayout = readSupplyLayout(settings?.supplyLayout);
+const factoryImage = settings?.siteImages?.[siteImageKey('factory')];
+const aboutImage = settings?.siteImages?.[siteImageKey('about')];
+const supplyPhoto = (key: string, alt: string, sizes: string) => buildStorefrontImage(key, alt, {
+  baseUrl: getConfig().images.baseUrl, delivery: settings?.imageDelivery, sizes,
+});
+const supplySizes = '(min-width: 80rem) 570px, (min-width: 48rem) 48vw, 94vw';
+const supplyPhotos: StorefrontImage[] = [];
+if (landing && factoryImage !== '') {
+  if (factoryImage) supplyPhotos.push(supplyPhoto(factoryImage, supplyCopy.imageAlt, supplySizes));
+  else if (aboutImage) supplyPhotos.push(supplyPhoto(aboutImage, aboutCopy.imageAlt, supplySizes));
+  else supplyPhotos.push({ src: '/teal/jersey-customization.webp', alt: supplyCopy.imageAlt, priority: false });
+}
+const gallery = landing ? supplyLayout.gallery.flatMap(slot => {
+  const key = settings?.siteImages?.[siteImageKey(slot)];
+  const item = supplyGallery.find(entry => entry.slot === slot)!;
+  return key ? [supplyPhoto(key, supplyCopy[item.alt], supplyPhotos.length ? '(min-width: 48rem) 16vw, 32vw' : supplySizes)] : [];
+}) : [];
+const supply = {
+  photos: [...supplyPhotos, ...gallery].filter((photo, index, photos) => photos.findIndex(item => item.src === photo.src) === index),
+  services: supplyLayout.services.filter(item => item.enabled).map(item => {
+    const service = supplyServices.find(entry => entry.id === item.id)!;
+    return { id: service.id, title: supplyCopy[service.title], text: supplyCopy[service.text] };
+  }),
+  href: localizedHref('/factory', locale),
+};
 ---
 
 <Layout title={landing ? copy.seoTitle : undefined} exactTitle={landing} description={landing ? copy.seoDescription : undefined}
   image={landing ? image.src : undefined} imageAlt={landing ? image.alt : undefined} hasInlineCases={landing}>
-  <ProductList landing={landing ? { copy, image, slides, whatsappHref: whatsappInquiryUrl(settings?.whatsappNumber) } : undefined}>
+  <ProductList landing={landing ? { copy, image, slides, supply, whatsappHref: whatsappInquiryUrl(settings?.whatsappNumber) } : undefined}>
     <Fragment slot="homepage-cases">
       {landing && <>
         <Showcase section="cases" />
