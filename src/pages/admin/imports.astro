@@ -43,8 +43,11 @@ const jobs=!rawId&&!settingsTab?(await env.DB.prepare(`SELECT j.id,j.source_url,
   CASE WHEN json_valid(j.source_json) THEN json_extract(j.source_json,'$.package.quality.total_score') END AS package_score,
   p.price_cents,p.seo_title,(SELECT COUNT(*) FROM product_images i WHERE i.product_id=p.id) AS images
   FROM ai_product_jobs j LEFT JOIN products p ON p.id=j.product_id
-  WHERE (?1=1 AND j.history_hidden_at IS NOT NULL AND p.active=1)
-     OR (?1=0 AND (j.history_hidden_at IS NULL OR COALESCE(p.active,0)=0))
+  WHERE CASE
+    WHEN j.status='done' AND p.id IS NULL THEN 1
+    WHEN j.history_hidden_at IS NOT NULL AND p.active=1 THEN 1
+    ELSE 0
+  END = ?1
   ORDER BY j.created_at DESC,j.id LIMIT 60`).bind(archived?1:0).all<WorkflowJob & {
     name:string|null;active:number|null;product_public_id:string|null;product_slug:string|null;package_file:string|null;package_score:number|null;price_cents:number|null;seo_title:string|null;images:number
   }>()).results:[];
@@ -299,7 +302,7 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
               {['queued','failed'].includes(row.status)&&<input type="checkbox" name="jobs" form="discard-jobs" value={row.id} aria-label="选择任务" />}
               <div class="min-w-0 grow basis-48">
                 <a href={'/admin/imports?job='+row.id} class="block break-all font-semibold text-brand">{row.name??row.source_url}</a>
-                <p data-job-state={row.id}>{row.active?'已发布':stateLabels[row.status]} · {stageLabels[row.stage]}</p>
+                <p data-job-state={row.id}>{row.active?'已发布':stateLabels[row.status]} · {row.status==='done'&&row.active===null?'无关联商品':stageLabels[row.stage]}</p>
                 <p class="break-all text-muted">{row.package_file?'ZIP · '+row.package_file:'链接 · '+row.source_url} · {row.created_at}</p>
                 {row.package_file&&<p class="text-muted" data-package-file-status="cleared">原始资料包已清理</p>}
                 {row.name&&<p class="text-muted">{row.price_cents?'已填基础报价':'基础报价待填'} · {row.seo_title?'SEO 已填写':'SEO 待填写'}{row.package_score!=null?' · 评分 '+row.package_score:''} · 图片 {row.images} 张</p>}

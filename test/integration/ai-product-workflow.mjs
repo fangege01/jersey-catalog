@@ -477,6 +477,26 @@ try{
   await successful(operation({action:'clear-published-history'}));
   await db.prepare('UPDATE products SET active=0 WHERE id=?').bind(packageDraft.id).run();
   assert.match(await (await get('/admin/imports')).text(),new RegExp(packageJob.id));
+  const removedProduct=await db.prepare('SELECT id FROM products WHERE slug=?').bind(rangePreview.slug).first('id');
+  const detachedPackage=await db.prepare('SELECT id,source_json FROM ai_product_jobs WHERE product_id=?').bind(removedProduct).first();
+  await db.prepare('UPDATE ai_product_jobs SET product_id=NULL WHERE id=?').bind(detachedPackage.id).run();
+  const detachedLink=randomUUID();
+  const failedLink=randomUUID();
+  await db.batch([
+    db.prepare("INSERT INTO ai_product_jobs(id,source_url,status,stage) VALUES (?,?,'done','done')").bind(detachedLink,'https://example.com/detached'),
+    db.prepare("INSERT INTO ai_product_jobs(id,source_url,status,stage) VALUES (?,?,'failed','source')").bind(failedLink,'https://example.com/failed-fixture'),
+  ]);
+  const remaining=await (await get('/admin/imports')).text();
+  const cleared=await (await get('/admin/imports?history=archived')).text();
+  for(const id of [detachedPackage.id,detachedLink]){
+    assert.ok(!remaining.includes(id));
+    assert.ok(cleared.includes(id));
+    assert.equal((await get('/admin/imports?job='+id)).status,200);
+  }
+  assert.match(cleared,/已完成 · 无关联商品/);
+  assert.ok(remaining.includes(failedLink));
+  assert.ok(remaining.includes(packageJob.id));
+  assert.equal(await db.prepare('SELECT source_json FROM ai_product_jobs WHERE id=?').bind(detachedPackage.id).first('source_json'),detachedPackage.source_json);
   console.log('AI workflow passed: link jobs, package preview, duplicate rejection, price mapping, and eleven automatically saved ALTs.');
 }finally{
   await mf.dispose();
