@@ -53,8 +53,10 @@ const formUrl = '/admin/site-content?section=' + section + focusQuery + (about ?
 const anchor = bottomInquiry ? '#bottom-inquiry' : '';
 const path = sectionInfo.url + (orderWorkflow ? '#how-to-order' : bottomInquiry ? '#bottom-cta' : '');
 const workflowFields = /^(process|step)/;
+const retiredOrderCardFields = /^(team|custom)Text$/;
 const fields = Object.entries(sectionInfo.fields)
-  .filter(([name]) => orderWorkflow ? workflowFields.test(name) : section !== 'contact' || !/^(body|panelTitle|point)/.test(name));
+  .filter(([name]) => orderWorkflow ? workflowFields.test(name) :
+    !(section === 'contact' && /^(body|panelTitle|point)/.test(name)) && !(section === 'home' && retiredOrderCardFields.test(name)));
 const aboutGroups = [
   { id: 'about-company-copy', title: '公司介绍', pattern: /^(kicker|title|intro|body|imageAlt)$/ },
   { id: 'about-audience-copy', title: '客户类型', pattern: /^(panelTitle|audienceIntro|point[123](Title|Text))$/ },
@@ -128,7 +130,7 @@ if (Astro.request.method === 'POST') {
         const limits = Object.fromEntries(Object.entries(sectionInfo.fields).map(([name, field]) => [name, field.max]));
         const defaults: Record<string, string> = readSiteCopy(undefined, section, locale);
         const retry = (sync?.remaining ?? Object.keys(limits).filter(name => previous[name] !== defaults[name]))
-          .filter(name => Object.hasOwn(limits, name));
+          .filter(name => Object.hasOwn(limits, name) && !(section === 'home' && retiredOrderCardFields.test(name)));
         const candidates = Object.fromEntries([...new Set([...Object.keys(values), ...retry])]
           .map(name => [name, draft[name]]));
         const { fallback, pending } = prepareEnglishSave(candidates, { source: previous, english: priorEnglish }, retry);
@@ -186,9 +188,13 @@ if (Astro.request.method === 'POST') {
   }
 }
 const homeGroups = [
-  { id: 'hero-copy', title: '首屏与询价按钮', pattern: /^(eyebrow|hero|browseCta|quoteCta)/ },
+  { id: 'hero-copy', title: '首屏与询价按钮', pattern: /^(eyebrow|hero|browseCta|quoteCta)|^(retail|wholesale|team|custom)Title$/ },
   { id: 'listing-copy', title: '精选球衣与分类', pattern: /^(featured|category|emptyFeatured)/ },
-  { id: 'service-copy', title: '采购与定制', pattern: /^(options|retail|team|wholesale|custom)/ },
+  { id: 'service-copy', title: '采购入口标题区', pattern: /^options/ },
+  { id: 'retail-order-copy', title: '采购入口 · 个人买家', pattern: /^retail(Label|CardTitle|Text|Button)$/ },
+  { id: 'wholesale-order-copy', title: '采购入口 · 企业买家', pattern: /^wholesale(Label|CardTitle|Text|Button)$/ },
+  { id: 'team-callout-copy', title: '球队采购与定制 · 右侧文案', pattern: /^teamCallout/ },
+  { id: 'team-needs-copy', title: '球队采购与定制 · 左侧需求', pattern: /^teamTag/ },
   { id: 'supply-copy', title: '供应与质量', pattern: /^supply/ },
   { id: 'process-copy', title: '订购流程', pattern: workflowFields },
   { id: 'faq-copy', title: '常见问题', pattern: /^(faq|question|answer)/ },
