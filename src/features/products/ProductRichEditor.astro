@@ -32,6 +32,7 @@ const tableTools = [
       ))}
     </div>
     <div role="group" aria-label={label + '内容工具'} class="rich-toolbar rich-extra">
+      <button type="button" data-rich-action="selectAll" title="选中此编辑框中的全部内容">全选</button>
       <button type="button" data-rich-action="table" title="插入三行三列的表格">表格</button>
       <button type="button" data-rich-action="templates" title="保存、管理或插入常用文案">文案模板</button>
       <button type="button" data-rich-action="preview" title="查看商品页上的实际排版">前台预览</button>
@@ -39,7 +40,7 @@ const tableTools = [
         <button type="button" data-rich-action={action} data-table-only hidden title={title} aria-label={title}>{text}</button>
       ))}
     </div>
-    <div data-rich-surface class="rich-surface" style={`--rich-min: ${rows * 1.35 + 1}rem`}></div>
+    <div data-rich-surface class:list={['rich-surface', field === 'description' && 'rich-surface-expanded']} style={`--rich-min: ${rows * 1.35 + 1}rem`}></div>
   </div>
   {limit && <p class="mt-1 text-xs text-muted">最多 {limit} 个正文字符。点击「✓ 列表」可自动添加绿色对勾。</p>}
   <dialog class="rich-link rounded-lg border border-line bg-paper p-4 text-ink">
@@ -107,6 +108,7 @@ const tableTools = [
   [data-rich-action="underline"] { text-decoration: underline; }
   [data-rich-action="checklist"] { color: #16a34a; }
   .rich-surface :global(.tiptap) { min-height: var(--rich-min); max-height: 24rem; overflow-y: auto; overflow-wrap: anywhere; padding: .65rem .8rem; outline: 0; line-height: 1.55; }
+  .rich-surface-expanded :global(.tiptap) { max-height: none; overflow: visible; }
   .rich-surface :global(.tiptap > * + *) { margin-top: .6rem; }
   .rich-surface :global(h2) { font-size: 1.2rem; font-weight: 750; }
   .rich-surface :global(h3) { font-size: 1.05rem; font-weight: 700; }

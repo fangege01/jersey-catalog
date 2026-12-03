@@ -139,6 +139,7 @@ function connect(root: HTMLElement) {
       : editor.chain().focus().toggleBulletList().run(),
     checklist: () => editor.chain().focus().command(toggleChecklist).run(),
     ordered: () => editor.chain().focus().toggleOrderedList().run(),
+    selectAll: () => editor.chain().focus(undefined, { scrollIntoView: false }).selectAll().run(),
     table: () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
     addRow: () => editor.chain().focus().addRowAfter().run(),
     deleteRow: () => editor.chain().focus().deleteRow().run(),

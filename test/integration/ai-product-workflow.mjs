@@ -451,11 +451,18 @@ try{
   assert.equal(unmatched.reviewed_alt,null);
   assert.match(await (await get('/admin/imports?job='+packageJob.id)).text(),/有图片缺少 ALT/);
   assert.doesNotMatch((await post(ownImagePath,{_action:'delete',image_id:unmatched.public_id})).headers.get('location'),/error=/);
-  const publishPackage=await post('/api/admin/products/'+packageDraft.public_id,{name:proposed.name,description:packageDraft.description,slug:proposed.slug,
+  const priceTable='\n\n## Wholesale Pricing\n\n<table><tbody><tr><th>Order quantity</th><th>Unit price (USD)</th></tr><tr><td>1–9 pcs</td><td>$99.00</td></tr></tbody></table>';
+  const publishPackage=await post('/api/admin/products/'+packageDraft.public_id,{name:proposed.name,description:packageDraft.description+priceTable,slug:proposed.slug,
     seo_title:proposed.seoTitle,meta_description:proposed.metaDescription,primary_category:'cat_bbbbbbbbbb',active:'on',approve_ai_publish:'1',
     currency:'usd',price:'16',wholesale_10:'14',wholesale_50:'12',wholesale_200:'10'});
   assert.doesNotMatch(publishPackage.headers.get('location'),/error=/);
   assert.equal((await db.prepare('SELECT active FROM products WHERE id=?').bind(packageDraft.id).first()).active,1);
+  const packageHtml=await (await request('/products/'+proposed.slug)).text();
+  const descriptionTable=packageHtml.match(/<h2>Wholesale Pricing<\/h2>\s*(<table>[\s\S]*?<\/table>)/)?.[1];
+  assert.ok(descriptionTable,'Expected the saved table in the product description');
+  assert.match(descriptionTable,/\$16\.00/);
+  assert.match(descriptionTable,/\$10\.00/);
+  assert.doesNotMatch(descriptionTable,/\$99\.00/);
   console.log('AI workflow passed: link jobs, package preview, duplicate rejection, price mapping, and eleven automatically saved ALTs.');
 }finally{
   await mf.dispose();

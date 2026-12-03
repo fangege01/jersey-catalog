@@ -21,4 +21,19 @@ describe('AI product pricing copy', () => {
     expect(copy).toContain('定制说明');
     expect(copy).not.toMatch(/旧报价|每件省|50–199/);
   });
+
+  it.each([
+    '<table><tbody><tr><th>Order quantity</th><th>Unit price (USD)</th></tr><tr><td>10–49 pcs</td><td>$99</td></tr></tbody></table>',
+    '| Order quantity | Unit price (USD) |\n| --- | ---: |\n| 10–49 pcs | $99 |',
+  ])('keeps an inserted wholesale table in sync with product prices', table => {
+    const description = 'Intro\n\n## Wholesale Pricing\n\n' + table + '\n\n## Size Guide\n\n| Size | Fit |\n| --- | --- |\n| M | Regular |';
+    const copy = syncWholesaleDescription(description, { ...pricing, wholesale_prices: '[1200,null,900]' });
+    expect(copy).toContain('| 1–9 pcs | $14.00 |');
+    expect(copy).toContain('| 10–49 pcs | $12.00 |');
+    expect(copy).toContain('| 50–199 pcs | On request |');
+    expect(copy).toContain('| 200+ pcs | $9.00 |');
+    expect(copy).not.toMatch(/\$99|Starting unit price/);
+    expect(copy).toContain('| M | Regular |');
+    expect(syncWholesaleDescription(copy, { ...pricing, wholesale_prices: '[1200,null,900]' })).toBe(copy);
+  });
 });
