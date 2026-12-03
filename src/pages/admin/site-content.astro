@@ -76,6 +76,7 @@ const metricsBaseline = priorMetrics ? metricsSnapshot(priorMetrics) : '';
 
 if (Astro.request.method === 'POST') {
   let persisted = false;
+  let savedAnchor = anchor;
   try {
     const form = await Astro.request.formData();
     const action = form.get('_action');
@@ -85,6 +86,7 @@ if (Astro.request.method === 'POST') {
       const selected = form.get('group');
       const group = aboutGroups.find(item => item.id === selected);
       if (selected && !group) error = '无法识别要保存的区块。';
+      if (group) savedAnchor = '#' + group.id;
       const values: Record<string, string> = {};
       for (const [name, field] of fields.filter(([name]) => !group || group.pattern.test(name))) {
         const raw = form.get(name);
@@ -148,6 +150,7 @@ if (Astro.request.method === 'POST') {
       persisted = true;
     } else if (action === 'image') {
       const slot = imageSlots.find(item => item === (form.get('slot') ?? section));
+      if (slot === 'about') savedAnchor = '#about-company-image';
       const imageKey = slot ? siteImageKey(slot) : null;
       const selection = form.get('image');
       if (!imageKey) {
@@ -168,7 +171,7 @@ if (Astro.request.method === 'POST') {
     if (persisted) {
       if (about) await purgeCacheTags([CACHE_TAG.shell, CACHE_TAG.catalog]);
       else refreshStorefront(Astro.locals.cfContext);
-      return Astro.redirect(formUrl + '&saved=1' + (action === 'metrics' ? '#home-metrics' : anchor), 303);
+      return Astro.redirect(formUrl + '&saved=1' + (action === 'metrics' ? '#home-metrics' : savedAnchor), 303);
     }
     Astro.response.status = 400;
   } catch (cause) {
@@ -218,7 +221,7 @@ const descriptions: Record<SiteSection, string> = {
   home: '编辑首屏、精选商品、分类、采购说明、供应介绍、询价流程、FAQ 和底部按钮。精选商品与分类来自已上架商品及分类库。',
   products: '编辑目录介绍、SEO 和空列表文案。商品详情和图片可在「商品管理」编辑。',
   factory: '编辑供应页各区块，并从素材库分别选择首图和备货图。前台的实拍区使用这两张图。',
-  about: '编辑品牌介绍、服务对象和配图。',
+  about: '编辑公司介绍、工厂图片、客户类型和合作优势。中英文文案分别保存。',
   contact: '编辑联系页、表单按钮和运输信息。WhatsApp 号码在「WhatsApp 管理」修改，收到的表单在「询盘管理」查看。',
 };
 ---
@@ -263,12 +266,14 @@ const descriptions: Record<SiteSection, string> = {
       <button class="rounded-md border border-line px-3 py-2"
         data-copy-sync-retry hidden={sync?.phase === 'pending' || sync?.phase === 'ready'}>重新同步英文</button>
     </form>}
-    {images.filter(({slot}) => !(hasHeroImageEditor && slot === 'home')).map(({slot, label, image}) => <form method="POST" data-admin-mutation action={formUrl} data-site-image-form class="space-y-3 rounded-xl border border-line bg-surface p-5">
+    {images.filter(({slot}) => !(hasHeroImageEditor && slot === 'home')).map(({slot, label, image}) => <form
+      id={slot === 'about' ? 'about-company-image' : undefined}
+      method="POST" data-admin-mutation action={formUrl} data-site-image-form class="scroll-mt-4 space-y-3 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="image" />
       <input type="hidden" name="slot" value={slot} />
       <input type="hidden" name="image" value={image ?? ''} />
       <h2 class="font-semibold">{label}</h2>
-      <p class="text-sm text-muted">中英文页面共用图片，替代文字在下方编辑。</p>
+      <p class="text-sm text-muted">{slot === 'about' ? '公司介绍右侧使用此图，手机端显示在文案下方。中英文共用图片，替代文字在「公司介绍」中分别编辑。' : '中英文页面共用图片，替代文字在下方编辑。'}</p>
       <img src={image ? mediaUrl(image, getConfig().images.baseUrl) : undefined} alt="已选配图预览" data-site-image-preview
         hidden={!image} class="max-h-48 max-w-full rounded-md object-contain" />
       <div class="flex flex-wrap gap-2">
@@ -285,13 +290,18 @@ const descriptions: Record<SiteSection, string> = {
       </nav>}
       {editorGroups.map(group => <fieldset id={group.id} class="scroll-mt-4 rounded-lg border border-line p-4">
         <legend class="px-2 text-sm font-bold">{group.title}</legend>
+        {group.id === 'about-company-copy' && <div class="mb-4 flex flex-wrap items-start justify-between gap-2 text-sm text-muted">
+          <p>简介适合用一句话概括业务。正文段落之间空一行，前台会分段显示。</p>
+          <a class="underline" href="#about-company-image">更换工厂图片</a>
+        </div>}
         <div class="grid gap-4 sm:grid-cols-2">
-        {group.fields.map(([name, field]) => <label class:list={['block text-sm font-medium', field.max > 160 && 'sm:col-span-2']}>{field.label}
-          {field.max > 160 && name !== 'contactEmail' ? <textarea rows="3" class={fieldClass} name={name} maxlength={field.max} required>{draft[name]}</textarea> :
+        {group.fields.map(([name, field]) => <label class:list={['block text-sm font-medium', (field.max > 160 || group.id === 'about-company-copy' && name === 'imageAlt') && 'sm:col-span-2']}>{field.label}
+          {field.max > 160 && name !== 'contactEmail' ? <textarea rows={group.id === 'about-company-copy' && name === 'body' ? 7 : 3} class={fieldClass} name={name} maxlength={field.max} required>{draft[name]}</textarea> :
             <input type={name === 'contactEmail' ? 'email' : 'text'} class={fieldClass} name={name} value={draft[name]} maxlength={field.max}
               required={!('optional' in field && field.optional)} />}
         </label>)}
         </div>
+        {about && <button class={buttonClass + ' mt-4'} name="group" value={group.id} formnovalidate>保存{group.title}</button>}
         {group.id === 'hero-copy' && metricsDraft && <section id="home-metrics" class="mt-5 scroll-mt-4 space-y-4 border-t border-line pt-5">
           <input type="hidden" name="metricsBaseline" value={metricsBaseline} />
           <h3 class="font-semibold">首页数字指标</h3>
@@ -312,9 +322,7 @@ const descriptions: Record<SiteSection, string> = {
           </div>
         </section>}
       </fieldset>)}
-      {about ? <div class="flex flex-wrap gap-2">
-        {aboutGroups.map(group => <button class={buttonClass} name="group" value={group.id}>保存{group.title}</button>)}
-      </div> : <button class={buttonClass}>保存并同步前台</button>}
+      {!about && <button class={buttonClass}>保存并同步前台</button>}
     </form>
   </div>
 </AdminLayout>

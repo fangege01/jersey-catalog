@@ -16,6 +16,9 @@ const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, section, locale);
 const contactCopy = section === 'contact' ? readSiteCopy(settings?.siteContent, 'contact', locale) : null;
 const aboutCopy = section === 'about' ? readSiteCopy(settings?.siteContent, 'about', locale) : null;
+const headingKey = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]+/gu, '');
+const aboutKicker = aboutCopy && headingKey(aboutCopy.kicker) !== headingKey(aboutCopy.title) ? aboutCopy.kicker : '';
+const aboutParagraphs = aboutCopy?.body.split(/\r?\n[ \t]*\r?\n/u).map(paragraph => paragraph.trim()).filter(Boolean) ?? [];
 const partnershipBenefits = aboutCopy ? [
   aboutCopy.partnershipBenefit1, aboutCopy.partnershipBenefit2, aboutCopy.partnershipBenefit3,
   aboutCopy.partnershipBenefit4, aboutCopy.partnershipBenefit5, aboutCopy.partnershipBenefit6,
@@ -23,7 +26,8 @@ const partnershipBenefits = aboutCopy ? [
 const number = whatsappInquiryUrl(settings?.whatsappNumber);
 const key = settings?.siteImages?.[siteImageKey(section)];
 const image = key ? buildStorefrontImage(key, copy.imageAlt, {
-  baseUrl: getConfig().images.baseUrl, delivery: settings?.imageDelivery, sizes: '(min-width: 768px) 44vw, 92vw',
+  baseUrl: getConfig().images.baseUrl, delivery: settings?.imageDelivery,
+  sizes: aboutCopy ? '(min-width: 1184px) 550px, (min-width: 832px) 46vw, 94vw' : '(min-width: 768px) 44vw, 92vw',
   priority: true,
 }) : null;
 const points = [[copy.point1Title, copy.point1Text], [copy.point2Title, copy.point2Text], [copy.point3Title, copy.point3Text]];
@@ -43,19 +47,25 @@ const points = [[copy.point1Title, copy.point1Text], [copy.point2Title, copy.poi
     <ContactInquiry copy={contactCopy} number={number} zh={zh} />
     </>}
     {aboutCopy && <>
-    <section class="space-y-5 break-words rounded-xl border border-line bg-surface p-5 sm:p-8 lg:p-10" aria-labelledby="about-company">
+    <section class="about-hero" aria-labelledby="about-company">
       <nav aria-label={zh ? '当前位置' : 'Breadcrumb'} class="flex flex-wrap gap-2 text-sm text-muted">
         <a class="hover:underline" href="/">{zh ? '首页' : 'Home'}</a>
         <span aria-hidden="true">/</span><span aria-current="page">{aboutCopy.title}</span>
       </nav>
-      <div class:list={['grid items-center gap-6 lg:gap-10', image && 'md:grid-cols-2']}>
-        <div class="min-w-0 space-y-3">
-          <p class="text-sm font-bold tracking-wide text-brand">{aboutCopy.kicker}</p>
-          <h1 id="about-company" class="text-4xl leading-tight font-bold tracking-tight lg:text-5xl">{aboutCopy.title}</h1>
-          <p class="text-lg font-semibold leading-snug text-balance lg:text-xl">{aboutCopy.intro}</p>
-          <p class="max-w-prose whitespace-pre-wrap text-base leading-relaxed text-muted">{aboutCopy.body}</p>
+      <div class:list={['about-hero-grid', image && 'about-hero-grid-with-photo']}>
+        <div class="about-hero-copy">
+          {aboutKicker && <p class="about-hero-kicker text-brand">{aboutKicker}</p>}
+          <h1 id="about-company">{aboutCopy.title}</h1>
+          <p class="about-hero-intro">{aboutCopy.intro}</p>
+          <div class="about-hero-body text-muted">
+            {aboutParagraphs.map(paragraph => <p>{paragraph}</p>)}
+          </div>
         </div>
-        {image && <StoreImage image={image} class="aspect-4/3 w-full rounded-lg object-cover" />}
+        {image && (
+          <div class="about-hero-photo">
+            <StoreImage image={image} class="block h-full w-full object-cover" />
+          </div>
+        )}
       </div>
     </section>
     <section class="space-y-4 break-words" aria-labelledby="about-audience">
@@ -92,6 +102,31 @@ const points = [[copy.point1Title, copy.point1Text], [copy.point2Title, copy.poi
 </Layout>
 
 <style>
+  .about-hero { padding-block-end: clamp(.5rem, 2vw, 1.5rem); overflow-wrap: anywhere; }
+  .about-hero nav { margin-block-end: clamp(1.5rem, 3vw, 2.5rem); }
+  .about-hero-grid { display: grid; align-items: center; gap: clamp(1.5rem, 4vw, 3.5rem); }
+  .about-hero-copy { min-width: 0; max-width: 37rem; }
+  .about-hero-kicker { margin: 0 0 .625rem; font-size: .8rem; font-weight: 700; letter-spacing: .04em; }
+  .about-hero h1 {
+    margin: 0; font-size: clamp(2.1rem, 3.6vw, 2.85rem);
+    line-height: 1.15; font-weight: 750; letter-spacing: -.025em;
+  }
+  .about-hero-intro {
+    margin: clamp(.85rem, 1.7vw, 1.3rem) 0 0;
+    font-size: clamp(1rem, .93rem + .24vw, 1.125rem); line-height: 1.65; font-weight: 550;
+    white-space: pre-line; text-wrap: pretty;
+  }
+  .about-hero-body { display: grid; gap: .8rem; margin-top: .85rem; line-height: 1.75; white-space: pre-line; }
+  .about-hero-body p { margin: 0; }
+  .about-hero-photo {
+    display: grid; min-width: 0;
+    overflow: hidden; aspect-ratio: 16 / 10; border-radius: var(--radius-lg, 1rem);
+    background: var(--color-surface); box-shadow: 0 16px 38px rgb(11 43 42 / .12);
+  }
+  .about-hero-photo :global(img) { min-height: 0; }
+  @media (min-width: 52rem) {
+    .about-hero-grid-with-photo { grid-template-columns: minmax(0, 1fr) minmax(0, .98fr); }
+  }
   .contact-banner {
     padding: clamp(2rem, 1.15rem + 2.4vw, 3.5rem) clamp(1.25rem, 0.65rem + 2.6vw, 3rem);
     text-align: start;
