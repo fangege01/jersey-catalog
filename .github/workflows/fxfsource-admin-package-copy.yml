@@ -1,0 +1,39 @@
+name: Publish FXFSource admin package copy
+on:
+  push:
+    branches: [release/fxfsource-admin-package-copy]
+permissions:
+  contents: read
+concurrency:
+  group: fxfsource-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_ACCOUNT_ID: '1f7fda319f11e4b620008f39554d0279'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the approved main revision
+        run: |
+          git fetch --depth=1 origin main
+          test "$(git rev-parse FETCH_HEAD)" = 4cb4134438170fd691ed3856f78a77a6682bd1ac
+          git diff --exit-code FETCH_HEAD HEAD -- . ':!.github/workflows/fxfsource-admin-package-copy.yml' ':!scripts/fxfsource-admin-package-copy-release.mjs'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Verify imports, attached images, and manual publication in an isolated Worker
+        run: node --experimental-strip-types test/integration/ai-product-workflow.mjs
+      - name: Publish and verify the production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/fxfsource-admin-package-copy-release.mjs
