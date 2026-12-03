@@ -178,7 +178,13 @@ if (Astro.request.method === 'POST') {
       if (!imageKey) {
         error = '无法识别图片位置。';
       } else if (selection === '') {
-        await setSetting(env.DB, imageKey, '');
+        if (slot === 'factory' || slot === 'factoryWarehouse') {
+          // An explicit empty slot hides the bundled image; a missing setting uses the default.
+          await env.DB.prepare(`INSERT INTO settings (key, value) VALUES (?, '')
+            ON CONFLICT(key) DO UPDATE SET value='', updated_at=datetime('now')`).bind(imageKey).run();
+        } else {
+          await setSetting(env.DB, imageKey, '');
+        }
         persisted = true;
       } else if (typeof selection === 'string' && selection.length <= 512 &&
           await setStoreImageFromMedia(env.DB, imageKey, selection)) {
