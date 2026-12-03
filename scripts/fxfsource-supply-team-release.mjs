@@ -145,7 +145,8 @@ try {
             assert.match(html, /class="supply-layout has-photos"/);
             assert.equal((html.match(/class="service-card"/g) ?? []).length, 4, 'Expected four supply service cards');
             assert.match(html, /<a[^>]*class="supply-cta"[^>]*href="https:\/\/wa\.me\/\d+/);
-            assert.match(html, new RegExp('rel="canonical"[^>]+href="https://www\\.fxfsource\\.com' + path + '/?"'));
+            if (path === '/factory') assert.match(html, /rel="canonical"[^>]+href="https:\/\/www\.fxfsource\.com\/factory\/?"/);
+            else assert.match(html, /name="robots"[^>]+content="noindex/);
             note(path + ' serves the supply photo layout, four service cards and WhatsApp CTA.');
 
           } else if (path.startsWith('/products/')) assert.match(await response.text(), /Unit price \(USD\)/i);
