@@ -28,18 +28,34 @@ export const siteSections = {
       featuredLink: { label: "精选球衣按钮", en: "View the catalog", zh: "查看目录", max: 120 },
       categoryTitle: { label: "分类区标题", en: "Shop by category", zh: "按分类浏览", max: 120 },
       categoryLink: { label: "分类区按钮", en: "View all jerseys", zh: "全部球衣", max: 120 },
-      optionsTitle: { label: "采购方式标题", en: "Find the right order option", zh: "选择适合你的采购方式", max: 120 },
-      retailTitle: { label: "个人购买标题", en: "Individual orders", zh: "个人购买", max: 120 },
-      retailText: { label: "个人购买说明", en: "Explore the catalog and tell us which styles and sizes interest you.", zh: "浏览球衣目录，告诉我们你想了解的款式和尺码。", max: 600 },
-      teamTitle: { label: "球队采购标题", en: "Team orders", zh: "球队采购", max: 120 },
+      optionsKicker: { label: "采购入口小标题", en: "Choose Your Ordering Path", zh: "选择您的采购方式", max: 80 },
+      optionsTitle: { label: "采购入口主标题", en: "Shopping for Yourself or Buying in Bulk?", zh: "您是个人选购，还是批量采购？", max: 120,
+        legacyDefault: { en: "Find the right order option", "zh-CN": "选择适合你的采购方式" } },
+      optionsIntro: { label: "采购入口简介", en: "Find the right ordering option for your needs, from individual purchases to wholesale and team orders.", zh: "从个人购买到批发和球队订单，选择适合您需求的采购方式。", max: 400 },
+      retailLabel: { label: "个人买家标签", en: "Individual Buyers", zh: "个人买家", max: 80 },
+      retailTitle: { label: "首屏标签 · 个人购买", en: "Individual orders", zh: "个人购买", max: 120 },
+      retailCardTitle: { label: "个人买家标题", en: "Individual & Small Orders", zh: "个人及小批量订单", max: 120,
+        legacyDefault: { en: "Individual orders", "zh-CN": "个人购买" } },
+      retailText: { label: "个人买家说明", en: "Browse our football jersey collection and explore available styles for personal purchases and smaller orders.", zh: "浏览足球球衣目录，查看适合个人购买与小批量订单的款式。", max: 600,
+        legacyDefault: { en: "Explore the catalog and tell us which styles and sizes interest you.", "zh-CN": "浏览球衣目录，告诉我们你想了解的款式和尺码。" } },
+      retailButton: { label: "个人买家按钮", en: "Browse Products", zh: "浏览产品", max: 80 },
+      teamTitle: { label: "首屏标签 · 球队采购", en: "Team orders", zh: "球队采购", max: 120 },
       teamText: { label: "球队采购说明", en: "Share your team’s size mix, quantities, and delivery destination.", zh: "提供球队需要的尺码组合、数量和收货地区。", max: 600 },
-      wholesaleTitle: { label: "批量采购标题", en: "Wholesale", zh: "批量采购", max: 120 },
-      wholesaleText: { label: "批量采购说明", en: "Ask for current availability and a quote for your selected products.", zh: "咨询所选款式的当前供应情况和批量报价。", max: 600 },
-      customTitle: { label: "定制服务标题", en: "Customization", zh: "球衣定制", max: 120 },
+      wholesaleLabel: { label: "企业买家标签", en: "Business Buyers", zh: "企业买家", max: 80 },
+      wholesaleTitle: { label: "首屏标签 · 批量采购", en: "Wholesale", zh: "批量采购", max: 120 },
+      wholesaleCardTitle: { label: "企业买家标题", en: "Wholesale, Teams & Clubs", zh: "批发、球队与俱乐部", max: 120,
+        legacyDefault: { en: "Wholesale", "zh-CN": "批量采购" } },
+      wholesaleText: { label: "企业买家说明", en: "Share your product selection, quantities, customization needs and destination to request a wholesale quotation.", zh: "提供所需款式、数量、定制要求及收货地区，获取批发报价。", max: 600,
+        legacyDefault: { en: "Ask for current availability and a quote for your selected products.", "zh-CN": "咨询所选款式的当前供应情况和批量报价。" } },
+      wholesaleButton: { label: "企业买家按钮", en: "Request a Wholesale Quote", zh: "获取批发报价", max: 80 },
+      customTitle: { label: "首屏标签 · 定制服务", en: "Customization", zh: "球衣定制", max: 120 },
       customText: { label: "定制服务说明", en: "Send your requirements for names, numbers, or other customization.", zh: "发送姓名、号码等印制需求，确认可选方案。", max: 600 },
-      teamCalloutTitle: { label: "球队采购区标题", en: "Plan a team or custom order", zh: "安排球队采购与定制", max: 120 },
-      teamCalloutText: { label: "球队采购区说明", en: "Start with the styles you like. Send the sizes, quantities, delivery location, and any printing requirements so we can confirm the options for your team.", zh: "先选好款式，再发来尺码、数量、收货地区和印制要求，我们会与你确认可选方案。", max: 600 },
-      teamCalloutLink: { label: "球队采购区按钮", en: "Discuss a team order", zh: "咨询球队采购", max: 120 },
+      teamCalloutTitle: { label: "右侧标题", en: "Plan Your Team or Custom Order", zh: "安排球队采购与定制", max: 120,
+        legacyDefault: { en: "Plan a team or custom order", "zh-CN": "安排球队采购与定制" } },
+      teamCalloutText: { label: "右侧说明", en: "Start with the styles you like. Send us your sizes, quantities, delivery location and printing requirements so we can confirm the available options for your team.", zh: "先选好款式，再发来尺码、数量、收货地区和印制要求，我们会与你确认可选方案。", max: 600,
+        legacyDefault: { en: "Start with the styles you like. Send the sizes, quantities, delivery location, and any printing requirements so we can confirm the options for your team.", "zh-CN": "先选好款式，再发来尺码、数量、收货地区和印制要求，我们会与你确认可选方案。" } },
+      teamCalloutLink: { label: "WhatsApp 按钮文字", en: "Discuss Your Team Order", zh: "咨询球队采购", max: 120,
+        legacyDefault: { en: "Discuss a team order", "zh-CN": "咨询球队采购" } },
       supplyTitle: { label: "供应与质量区标题", en: "Supply & quality", zh: "供应与质量", max: 120 },
       supplyText: { label: "供应与质量区说明", en: "Confirm specifications, availability, and delivery details before placing your order.", zh: "下单前确认商品规格、供应情况和运输细节。", max: 600 },
       supplyLink: { label: "供应与质量区按钮", en: "Explore supply and quality", zh: "了解供应与质量", max: 120 },
@@ -72,9 +88,12 @@ export const siteSections = {
       closingBody: { label: "底部询盘说明", en: "Tell us the products, quantities, or customization requirements you need, and our team will help you understand the available options.", zh: "告诉我们你需要的商品、数量或定制要求，我们会帮你了解可选方案。", max: 500 },
       closingBrowse: { label: "查看产品按钮", en: "View Products", zh: "查看产品", max: 80 },
       closingLink: { label: "底部 WhatsApp 按钮", en: "Inquire via WhatsApp", zh: "通过 WhatsApp 询价", max: 120 },
-      teamTag1: { label: "定制卡片标签一", en: "Names & numbers", zh: "姓名与号码", max: 60 },
-      teamTag2: { label: "定制卡片标签二", en: "Size mix", zh: "尺码组合", max: 60 },
-      teamTag3: { label: "定制卡片标签三", en: "Team quantities", zh: "球队采购数量", max: 60 },
+      teamTag1: { label: "左侧需求标签一", en: "Names & Numbers", zh: "姓名与号码", max: 60,
+        legacyDefault: { en: "Names & numbers", "zh-CN": "姓名与号码" } },
+      teamTag2: { label: "左侧需求标签二", en: "Size Breakdown", zh: "尺码组合", max: 60,
+        legacyDefault: { en: "Size mix", "zh-CN": "尺码组合" } },
+      teamTag3: { label: "左侧需求标签三", en: "Team Quantities", zh: "球队采购数量", max: 60,
+        legacyDefault: { en: "Team quantities", "zh-CN": "球队采购数量" } },
       emptyFeatured: { label: "精选区暂无商品提示", en: "Jerseys will appear here when published.", zh: "商品上架后会在这里显示。", max: 120 },
     },
   },
@@ -240,10 +259,15 @@ export function readSiteCopy<T extends SiteSection>(
   const hasUpdatedDefaults = section === 'about'
     ? saved.aboutVersion === 1
     : typeof saved.step4Title === 'string' && saved.step4Title.trim() !== '';
+  const hasOrderingPaths = typeof saved.optionsKicker === 'string' && saved.optionsKicker.trim() !== '';
   return Object.fromEntries(Object.entries(siteSections[section].fields).map(([key, field]) => {
-    const value = saved[key];
+    const legacyKey = key === 'retailCardTitle' ? 'retailTitle' : key === 'wholesaleCardTitle' ? 'wholesaleTitle' : key;
+    const value = saved[key] ?? saved[legacyKey];
+    const hasUpdatedField = section === 'home' && /^(options|retail|wholesale|teamCallout|teamTag)/.test(key)
+      ? hasOrderingPaths
+      : hasUpdatedDefaults;
     return [key, typeof value === 'string' && value.trim() && value.length <= field.max &&
-        (hasUpdatedDefaults || !('legacyDefault' in field) || value !== field.legacyDefault[locale])
+        (hasUpdatedField || !('legacyDefault' in field) || value !== field.legacyDefault[locale])
       ? value : locale === 'zh-CN' ? field.zh : field.en];
   })) as SiteCopy<T>;
 }
