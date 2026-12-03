@@ -14,6 +14,7 @@ import { readEnglishSync, saveSiteCopy } from '../../features/site-content/engli
 import { localizedHref } from '../../features/i18n/locale';
 import { purgeCacheTags } from '../../features/cache/purge';
 import { CACHE_TAG } from '../../features/cache/tags';
+import { ADMIN_MUTATION_HEADER } from '../../features/admin/notifications';
 import { readSupplyLayout, supplyGallery, supplyLayoutFromForm, supplyLayoutKey, supplyServices } from '../../features/site-content/supply';
 import { homeMetricSlots, homeMetricsForm, homeMetricsKey, HomeMetricInputError, loadHomeMetrics, prepareHomeMetrics, type HomeMetrics } from '../../features/site-content/homeMetrics';
 
@@ -204,6 +205,9 @@ if (Astro.request.method === 'POST') {
       Astro.response.status = 500;
       error = persisted ? '内容已保存，前台缓存刷新失败。请稍后刷新查看。' : '保存失败，请稍后重试。';
     }
+  }
+  if (error && Astro.request.headers.get(ADMIN_MUTATION_HEADER) === '1') {
+    return Response.json({ error }, { status: Astro.response.status, headers: { 'Cache-Control': 'no-store' } });
   }
 }
 const homeGroups = [
