@@ -1,5 +1,9 @@
 import type { StoreLocale } from '../i18n/locale';
 
+function revisedCopy(label: string, en: string, zh: string, max: number, previousEn: string, previousZh = zh, olderEn?: string) {
+  return { label, en, zh, max, supplyTeamRevision: true, olderEn, legacyDefault: { en: previousEn, 'zh-CN': previousZh } };
+}
+
 export const siteSections = {
   global: {
     label: "菜单与页脚", url: "/",
@@ -52,13 +56,12 @@ export const siteSections = {
       customText: { label: "定制服务说明", en: "Send your requirements for names, numbers, or other customization.", zh: "发送姓名、号码等印制需求，确认可选方案。", max: 600 },
       teamCalloutTitle: { label: "右侧标题", en: "Plan Your Team or Custom Order", zh: "安排球队采购与定制", max: 120,
         legacyDefault: { en: "Plan a team or custom order", "zh-CN": "安排球队采购与定制" } },
-      teamCalloutText: { label: "右侧说明", en: "Start with the styles you like. Send us your sizes, quantities, delivery location and printing requirements so we can confirm the available options for your team.", zh: "先选好款式，再发来尺码、数量、收货地区和印制要求，我们会与你确认可选方案。", max: 600,
-        legacyDefault: { en: "Start with the styles you like. Send the sizes, quantities, delivery location, and any printing requirements so we can confirm the options for your team.", "zh-CN": "先选好款式，再发来尺码、数量、收货地区和印制要求，我们会与你确认可选方案。" } },
+      teamCalloutText: revisedCopy("右侧说明", "Start with the jersey styles you like. Share your required sizes, quantities, delivery destination and customization details so we can help arrange the right solution for your team.", "先选好喜欢的球衣款式，再告诉我们尺码、数量、收货地区和定制需求，我们会协助安排适合球队的方案。", 600, "Start with the styles you like. Send us your sizes, quantities, delivery location and printing requirements so we can confirm the available options for your team.", "先选好款式，再发来尺码、数量、收货地区和印制要求，我们会与你确认可选方案。", "Start with the styles you like. Send the sizes, quantities, delivery location, and any printing requirements so we can confirm the options for your team."),
       teamCalloutLink: { label: "WhatsApp 按钮文字", en: "Discuss Your Team Order", zh: "咨询球队采购", max: 120,
         legacyDefault: { en: "Discuss a team order", "zh-CN": "咨询球队采购" } },
-      supplyTitle: { label: "供应与质量区标题", en: "Supply & quality", zh: "供应与质量", max: 120 },
-      supplyText: { label: "供应与质量区说明", en: "Confirm specifications, availability, and delivery details before placing your order.", zh: "下单前确认商品规格、供应情况和运输细节。", max: 600 },
-      supplyLink: { label: "供应与质量区按钮", en: "Explore supply and quality", zh: "了解供应与质量", max: 120 },
+      supplyTitle: revisedCopy("首页入口标题", "Supply & Quality", "供应与质量", 120, "Supply & quality"),
+      supplyText: revisedCopy("首页入口介绍", "From product preparation and customization to order checks and international shipping.", "从商品准备和定制，到订单检查和国际发运。", 600, "Confirm specifications, availability, and delivery details before placing your order.", "下单前确认商品规格、供应情况和运输细节。"),
+      supplyLink: revisedCopy("首页入口按钮文字", "Explore Our Supply & Quality", "了解我们的供应与质量", 120, "Explore supply and quality", "了解供应与质量"),
       processKicker: { label: "流程小标题", en: "Order Process", zh: "订单流程", max: 60 },
       processTitle: { label: "流程主标题", en: "How to Order", zh: "如何订购", max: 120,
         legacyDefault: { en: "How to order", "zh-CN": "询价流程" } },
@@ -92,8 +95,7 @@ export const siteSections = {
         legacyDefault: { en: "Names & numbers", "zh-CN": "姓名与号码" } },
       teamTag2: { label: "左侧需求标签二", en: "Size Breakdown", zh: "尺码组合", max: 60,
         legacyDefault: { en: "Size mix", "zh-CN": "尺码组合" } },
-      teamTag3: { label: "左侧需求标签三", en: "Team Quantities", zh: "球队采购数量", max: 60,
-        legacyDefault: { en: "Team quantities", "zh-CN": "球队采购数量" } },
+      teamTag3: revisedCopy("左侧需求标签三", "Team Order Quantity", "球队订单数量", 60, "Team Quantities", "球队采购数量", "Team quantities"),
       emptyFeatured: { label: "精选区暂无商品提示", en: "Jerseys will appear here when published.", zh: "商品上架后会在这里显示。", max: 120 },
     },
   },
@@ -112,22 +114,24 @@ export const siteSections = {
     label: "供应与质量", url: "/factory", image: "供应与质量首图",
     fields: {
       title: { label: "页面标题", en: "Supply & Quality", zh: "供应与质量", max: 120 },
-      intro: { label: "首屏介绍", en: "Discuss product specifications, sourcing, and quality-check requirements before you order.", zh: "下单前与我们确认商品规格、供应和品质检查要求。", max: 600 },
-      body: { label: "供应概览说明", en: "Share the styles and quantities you need, so we can verify availability and discuss how your order will be prepared.", zh: "告诉我们你需要的款式和数量，方便核对供应情况并沟通备货安排。", max: 1600 },
-      imageAlt: { label: "首图替代文字", en: "Football jersey supply and preparation", zh: "足球球衣供应和备货", max: 120 },
-      panelTitle: { label: "供应概览标题", en: "Supply Overview", zh: "供应概览", max: 120 },
+      intro: revisedCopy("详情页副标题", "From product preparation and customization to order checks and international shipping.", "从商品准备和定制，到订单检查和国际发运。", 600, "Discuss product specifications, sourcing, and quality-check requirements before you order.", "下单前与我们确认商品规格、供应和品质检查要求。"),
+      body: revisedCopy("灵活采购 · 介绍", "Share your preferred products, sizes, quantities and delivery destination. We will help confirm the available options for your order.", "告诉我们所需商品、尺码、数量和收货地区，我们会协助确认适用的采购选项。", 600, "Share the styles and quantities you need, so we can verify availability and discuss how your order will be prepared.", "告诉我们你需要的款式和数量，方便核对供应情况并沟通备货安排。"),
+      imageAlt: { label: "首图替代文字", en: "Football jersey printing, embroidery, labels and packaging options", zh: "足球球衣的印花、刺绣、标签及包装选项", max: 120 },
+      panelTitle: revisedCopy("灵活采购 · 标题", "Flexible Order Options", "灵活的采购选项", 120, "Supply Overview", "供应概览"),
       productionTitle: { label: "生产流程标题", en: "Production Process", zh: "生产流程", max: 120 },
       productionText: { label: "生产流程说明", en: "We confirm specifications, prepare fabric, print and cut, sew, then check and pack the order. The sequence depends on the approved design.", zh: "确认规格并准备面料后，按已确认的设计安排印制、裁剪、缝制、检查和打包。实际流程以确认的设计为准。", max: 600 },
       customizationTitle: { label: "定制选项标题", en: "Customization Options", zh: "定制选项", max: 120 },
-      customizationText: { label: "定制选项说明", en: "Share your artwork, reference images or requirements to discuss printing and customization options.", zh: "提供设计稿、参考图片或具体要求，方便沟通印制和定制选项。", max: 600 },
+      customizationText: revisedCopy("定制选项 · 介绍", "Discuss your design requirements, reference images and customization details with our team to explore available options.", "与我们沟通设计要求、参考图片和定制细节，了解可选方案。", 600, "Share your artwork, reference images or requirements to discuss printing and customization options.", "提供设计稿、参考图片或具体要求，方便沟通印制和定制选项。"),
       point1Title: { label: "备货区标题", en: "Stock Preparation", zh: "备货安排", max: 120 },
       point1Text: { label: "备货区说明", en: "We confirm styles, sizes and quantities before arranging stock. Availability is confirmed for each order.", zh: "备货前会核对款式、尺码和数量。具体供应情况以逐单确认为准。", max: 600 },
+      factoryGallery2Alt: { label: "生产环境图替代文字", en: "Factory and jersey production area", zh: "工厂与球衣生产环境", max: 120 },
+      factoryGallery3Alt: { label: "产品细节图替代文字", en: "Football jersey details", zh: "足球球衣细节", max: 120 },
       warehouseAlt: { label: "备货图替代文字", en: "Individually packed football jerseys grouped by style", zh: "按款式归类的独立包装球衣", max: 120 },
-      point2Title: { label: "质量区标题", en: "Quality Requirements", zh: "质量要求", max: 120 },
-      point2Text: { label: "质量区说明", en: "We confirm the product specifications, materials and quality-check requirements for each order.", zh: "每笔订单会核对产品规格、面料及品质检查要求。", max: 600 },
-      point3Title: { label: "包装与发运标题", en: "Packing and Shipping", zh: "包装与发运", max: 120 },
-      point3Text: { label: "包装与发运说明", en: "Packing requirements, shipping methods, costs and estimated timing are agreed according to quantity and destination.", zh: "根据订单数量和目的地确认包装要求、运输方式、费用及预计时效。", max: 600 },
-      galleryTitle: { label: "供应实拍标题", en: "Supply in Pictures", zh: "供应实拍", max: 120 },
+      point2Title: revisedCopy("质量协调 · 标题", "Quality Coordination", "质量协调", 120, "Quality Requirements", "质量要求"),
+      point2Text: revisedCopy("质量协调 · 介绍", "We review confirmed product specifications and coordinate order checks before dispatch.", "发货前，我们核对已确认的商品规格，并协调订单检查。", 600, "We confirm the product specifications, materials and quality-check requirements for each order.", "每笔订单会核对产品规格、面料及品质检查要求。"),
+      point3Title: revisedCopy("包装和发运 · 标题", "Packaging & Shipping", "包装与发运", 120, "Packing and Shipping"),
+      point3Text: revisedCopy("包装和发运 · 介绍", "We support international shipping for individual, team and wholesale orders. Available methods, costs and estimated delivery times depend on order quantities and destination.", "我们支持个人、球队及批发订单的国际配送。运输方式、费用和预计时效取决于订单数量和收货地区。", 600, "Packing requirements, shipping methods, costs and estimated timing are agreed according to quantity and destination.", "根据订单数量和目的地确认包装要求、运输方式、费用及预计时效。"),
+      galleryTitle: { label: "画廊无障碍名称", en: "Supply in Pictures", zh: "供应实拍", max: 120 },
       galleryText: { label: "供应实拍说明", en: "See how jersey preparation and packing are organized.", zh: "查看球衣准备和分拣包装的照片。", max: 600 },
       audienceTitle: { label: "服务对象标题", en: "Who We Support", zh: "服务对象", max: 120 },
       audienceText: { label: "服务对象说明", en: "We welcome inquiries from individual buyers, clubs, teams, retailers and wholesale customers.", zh: "欢迎个人买家、俱乐部、球队、零售商及批发客户咨询。", max: 600 },
@@ -137,7 +141,7 @@ export const siteSections = {
       browseLabel: { label: "商品目录按钮", en: "Browse Jerseys", zh: "查看球衣目录", max: 80 },
       seoTitle: { label: "SEO 标题", en: "Jersey Supply and Quality", zh: "球衣供应与质量", max: 120 },
       seoDescription: { label: "SEO 描述", en: "Learn how to confirm availability, specifications, quality requirements, and delivery for a jersey order.", zh: "了解球衣供货、规格、品质和运输安排如何确认。", max: 160 },
-      cta: { label: "WhatsApp 按钮", en: "Discuss your requirements", zh: "通过 WhatsApp 沟通需求", max: 120 },
+      cta: revisedCopy("详情页 WhatsApp 按钮文字", "Discuss Your Order", "沟通您的订单", 120, "Discuss your requirements", "通过 WhatsApp 沟通需求"),
     },
   },
   about: {
@@ -224,7 +228,7 @@ export type SiteCopy<T extends SiteSection> = Record<keyof typeof siteSections[T
 export type SiteCopyKey = `site_content:${SiteSection}:${StoreLocale}`;
 export const informationPages = ['factory', 'about', 'contact'] as const;
 export type InformationPage = (typeof informationPages)[number];
-export const imageSections = ['home', 'factory', 'factoryWarehouse', 'about', 'contact'] as const;
+export const imageSections = ['home', 'factory', 'factoryWarehouse', 'factoryGallery2', 'factoryGallery3', 'about', 'contact'] as const;
 export type ImageSection = (typeof imageSections)[number];
 export type SiteImageKey = `site_image:${ImageSection}`;
 export type SiteContentSettings = Partial<Record<SiteCopyKey, string>>;
@@ -239,11 +243,14 @@ export function siteImageKey(section: ImageSection): SiteImageKey {
 }
 
 export function siteImageEditor(section: ImageSection) {
-  return section === 'factoryWarehouse' ? 'factory' : section;
+  return section === 'factoryWarehouse' || section === 'factoryGallery2' || section === 'factoryGallery3' ? 'factory' : section;
 }
 
 export function siteImageLabel(section: ImageSection) {
-  return section === 'factoryWarehouse' ? '供应与质量备货图' : siteSections[section].image;
+  if (section === 'factoryWarehouse') return '供应画廊 · 备货与包装图';
+  if (section === 'factoryGallery2') return '供应画廊 · 工厂与生产环境图';
+  if (section === 'factoryGallery3') return '供应画廊 · 球衣细节或质量检查图';
+  return siteSections[section].image;
 }
 
 export function readSiteCopy<T extends SiteSection>(
@@ -263,11 +270,12 @@ export function readSiteCopy<T extends SiteSection>(
   return Object.fromEntries(Object.entries(siteSections[section].fields).map(([key, field]) => {
     const legacyKey = key === 'retailCardTitle' ? 'retailTitle' : key === 'wholesaleCardTitle' ? 'wholesaleTitle' : key;
     const value = saved[key] ?? saved[legacyKey];
-    const hasUpdatedField = section === 'home' && /^(options|retail|wholesale|teamCallout|teamTag)/.test(key)
+    const hasUpdatedField = 'supplyTeamRevision' in field ? saved.supplyTeamVersion === '1'
+      : section === 'home' && /^(options|retail|wholesale|teamCallout|teamTag)/.test(key)
       ? hasOrderingPaths
       : hasUpdatedDefaults;
     return [key, typeof value === 'string' && value.trim() && value.length <= field.max &&
-        (hasUpdatedField || !('legacyDefault' in field) || value !== field.legacyDefault[locale])
+        (hasUpdatedField || !('legacyDefault' in field) || (value !== field.legacyDefault[locale] && (locale !== 'en' || !('olderEn' in field) || value !== field.olderEn)))
       ? value : locale === 'zh-CN' ? field.zh : field.en];
   })) as SiteCopy<T>;
 }

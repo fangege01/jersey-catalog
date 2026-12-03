@@ -35,6 +35,7 @@ type Section =
   | 'customerCases'
   | 'factoryShowcase'
   | 'factorySupply'
+  | 'teamOrder'
   | 'whatsapp'
   | 'shipping'
   | 'security'
@@ -86,6 +87,7 @@ const groups: { label: string; links: Item[] }[] = [
     { key: 'customerCases', label: '客户案例', href: '/admin/showcase?section=cases' },
     { key: 'testimonials', label: '客户好评', href: '/admin/testimonials' },
     { key: 'factorySupply', label: '供应与质量', href: '/admin/site-content?section=factory' },
+    ...(import.meta.env.MINSHOP_THEME === 'teal' ? [{ key: 'teamOrder' as const, label: '团队采购与定制', href: '/admin/site-content?section=home&focus=team-order' }] : []),
     { key: 'factoryShowcase', label: '工厂展示', href: '/admin/showcase?section=factory' },
     { key: 'contactPage', label: '联系页面设置', href: '/admin/site-content?section=contact' },
     { key: 'pages', label: '自定义页面', href: '/admin/pages' },

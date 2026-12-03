@@ -14,6 +14,7 @@ import { readEnglishSync, saveSiteCopy } from '../../features/site-content/engli
 import { localizedHref } from '../../features/i18n/locale';
 import { purgeCacheTags } from '../../features/cache/purge';
 import { CACHE_TAG } from '../../features/cache/tags';
+import { readSupplyLayout, supplyGallery, supplyLayoutFromForm, supplyLayoutKey, supplyServices } from '../../features/site-content/supply';
 import { homeMetricSlots, homeMetricsForm, homeMetricsKey, HomeMetricInputError, loadHomeMetrics, prepareHomeMetrics, type HomeMetrics } from '../../features/site-content/homeMetrics';
 
 const sectionQuery = Astro.url.searchParams.get('section') ?? 'home';
@@ -34,9 +35,13 @@ if (Astro.request.method === 'GET' && Astro.url.searchParams.has('english-sync')
 const focus = section === 'home' ? Astro.url.searchParams.get('focus') : null;
 const orderWorkflow = focus === 'process-copy';
 const bottomInquiry = focus === 'bottom-inquiry';
+const teamOrder = focus === 'team-order';
+const supplyEntry = focus === 'supply-copy';
+const factory = section === 'factory';
+const focusedFields = orderWorkflow ? /^(process|step)/ : teamOrder ? /^team(Callout|Tag)/ : supplyEntry ? /^supply/ : null;
 const canEditMetrics = section === 'home' && !focus;
 const hasHeroImageEditor = section === 'home' && import.meta.env.MINSHOP_THEME === 'teal';
-const imageSlots = orderWorkflow ? [] : imageSections.filter(item => siteImageEditor(item) === section);
+const imageSlots = focusedFields ? [] : imageSections.filter(item => siteImageEditor(item) === section);
 const settings = Astro.request.method === 'GET' ? Astro.locals.settings : undefined;
 const [current, storedMetrics, ...imageKeys] = settings ? [
   settings.siteContent?.[key],
@@ -48,15 +53,18 @@ const [current, storedMetrics, ...imageKeys] = settings ? [
   ...imageSlots.map(slot => getSetting(env.DB, siteImageKey(slot))),
 ]);
 const images = imageSlots.map((slot, index) => ({ slot, label: siteImageLabel(slot), image: imageKeys[index] }));
-const focusQuery = orderWorkflow ? '&focus=process-copy' : bottomInquiry ? '&focus=bottom-inquiry' : '';
+const focusQuery = orderWorkflow || bottomInquiry || teamOrder || supplyEntry ? '&focus=' + focus : '';
 const formUrl = '/admin/site-content?section=' + section + focusQuery + (about ? '&locale=' + locale : '');
 const anchor = bottomInquiry ? '#bottom-inquiry' : '';
-const path = sectionInfo.url + (orderWorkflow ? '#how-to-order' : bottomInquiry ? '#bottom-cta' : '');
+const path = sectionInfo.url + (orderWorkflow ? '#how-to-order' : bottomInquiry ? '#bottom-cta' : teamOrder ? '#team-order' : supplyEntry ? '#supply-quality' : '');
 const workflowFields = /^(process|step)/;
 const retiredOrderCardFields = /^(team|custom)Text$/;
+const retiredFactoryFields = /^(production|point1|galleryText|audience|closing|browseLabel)/;
 const fields = Object.entries(sectionInfo.fields)
-  .filter(([name]) => orderWorkflow ? workflowFields.test(name) :
-    !(section === 'contact' && /^(body|panelTitle|point)/.test(name)) && !(section === 'home' && retiredOrderCardFields.test(name)));
+  .filter(([name]) => focusedFields ? focusedFields.test(name) :
+    !(section === 'contact' && /^(body|panelTitle|point)/.test(name)) && !(section === 'home' && retiredOrderCardFields.test(name)) &&
+    !(factory && retiredFactoryFields.test(name)));
+const supplyLayout = factory ? readSupplyLayout(settings ? settings.supplyLayout : await getSetting(env.DB, supplyLayoutKey)) : null;
 const aboutGroups = [
   { id: 'about-company-copy', title: '公司介绍', pattern: /^(kicker|title|intro|body|imageAlt)$/ },
   { id: 'about-audience-copy', title: '客户类型', pattern: /^(panelTitle|audienceIntro|point[123](Title|Text))$/ },
@@ -84,6 +92,14 @@ if (Astro.request.method === 'POST') {
     const action = form.get('_action');
     if (!validSection) {
       error = '页面无效。';
+    } else if (action === 'supply-layout' && factory) {
+      const layout = supplyLayoutFromForm(form);
+      if (!layout) error = '服务与图片的顺序须分别从 1 开始，且不能重复。';
+      else {
+        await setSetting(env.DB, supplyLayoutKey, JSON.stringify(layout));
+        savedAnchor = '#factory-layout';
+        persisted = true;
+      }
     } else if (action === 'copy' && about) {
       const selected = form.get('group');
       const group = aboutGroups.find(item => item.id === selected);
@@ -130,12 +146,14 @@ if (Astro.request.method === 'POST') {
         const limits = Object.fromEntries(Object.entries(sectionInfo.fields).map(([name, field]) => [name, field.max]));
         const defaults: Record<string, string> = readSiteCopy(undefined, section, locale);
         const retry = (sync?.remaining ?? Object.keys(limits).filter(name => previous[name] !== defaults[name]))
-          .filter(name => Object.hasOwn(limits, name) && !(section === 'home' && retiredOrderCardFields.test(name)));
+          .filter(name => Object.hasOwn(limits, name) && !(section === 'home' && retiredOrderCardFields.test(name)) &&
+            !(factory && retiredFactoryFields.test(name)));
         const candidates = Object.fromEntries([...new Set([...Object.keys(values), ...retry])]
           .map(name => [name, draft[name]]));
         const { fallback, pending } = prepareEnglishSave(candidates, { source: previous, english: priorEnglish }, retry);
+        const revision: Record<string, string> = factory || section === 'home' ? { supplyTeamVersion: '1' } : {};
         await saveSiteCopy(Astro.locals.cfContext, env.AI, env.DB, { source: key, english: englishKey, sync: syncKey },
-          draft, { ...priorEnglish, ...fallback }, pending, limits, metricsSetting);
+          { ...draft, ...revision }, { ...priorEnglish, ...fallback, ...revision }, pending, limits, metricsSetting);
         if (metrics && metricsSetting) {
           syncEnglishSetting(Astro.locals.cfContext, env.AI, env.DB, metrics.pending, metrics.limits,
             homeMetricsKey, metricsSetting.value, translated => JSON.stringify(metrics.complete(translated)));
@@ -153,6 +171,7 @@ if (Astro.request.method === 'POST') {
     } else if (action === 'image') {
       const slot = imageSlots.find(item => item === (form.get('slot') ?? section));
       if (slot === 'about') savedAnchor = '#about-company-image';
+      if (factory && slot) savedAnchor = '#' + slot + '-image';
       const imageKey = slot ? siteImageKey(slot) : null;
       const selection = form.get('image');
       if (!imageKey) {
@@ -209,33 +228,33 @@ const contactGroups = [
   { id: 'contact-image', title: '社交分享图片', pattern: /^imageAlt$/ },
 ];
 const factoryGroups = [
-  { id: 'factory-hero', title: '首屏与搜索优化', pattern: /^(title|intro|imageAlt|seo)/ },
-  { id: 'factory-overview', title: '供应概览', pattern: /^(panelTitle|body)/ },
-  { id: 'factory-production', title: '生产流程、定制和质量', pattern: /^(production|customization|point2)/ },
-  { id: 'factory-stock', title: '备货、包装与发运', pattern: /^(point[13]|warehouseAlt)/ },
-  { id: 'factory-gallery', title: '供应实拍与服务对象', pattern: /^(gallery|audience)/ },
-  { id: 'factory-quote', title: '底部询盘与按钮', pattern: /^(closing|quoteLabel|browseLabel|cta)/ },
+  { id: 'factory-hero', title: '详情页基本信息', pattern: /^(title|intro|cta|quoteLabel)$/ },
+  { id: 'factory-services', title: '四项服务文案', pattern: /^(panelTitle|body|customization|point[23])/ },
+  { id: 'factory-gallery', title: '图片替代文字', pattern: /^(imageAlt|galleryTitle|warehouseAlt|factoryGallery)/ },
+  { id: 'factory-seo', title: '详情页 SEO', pattern: /^seo/ },
 ];
 const groups = about ? aboutGroups : section === 'home' ? homeGroups : section === 'contact' ? contactGroups : section === 'factory' ? factoryGroups : null;
-const editorGroups = groups ? groups.filter(group => !orderWorkflow || group.id === 'process-copy').map(group => ({
+const editorGroups = groups ? groups.map(group => ({
   ...group, fields: fields.filter(([name]) => group.pattern.test(name)),
-})) : [{ id: 'page-copy', title: sectionInfo.label, fields }];
+})).filter(group => group.fields.length) : [{ id: 'page-copy', title: sectionInfo.label, fields }];
+const pageTitle = orderWorkflow ? '首页菜单' : bottomInquiry ? '底部询盘设置' : teamOrder ? '团队采购与定制'
+  : supplyEntry ? '供应与质量 · 首页入口' : factory ? '供应与质量' : section === 'contact' ? '联系页面设置' : '网站内容';
 const fieldClass = 'mt-1 block w-full rounded-md border border-line bg-paper p-2.5 text-sm';
 const buttonClass = 'inline-flex min-h-10 items-center rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white';
 const descriptions: Record<SiteSection, string> = {
   global: '调整五个主菜单的显示文字和页脚介绍。站点名称和 Logo 在「站点设置」修改。',
   home: '编辑首屏、精选商品、分类、采购说明、供应介绍、询价流程、FAQ 和底部按钮。精选商品与分类来自已上架商品及分类库。',
   products: '编辑目录介绍、SEO 和空列表文案。商品详情和图片可在「商品管理」编辑。',
-  factory: '编辑供应页各区块，并从素材库分别选择首图和备货图。前台的实拍区使用这两张图。',
+  factory: '管理供应详情页、四项服务和实拍图片。WhatsApp 联系方式沿用全站设置。',
   about: '编辑公司介绍、工厂图片、客户类型和合作优势。中英文文案分别保存。',
   contact: '编辑联系页、表单按钮和运输信息。WhatsApp 号码在「WhatsApp 管理」修改，收到的表单在「询盘管理」查看。',
 };
 ---
-<AdminLayout title={orderWorkflow ? '首页菜单' : bottomInquiry ? '底部询盘设置' : section === 'contact' ? '联系页面设置' : '网站内容'}
-  active={orderWorkflow ? 'orderWorkflow' : bottomInquiry ? 'bottomInquiry' : section === 'contact' ? 'contactPage' : section === 'factory' ? 'factorySupply' : 'siteContent'}>
+<AdminLayout title={pageTitle}
+  active={orderWorkflow ? 'orderWorkflow' : bottomInquiry ? 'bottomInquiry' : teamOrder ? 'teamOrder' : section === 'contact' ? 'contactPage' : factory || supplyEntry ? 'factorySupply' : 'siteContent'}>
   <div class="mx-auto max-w-4xl space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="font-serif text-3xl">{orderWorkflow ? '首页菜单' : '网站内容'}</h1>
+      <h1 class="font-serif text-3xl">{pageTitle}</h1>
       {about ? <nav aria-label="关于我们前台预览" class="flex flex-wrap gap-3 text-sm">
         <a class="underline" href={localizedHref(path, 'zh-CN')} target="_blank" rel="noopener">预览已保存的中文页面</a>
         <a class="underline" href={path} target="_blank" rel="noopener">预览已保存的英文页面</a>
@@ -246,7 +265,10 @@ const descriptions: Record<SiteSection, string> = {
         href={'/admin/site-content?section=' + name}
         aria-current={name === section ? 'page' : undefined}>{item.label}</a>)}
     </nav>
-    {!orderWorkflow && <p class="text-sm text-muted">{descriptions[section]}</p>}
+    {!focusedFields && <p class="text-sm text-muted">{descriptions[section]}</p>}
+    {teamOrder && <p class="text-sm text-muted">分别编辑首页团队采购模块的右侧文案和左侧需求标签。WhatsApp 联系方式沿用全站设置。</p>}
+    {factory && <a class="block text-sm underline" href="/admin/site-content?section=home&amp;focus=supply-copy">编辑供应与质量的首页入口</a>}
+    {supplyEntry && <a class="block text-sm underline" href="/admin/site-content?section=factory">返回供应与质量详情页设置</a>}
     {metricsDraft && <a class="block text-sm underline" href="#home-metrics">首页数字指标</a>}
     {canEditMetrics && hasHeroImageEditor && <a class="block text-sm underline" href="/admin/home-slides">管理首页首屏图</a>}
     {about ? <nav aria-label="关于我们编辑语言" class="flex flex-wrap items-center gap-2 text-sm">
@@ -272,22 +294,52 @@ const descriptions: Record<SiteSection, string> = {
       <button class="rounded-md border border-line px-3 py-2"
         data-copy-sync-retry hidden={sync?.phase === 'pending' || sync?.phase === 'ready'}>重新同步英文</button>
     </form>}
-    {images.filter(({slot}) => !(hasHeroImageEditor && slot === 'home')).map(({slot, label, image}) => <form
-      id={slot === 'about' ? 'about-company-image' : undefined}
-      method="POST" data-admin-mutation action={formUrl} data-site-image-form class="scroll-mt-4 space-y-3 rounded-xl border border-line bg-surface p-5">
-      <input type="hidden" name="_action" value="image" />
-      <input type="hidden" name="slot" value={slot} />
-      <input type="hidden" name="image" value={image ?? ''} />
-      <h2 class="font-semibold">{label}</h2>
-      <p class="text-sm text-muted">{slot === 'about' ? '公司介绍右侧使用此图，手机端显示在文案下方。中英文共用图片，替代文字在「公司介绍」中分别编辑。' : '中英文页面共用图片，替代文字在下方编辑。'}</p>
-      <img src={image ? mediaUrl(image, getConfig().images.baseUrl) : undefined} alt="已选配图预览" data-site-image-preview
-        hidden={!image} class="max-h-48 max-w-full rounded-md object-contain" />
-      <div class="flex flex-wrap gap-2">
-        <MediaPicker id={'site-content-image-' + slot} />
-        <button type="button" data-clear-site-image class="rounded-md border border-line px-3 text-sm">清除选图</button>
-        <button class={buttonClass}>保存图片</button>
-      </div>
-    </form>)}
+    {supplyLayout && <form id="factory-layout" method="POST" data-admin-mutation action={formUrl} class="space-y-4 rounded-xl border border-line bg-surface p-5">
+      <input type="hidden" name="_action" value="supply-layout" />
+      <h2 class="font-semibold">服务和图片显示顺序</h2>
+      <p class="text-sm text-muted">数字越小越靠前。首页入口和详情页文案分别保存。</p>
+      <fieldset class="space-y-2">
+        <legend class="mb-2 text-sm font-bold">四项服务</legend>
+        {supplyLayout.services.map(({ id, enabled }, index) => {
+          const service = supplyServices.find(item => item.id === id)!;
+          return <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line p-2 text-sm">
+            <label><input type="checkbox" name={'service-enabled-' + id} value="1" checked={enabled} /> 显示 {draft[service.title]}</label>
+            <label>顺序 <input class="w-16 rounded-md border border-line p-1" type="number" name={'service-order-' + id}
+              min="1" max={supplyServices.length} required value={index + 1} /></label>
+          </div>;
+        })}
+      </fieldset>
+      <fieldset class="space-y-2">
+        <legend class="mb-2 text-sm font-bold">主图下方的画廊</legend>
+        {supplyLayout.gallery.map((slot, index) => <label class="flex items-center justify-between gap-2 rounded-md border border-line p-2 text-sm">
+          {supplyGallery.find(item => item.slot === slot)?.label} · 顺序
+          <input class="w-16 rounded-md border border-line p-1" type="number" name={'gallery-order-' + slot}
+            min="1" max={supplyGallery.length} required value={index + 1} />
+        </label>)}
+      </fieldset>
+      <button class={buttonClass}>保存显示顺序</button>
+    </form>}
+    {images.filter(({slot}) => !(hasHeroImageEditor && slot === 'home')).map(({slot, label, image}) => {
+      const bundled = factory && image == null ? slot === 'factory' ? '/teal/jersey-customization.webp'
+        : supplyGallery.find(item => item.slot === slot)?.fallback : undefined;
+      const preview = image ? mediaUrl(image, getConfig().images.baseUrl) : bundled;
+      return <form
+        id={slot === 'about' ? 'about-company-image' : factory ? slot + '-image' : undefined}
+        method="POST" data-admin-mutation action={formUrl} data-site-image-form class="scroll-mt-4 space-y-3 rounded-xl border border-line bg-surface p-5">
+        <input type="hidden" name="_action" value="image" />
+        <input type="hidden" name="slot" value={slot} />
+        <input type="hidden" name="image" value={image ?? ''} />
+        <h2 class="font-semibold">{label}</h2>
+        <p class="text-sm text-muted">{slot === 'about' ? '公司介绍右侧使用此图，手机端显示在文案下方。中英文共用图片，替代文字在「公司介绍」中分别编辑。' : '中英文页面共用图片，替代文字在下方编辑。'}</p>
+        <img src={preview} alt="已选配图预览" data-site-image-preview
+          hidden={!preview} class="max-h-48 max-w-full rounded-md object-contain" />
+        <div class="flex flex-wrap gap-2">
+          <MediaPicker id={'site-content-image-' + slot} />
+          <button type="button" data-clear-site-image class="rounded-md border border-line px-3 text-sm">{factory ? '从页面移除图片' : '清除选图'}</button>
+          <button class={buttonClass}>保存图片</button>
+        </div>
+      </form>;
+    })}
     <form method="POST" data-admin-mutation action={formUrl} class="space-y-5 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="copy" />
       {!orderWorkflow && <h2 class="font-semibold">{sectionInfo.label}</h2>}
