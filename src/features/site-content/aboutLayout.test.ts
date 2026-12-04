@@ -34,4 +34,17 @@ describe('About Us layout settings', () => {
     expect(copy.body).toBe('Saved company copy');
     expect(copy.highlight1Unit).toBe('');
   });
+
+  it('defaults the banner button off and saves independent CTA visibility without changing links or layout', () => {
+    const current = readAboutLayout('{"closingLink":"/contact"}');
+    expect([current.showBannerButton, current.showClosingButton, current.showProductsButton]).toEqual([false, true, true]);
+
+    const form = new FormData();
+    form.set('group', 'buttons');
+    form.set('showBannerButton', '1');
+    form.set('showProductsButton', '1');
+    const saved = aboutLayoutFromForm(form, current);
+    expect(saved).toEqual({ ...current, showBannerButton: true, showClosingButton: false });
+    expect(readAboutLayout(JSON.stringify(saved))).toEqual(saved);
+  });
 });

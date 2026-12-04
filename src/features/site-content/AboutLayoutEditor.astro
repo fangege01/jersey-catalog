@@ -1,5 +1,5 @@
 ---
-import { aboutBlocks, aboutIcons, type AboutIcon, type readAboutLayout } from './aboutLayout';
+import { aboutBlocks, aboutButtonOptions, aboutIcons, type AboutIcon, type readAboutLayout } from './aboutLayout';
 import type { SiteCopy } from './copy';
 interface Props { layout: ReturnType<typeof readAboutLayout>; copy: SiteCopy<'about'>; action: string; }
 const { layout, copy, action } = Astro.props;
@@ -40,6 +40,15 @@ const button = 'rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white';
       <button class={button}>保存{title}</button>
     </form>
   </details>)}
+  <form id="about-button-visibility" method="POST" data-admin-mutation action={action} class="space-y-3 rounded-lg border border-line bg-paper p-3">
+    <input type="hidden" name="_action" value="about-layout" />
+    <input type="hidden" name="group" value="buttons" />
+    <h3 class="text-sm font-semibold">顶部品牌 Banner 与底部采购询价按钮</h3>
+    {Object.entries(aboutButtonOptions).map(([name, option]) => <label class="block text-sm">
+      <input type="checkbox" name={name} value="1" checked={layout[name as keyof typeof aboutButtonOptions]} /> {option.label}
+    </label>)}
+    <button class={button}>保存按钮显示设置</button>
+  </form>
   <details class="rounded-lg border border-line bg-paper p-3">
     <summary class="cursor-pointer text-sm font-semibold">Banner 与底部按钮链接</summary>
     <p class="mt-2 text-sm text-muted">留空使用全站 WhatsApp 和商品目录设置。可填写站内路径或 HTTPS 链接。</p>
