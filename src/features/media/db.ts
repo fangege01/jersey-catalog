@@ -119,13 +119,14 @@ export async function createMediaRecord(
     size_bytes: number | null;
     width?: number | null;
     height?: number | null;
+    gallery_upload_sha256?: string;
   },
 ): Promise<Media> {
   return withPublicId('media', async (publicId) => {
     const row = await db
       .prepare(
-        `INSERT INTO media (image_key, original_name, mime_type, size_bytes, width, height, public_id, origin)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'new_upload')
+        `INSERT INTO media (image_key, original_name, mime_type, size_bytes, width, height, public_id, origin, gallery_upload_sha256)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'new_upload', ?)
          RETURNING *`,
       )
       .bind(
@@ -136,6 +137,7 @@ export async function createMediaRecord(
         fields.width ?? null,
         fields.height ?? null,
         publicId,
+        fields.gallery_upload_sha256 ?? null,
       )
       .first<Media>();
     if (!row) throw new Error('media insert returned no row');
@@ -178,6 +180,7 @@ export const UNREFERENCED_MEDIA = `NOT EXISTS (
           AND NOT EXISTS (SELECT 1 FROM pages p WHERE instr(p.body_markdown, media.image_key) > 0)
           AND NOT EXISTS (SELECT 1 FROM product_image_url_aliases a WHERE a.image_key=media.image_key)
           AND NOT EXISTS (SELECT 1 FROM storefront_showcase_items WHERE image_id = media.id)
+          AND NOT EXISTS (SELECT 1 FROM factory_gallery_items WHERE image_id = media.id)
           AND NOT EXISTS (SELECT 1 FROM categories WHERE cover_media_id = media.id)
           AND NOT EXISTS (
             SELECT 1 FROM customer_testimonials WHERE customer_testimonials.avatar_media_id = media.id

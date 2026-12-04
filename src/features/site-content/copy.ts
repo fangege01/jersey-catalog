@@ -183,8 +183,8 @@ export const siteSections = {
       point2Text: revisedCopy("质量协调 · 介绍", "We review confirmed product specifications and coordinate order checks before dispatch.", "发货前，我们核对已确认的商品规格，并协调订单检查。", 600, "We confirm the product specifications, materials and quality-check requirements for each order.", "每笔订单会核对产品规格、面料及品质检查要求。"),
       point3Title: revisedCopy("包装和发运 · 标题", "Packaging & Shipping", "包装与发运", 120, "Packing and Shipping"),
       point3Text: revisedCopy("包装和发运 · 介绍", "We support international shipping for individual, team and wholesale orders. Available methods, costs and estimated delivery times depend on order quantities and destination.", "我们支持个人、球队及批发订单的国际配送。运输方式、费用和预计时效取决于订单数量和收货地区。", 600, "Packing requirements, shipping methods, costs and estimated timing are agreed according to quantity and destination.", "根据订单数量和目的地确认包装要求、运输方式、费用及预计时效。"),
-      galleryTitle: { label: "详情页画廊标题", en: "Supply in Pictures", zh: "供应实拍", max: 120 },
-      galleryText: { label: "供应实拍说明", en: "See how jersey preparation and packing are organized.", zh: "查看球衣准备和分拣包装的照片。", max: 600 },
+      galleryTitle: { label: "供应图库标题", en: "Inside Our Supply Process", zh: "走进我们的供应流程", max: 120 },
+      galleryText: { label: "供应图库简介", en: "A closer look at the production, preparation and packing behind our sportswear supply.", zh: "了解运动服饰生产、备货和包装的实际流程。", max: 600 },
       audienceTitle: { label: "服务对象标题", en: "Who We Support", zh: "服务对象", max: 120 },
       audienceText: { label: "服务对象说明", en: "We welcome inquiries from individual buyers, clubs, teams, retailers and wholesale customers.", zh: "欢迎个人买家、俱乐部、球队、零售商及批发客户咨询。", max: 600 },
       closingTitle: { label: "底部询盘标题", en: "Let’s discuss your jersey requirements", zh: "一起确认你的球衣采购需求", max: 120 },
@@ -327,7 +327,7 @@ export function siteImageEditor(section: ImageSection) {
 
 export function siteImageLabel(section: ImageSection) {
   if (section === 'factoryStock') return '库存准备 · 模块配图';
-  if (section === 'factoryWarehouse') return '供应画廊 · 备货与包装图';
+  if (section === 'factoryWarehouse') return '库存准备后备图与分享备用图';
   if (section === 'factoryGallery2') return '供应画廊 · 工厂与生产环境图';
   if (section === 'factoryGallery3') return '供应画廊 · 球衣细节或质量检查图';
   return siteSections[section].image;

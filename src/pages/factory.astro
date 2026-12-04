@@ -1,4 +1,7 @@
 ---
+import { env } from 'cloudflare:workers';
+import FactoryGallery from '../features/site-content/FactoryGallery.astro';
+import { listFactoryGallery, readFactoryGallery } from '../features/site-content/factoryGallery';
 import Layout from '../layouts/Layout.astro';
 import { getConfig } from '../config';
 import { localizedHref } from '../features/i18n/locale';
@@ -28,6 +31,14 @@ const warehouse = photo(warehouseKey, '/teal/supply-packing.webp', copy.warehous
 const stock = readStockPreparation(settings?.stockPreparation);
 const stockPhoto = photo(settings?.siteImages?.[siteImageKey('factoryStock')] ?? warehouseKey, '/teal/supply-packing.webp', copy.stockImageAlt);
 const photos = [hero, warehouse].filter((image): image is StorefrontImage => image !== null);
+const gallery = readFactoryGallery(settings?.factoryGallery);
+const galleryItems = gallery.enabled ? await listFactoryGallery(env.DB, true) : [];
+const galleryProps = {
+  gallery, items: galleryItems, locale,
+  title: (locale === 'zh-CN' ? gallery.titleZh : gallery.title) || copy.galleryTitle,
+  subtitle: (locale === 'zh-CN' ? gallery.subtitleZh : gallery.subtitle) || copy.galleryText,
+};
+const showGallery = galleryItems.length > 0;
 ---
 <Layout title={copy.seoTitle} exactTitle description={copy.seoDescription} image={photos[0]?.src} imageAlt={photos[0]?.alt}>
   <article class="supply">
@@ -66,6 +77,8 @@ const photos = [hero, warehouse].filter((image): image is StorefrontImage => ima
       </ol>
     </section>
 
+    {showGallery && gallery.placement === 'beforeStock' && <FactoryGallery {...galleryProps} />}
+
     {stock.enabled && <section id="warehouse" class:list={['stock-panel', stockPhoto && 'has-supply-photo']} aria-labelledby="stock-title">
       {stockPhoto && <div class="stock-photo-frame"><StoreImage image={stockPhoto} class="stock-photo" /></div>}
       <div>
@@ -83,21 +96,14 @@ const photos = [hero, warehouse].filter((image): image is StorefrontImage => ima
       </div>
     </section>}
 
-    {photos.length > 0 && <section id="factory-media" class="gallery">
-      <h2>{copy.galleryTitle}</h2>
-      <p>{copy.galleryText}</p>
-      <div class="photo-grid">
-        {photos.map(image => <figure>
-          <StoreImage image={{ ...image, priority: false }} class="supply-photo" />
-          <figcaption>{image.alt}</figcaption>
-        </figure>)}
-      </div>
-    </section>}
+    {showGallery && gallery.placement === 'afterStock' && <FactoryGallery {...galleryProps} />}
 
     <section id="audience" class="intro-panel">
       <h2>{copy.audienceTitle}</h2>
       <p>{copy.audienceText}</p>
     </section>
+
+    {showGallery && gallery.placement === 'afterAudience' && <FactoryGallery {...galleryProps} />}
 
     <section id="supply-quote" class="quote-panel">
       <h2>{copy.closingTitle}</h2>
@@ -177,11 +183,6 @@ const photos = [hero, warehouse].filter((image): image is StorefrontImage => ima
   @media (max-width: 22rem) {
     .stock-capabilities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  .photo-grid { display: grid; gap: 1rem; margin-top: 1rem; }
-  .photo-grid figure { margin: 0; min-width: 0; border: 1px solid var(--color-line); border-radius: 1rem; overflow: hidden; background: #fff; }
-  .photo-grid figcaption { padding: .8rem 1rem; border-top: 1px solid var(--color-line); font-size: .9rem; color: var(--color-muted); }
-  .supply :global(.supply-photo) { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 1rem; background: var(--color-surface); }
-  .photo-grid :global(.supply-photo) { border-radius: 0; }
   .quote-panel { border-radius: 1.25rem; padding: clamp(1.25rem, 4vw, 2.75rem); background: linear-gradient(115deg, #0b2b2a, #0f766e); color: white; }
   .quote-panel p { color: #e0f5f2; }
   @media (min-width: 48rem) {
@@ -189,7 +190,6 @@ const photos = [hero, warehouse].filter((image): image is StorefrontImage => ima
     .hero-panel h1 { font-size: clamp(2.75rem, 4.1vw, 3.75rem); }
     .hero-panel .lead { font-size: clamp(1.125rem, 1.45vw, 1.3125rem); }
     .stock-panel.has-supply-photo { grid-template-columns: minmax(0, .96fr) minmax(0, 1.04fr); }
-    .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .process-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>

@@ -56,7 +56,11 @@ const [current, storedMetrics, ...imageKeys] = settings ? [
   canEditMetrics ? getSetting(env.DB, homeMetricsKey) : null,
   ...imageSlots.map(slot => getSetting(env.DB, siteImageKey(slot))),
 ]);
-const images = imageSlots.map((slot, index) => ({ slot, label: siteImageLabel(slot), image: imageKeys[index] }));
+const images = imageSlots.map((slot, index) => ({ slot, label: siteImageLabel(slot), image: imageKeys[index] }))
+  .filter(({ slot, image }) => !isLegacyFactoryGallerySlot(slot) || Boolean(image));
+function isLegacyFactoryGallerySlot(slot: string) {
+  return slot === 'factoryGallery2' || slot === 'factoryGallery3';
+}
 const focusQuery = orderWorkflow || bottomInquiry || teamOrder || supplyEntry ? '&focus=' + focus : '';
 const formUrl = '/admin/site-content?section=' + section + focusQuery;
 const anchor = bottomInquiry ? '#bottom-inquiry' : '';
@@ -65,7 +69,8 @@ const workflowFields = /^(process|step)/;
 const retiredOrderCardFields = /^(team|custom)Text$/;
 const fields = Object.entries(sectionInfo.fields)
   .filter(([name]) => !factory || (!serviceFields.has(name) && !orderProductionFields.some(field => field === name) &&
-    !stockPreparationFields.some(field => field === name)))
+    !stockPreparationFields.some(field => field === name) && !/^gallery/.test(name) &&
+    (!/^factoryGallery/.test(name) || images.some(({ slot }) => name === slot + 'Alt'))))
   .filter(([name]) => focusedFields ? focusedFields.test(name) :
     !(section === 'contact' && /^(body|panelTitle|point)/.test(name)) && !(section === 'home' && retiredOrderCardFields.test(name)));
 const supplyLayout = factory ? readSupplyLayout(settings ? settings.supplyLayout : await getSetting(env.DB, supplyLayoutKey)) : null;
@@ -271,7 +276,7 @@ const contactGroups = [
 ];
 const factoryGroups = [
   { id: 'factory-hero', title: '详情页基本信息', pattern: /^(title|intro|cta|quoteLabel)$/ },
-  { id: 'factory-gallery', title: '供应实拍与图片替代文字', pattern: /^(imageAlt|gallery|warehouseAlt|factoryGallery)/ },
+  { id: 'factory-gallery', title: '首图与配图替代文字', pattern: /^(imageAlt|warehouseAlt|factoryGallery[23]Alt)$/ },
   { id: 'factory-details', title: '详情页 · 客户与询盘', pattern: /^(audience|closing)/ },
   { id: 'factory-seo', title: '详情页 SEO', pattern: /^seo/ },
 ];
@@ -309,7 +314,10 @@ const descriptions: Record<SiteSection, string> = {
     </nav>
     {!focusedFields && <p class="text-sm text-muted">{descriptions[section]}</p>}
     {teamOrder && <p class="text-sm text-muted">分别编辑首页团队采购模块的右侧文案和左侧需求标签。WhatsApp 联系方式沿用全站设置。</p>}
-    {factory && <a class="block text-sm underline" href="/admin/site-content?section=home&amp;focus=supply-copy">编辑首页供应模块的标题、介绍和详情链接</a>}
+    {factory && <div class="flex flex-wrap gap-4 text-sm">
+      <a class="font-semibold text-brand underline" href="/admin/factory-gallery">管理供应流程图库</a>
+      <a class="underline" href="/admin/site-content?section=home&amp;focus=supply-copy">编辑首页供应模块的标题、介绍和详情链接</a>
+    </div>}
     {supplyEntry && <a class="block text-sm underline" href="/admin/site-content?section=factory#factory-services">编辑首页四项服务</a>}
     {metricsDraft && <a class="block text-sm underline" href="#home-metrics">首页数字指标</a>}
     {canEditMetrics && hasHeroImageEditor && <a class="block text-sm underline" href="/admin/home-slides">管理首页首屏图</a>}
@@ -447,14 +455,9 @@ const descriptions: Record<SiteSection, string> = {
           </div>;
         })}
       </fieldset>
-      <fieldset class="space-y-2">
-        <legend class="mb-2 text-sm font-bold">已保存的画廊顺序（首页不显示）</legend>
-        {supplyLayout.gallery.map((slot, index) => <label class="flex items-center justify-between gap-2 rounded-md border border-line p-2 text-sm">
-          {supplyGallery.find(item => item.slot === slot)?.label} · 顺序
-          <input class="w-16 rounded-md border border-line p-1" type="number" name={'gallery-order-' + slot}
-            min="1" max={supplyGallery.length} required value={index + 1} />
-        </label>)}
-      </fieldset>
+      {supplyLayout.gallery.map((slot, index) =>
+        <input type="hidden" name={'gallery-order-' + slot} value={index + 1} />
+      )}
       <button class={buttonClass}>保存显示顺序</button>
     </form>}
     {aboutLayout && <AboutLayoutEditor layout={aboutLayout} copy={readSiteCopy({ [siteCopyKey('about', locale)]: current ?? undefined }, 'about', locale)} action={formUrl} />}
@@ -468,8 +471,8 @@ const descriptions: Record<SiteSection, string> = {
         <input type="hidden" name="_action" value="image" />
         <input type="hidden" name="slot" value={slot} />
         <input type="hidden" name="image" value={image ?? ''} />
-        <h2 class="font-semibold">{label}</h2>
-        <p class="text-sm text-muted">{slot === 'about' ? '公司介绍右侧使用此图，手机端显示在文案下方。中英文共用图片，替代文字在「公司介绍」中分别编辑。' : '中英文页面共用图片，替代文字在下方编辑。'}</p>
+        <h2 class="font-semibold">{isLegacyFactoryGallerySlot(slot) ? '旧配图 · ' + label : label}</h2>
+        <p class="text-sm text-muted">{isLegacyFactoryGallerySlot(slot) ? '旧配图仍关联公共素材。可在这里解除关联，新图库项目在独立入口管理。' : slot === 'about' ? '公司介绍右侧使用此图，手机端显示在文案下方。中英文共用图片，替代文字在「公司介绍」中分别编辑。' : '中英文页面共用图片，替代文字在下方编辑。'}</p>
         <img src={preview} alt="已选配图预览" data-site-image-preview
           hidden={!preview} class="max-h-48 max-w-full rounded-md object-contain" />
         <div class="flex flex-wrap gap-2">

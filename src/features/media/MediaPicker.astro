@@ -21,6 +21,8 @@ interface Props {
   label?: string;
   /** Allow uploading a new file from inside the dialog. */
   allowUpload?: boolean;
+  /** Prepare gallery uploads as WebP, reuse identical content, and select the result. */
+  galleryUpload?: boolean;
   /** Trigger styling. Override to sit inside a dense toolbar. */
   buttonClass?: string;
 }
@@ -29,11 +31,12 @@ const {
   id,
   label = '从素材库选择',
   allowUpload = true,
+  galleryUpload = false,
   buttonClass = 'rounded-md border border-line px-4 py-2 text-xs font-medium uppercase tracking-wider text-muted hover:border-brand hover:text-brand',
 } = Astro.props;
 ---
 
-<div class="inline-flex" data-media-picker={id}>
+<div class="inline-flex" data-media-picker={id} data-gallery-upload={galleryUpload ? '' : undefined}>
   <button
     type="button"
     data-picker-open
@@ -74,7 +77,7 @@ const {
           <input
             type="file"
             data-picker-file
-            accept="image/jpeg,image/png,image/webp,image/gif"
+            accept={galleryUpload ? 'image/jpeg,image/png,image/webp' : 'image/jpeg,image/png,image/webp,image/gif'}
             class="block w-full text-sm text-muted file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-brand file:px-4 file:py-2 file:text-xs file:font-medium file:uppercase file:tracking-wider file:text-on-brand hover:file:bg-brand-hover sm:w-auto"
           />
           <button
@@ -121,12 +124,13 @@ const {
   const PAGE_SIZE = 48;
 
   /** Mirrors the GET /api/admin/media response — res.json() is `unknown`. */
-  interface PickerItem {
-    /** med_ public ID. */
+  interface PickerSelection {
     id: string | null;
     imageKey: string;
     url: string;
     originalName: string;
+  }
+  interface PickerItem extends PickerSelection {
     inUse: boolean;
   }
   interface PickerPage {
@@ -150,6 +154,12 @@ const {
     openBtn.hidden = false;
     fallback.hidden = true;
 
+    const galleryUpload = root.hasAttribute('data-gallery-upload');
+    function choose(item: PickerSelection) {
+      dialog.dispatchEvent(new CustomEvent('media:selected', { detail: item, bubbles: true }));
+      dialog.close();
+    }
+
     let offset = 0;
     let total = 0;
 
@@ -171,7 +181,9 @@ const {
         payload = (await res.json()) as PickerPage;
       } catch (err) {
         grid.innerHTML = '';
-        showError(err instanceof Error ? err.message : '无法加载素材库，请重试。');
+        const message = adminRequestError(err, '无法加载素材库，请重试。');
+        showError(message);
+        if (galleryUpload) notifyAdmin('error', message);
         return;
       }
 
@@ -184,6 +196,7 @@ const {
       for (const item of payload.media) {
         const button = document.createElement('button');
         button.type = 'button';
+        button.disabled = galleryUpload && !item.id;
         button.className =
           'group flex flex-col gap-1 rounded-md border border-line p-2 text-left hover:border-brand';
         button.innerHTML = `
@@ -194,17 +207,14 @@ const {
           <span class="truncate text-xs"></span>`;
         // Filenames are user-supplied: set as text, never interpolated as HTML.
         button.querySelector('span:last-child')!.textContent = item.originalName;
-        button.addEventListener('click', () => {
-          dialog.dispatchEvent(
-            new CustomEvent('media:selected', { detail: item, bubbles: true }),
-          );
-          dialog.close();
-        });
+        button.addEventListener('click', () => choose(item));
         grid.appendChild(button);
       }
 
       const from = total === 0 ? 0 : offset + 1;
-      countEl.textContent = `${from}–${offset + payload.media.length} of ${total}`;
+      countEl.textContent = galleryUpload
+        ? `第 ${from}–${offset + payload.media.length} 张，共 ${total} 张`
+        : `${from}–${offset + payload.media.length} of ${total}`;
       prev.disabled = offset === 0;
       next.disabled = offset + PAGE_SIZE >= total;
     }
@@ -233,15 +243,26 @@ const {
       uploadBtn.disabled = true;
       try {
         const body = new FormData();
-        body.append('files', file);
+        if (galleryUpload) {
+          const { browserProductWebp } = await import('../products/productImageBrowser');
+          body.set('gallery_upload', '1');
+          body.append('files', await browserProductWebp(file), file.name);
+        } else {
+          body.append('files', file);
+        }
         const res = await fetch('/api/admin/media', {
           method: 'POST',
           headers: { accept: 'application/json' },
           body,
         });
-        const payload = (await res.json()) as { error?: string };
+        const payload = (await res.json()) as { error?: string; media?: PickerSelection[] };
         if (!res.ok) throw new Error(payload.error ?? '上传失败，请重试。');
         input.value = '';
+        if (galleryUpload && payload.media?.[0]?.id) {
+          choose(payload.media[0]);
+          notifyAdmin('success', '素材已选中，请保存项目。');
+          return;
+        }
         notifyAdmin('success', '图片已上传到素材库。');
         offset = 0; // newest first, so the upload lands on page one
         await load();

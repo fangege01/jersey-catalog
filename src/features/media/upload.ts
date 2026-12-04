@@ -79,13 +79,21 @@ export async function uploadMedia(
   originalName: string,
   seoLabel?: string,
   position?: number,
-  options?: { uniqueFilename?: boolean },
+  options?: { uniqueFilename?: boolean; deduplicateGallery?: boolean },
 ): Promise<Media> {
   const key = mediaKeyFor(file, seoLabel, position, options?.uniqueFilename);
   // One read of the bytes, used for both the upload and the header parse. `file`
   // is already the OPTIMIZED file — every caller passes optimizeUpload(file) —
   // so these dimensions describe the object actually stored, not the original.
   const buffer = await file.arrayBuffer();
+  const hash = options?.deduplicateGallery
+    ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buffer)), byte => byte.toString(16).padStart(2, '0')).join('')
+    : undefined;
+  const existingUpload = hash
+    ? db.prepare('SELECT * FROM media WHERE gallery_upload_sha256=?').bind(hash)
+    : undefined;
+  const existing = await existingUpload?.first<Media>();
+  if (existing) return existing;
   await storage.put(key, buffer, file.type);
   const dimensions = readImageDimensions(new Uint8Array(buffer));
   try {
@@ -96,6 +104,7 @@ export async function uploadMedia(
       size_bytes: file.size,
       width: dimensions?.width ?? null,
       height: dimensions?.height ?? null,
+      gallery_upload_sha256: hash,
     });
   } catch (err) {
     try {
@@ -111,6 +120,9 @@ export async function uploadMedia(
         }),
       );
     }
+    // The unique index also handles uploads that began at the same time.
+    const winner = await existingUpload?.first<Media>();
+    if (winner) return winner;
     throw err;
   }
 }
