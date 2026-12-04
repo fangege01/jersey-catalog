@@ -1,26 +1,24 @@
-import { aboutLink } from './aboutLayout';
-
 export const supplyLayoutKey = 'supply_layout';
 export const stockPreparationKey = 'stock_preparation';
-export const stockPreparationFields = ['stockEyebrow', 'point1Title', 'point1Text', 'stockButton', 'stockImageAlt'] as const;
+export const stockCapabilities = [
+  { title: 'stockStyleTitle', text: 'stockStyleText', icon: 'M21 4h-7M10 4H3m18 8h-9m-4 0H3m18 8h-5m-4 0H3M14 2v4m-6 4v4m8 4v4' },
+  { title: 'stockCheckingTitle', text: 'stockCheckingText', icon: 'M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 14l2 2 4-4M9 3h6v4H9z' },
+  { title: 'stockAvailabilityTitle', text: 'stockAvailabilityText', icon: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8 12l3 3 5-6' },
+] as const;
+export const stockPreparationCopyFields = ['stockEyebrow', 'point1Title', 'point1Text', 'stockImageAlt'] as const;
+export const stockPreparationFields = [...stockPreparationCopyFields, ...stockCapabilities.flatMap(({ title, text }) => [title, text])] as const;
 
-type StockPreparation = { enabled: boolean; linkType: 'whatsapp' | 'custom'; url: string };
+type StockPreparation = { enabled: boolean };
 
 export function readStockPreparation(raw?: string | null): StockPreparation {
   let stored: Partial<StockPreparation> = {};
   try { stored = JSON.parse(raw ?? '{}') ?? {}; } catch { /* Use defaults. */ }
-  const url = aboutLink(stored.url) ?? '';
-  return { enabled: stored.enabled !== false, linkType: stored.linkType === 'custom' && url ? 'custom' : 'whatsapp', url };
+  return { enabled: stored.enabled !== false };
 }
 
 export function stockPreparationFromForm(form: FormData): StockPreparation | null {
   const enabled = form.get('stockEnabled');
-  const linkType = form.get('stockLinkType');
-  const input = form.get('stockUrl');
-  const url = aboutLink(typeof input === 'string' ? input.trim() : '');
-  if ((enabled !== '1' && enabled !== '0') || (linkType !== 'whatsapp' && linkType !== 'custom') ||
-      url === null || (linkType === 'custom' && !url)) return null;
-  return { enabled: enabled === '1', linkType, url };
+  return enabled === '1' || enabled === '0' ? { enabled: enabled === '1' } : null;
 }
 export const orderProductionSteps = [
   { id: 'production', title: 'productionTitle', text: 'productionText' },
