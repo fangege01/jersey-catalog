@@ -24,7 +24,7 @@ export function readEnglishSync(value: string | null): SyncState | null {
 export async function saveSiteCopy(
   context: { waitUntil(promise: Promise<unknown>): void } | undefined,
   ai: Ai | undefined, db: D1Database, keys: { source: string; english: string; sync: string },
-  source: Fields, english: Fields, pending: Fields, limits: Record<string, number>,
+  source: Record<string, unknown>, english: Record<string, unknown>, pending: Fields, limits: Record<string, number>,
   additionalSetting?: { key: SettingKey; value: string },
 ) {
   const remaining = Object.keys(pending);

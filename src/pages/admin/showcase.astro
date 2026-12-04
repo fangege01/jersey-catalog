@@ -75,19 +75,16 @@ if (Astro.request.method === 'POST') {
         const previous = items.find(entry => slot ? entry.slot === slot : entry.id === Number(id));
         const source = { title: item.title_zh, body: item.body_zh, alt: item.alt_zh };
         const limits = { title: showcaseLimits.title_en, body: showcaseLimits.body_en, alt: showcaseLimits.alt_en };
-        const { fallback, pending: translation } = prepareEnglishSave(source,
-          previous && {
-            source: { title: previous.title_zh, body: previous.body_zh, alt: previous.alt_zh },
-            english: { title: previous.title_en, body: previous.body_en, alt: previous.alt_en },
-          }, Object.keys(source));
-        const manualTitle = slot ? String(form.get('title_en') ?? '').trim() : '';
-        const manualBody = slot ? String(form.get('body_en') ?? '').trim() : '';
-        const manualAlt = slot ? String(form.get('alt_en') ?? '').trim() : '';
-        const hasManualEnglish = !!(manualTitle || manualBody || manualAlt);
-        const manualValid = !hasManualEnglish || (!!manualTitle && !!manualAlt && manualTitle.length <= limits.title &&
-          manualBody.length <= limits.body && manualAlt.length <= limits.alt);
-        const english = hasManualEnglish ? { title: manualTitle, body: manualBody, alt: manualAlt } : fallback;
-        const pending = hasManualEnglish ? {} : translation;
+        const previousCopy = previous && {
+          source: { title: previous.title_zh, body: previous.body_zh, alt: previous.alt_zh },
+          english: { title: previous.title_en, body: previous.body_en, alt: previous.alt_en },
+        };
+        const names = Object.keys(source) as Array<keyof typeof source>;
+        const changed = Object.fromEntries(names.filter(name =>
+          cases || source[name] !== previousCopy?.source[name] || !previousCopy?.english[name],
+        ).map(name => [name, source[name]]));
+        const { fallback, pending } = prepareEnglishSave(changed, previousCopy, cases ? names : []);
+        const english = { title: '', body: '', alt: '', ...previousCopy?.english, ...fallback };
         const args = [position, item.visible, english.title, item.title_zh, english.body, item.body_zh, english.alt, item.alt_zh];
         const stmt = cases && validId ? env.DB.prepare(`
           UPDATE storefront_showcase_items SET image_id = (SELECT id FROM media WHERE image_key = ?1),
@@ -101,11 +98,10 @@ if (Astro.request.method === 'POST') {
             title_en = excluded.title_en, title_zh = excluded.title_zh, body_en = excluded.body_en, body_zh = excluded.body_zh,
             alt_en = excluded.alt_en, alt_zh = excluded.alt_zh
         `).bind(section, slot, ...args, item.imageKey);
-        const result = manualValid ? await stmt.run() : null;
-        if (!manualValid) error = '手动填写英文时，请检查英文标题、图片替代文字及长度。';
-        stored = !!result?.meta.changes;
+        const result = await stmt.run();
+        stored = !!result.meta.changes;
         if (stored) {
-          const itemId = validId ? Number(id) : result?.meta.last_row_id ?? 0;
+          const itemId = validId ? Number(id) : result.meta.last_row_id ?? 0;
           const context = Astro.locals.cfContext;
           syncSiteEnglish(context, env.AI, pending, limits, async translated => {
             const copy = { ...english, ...translated };
@@ -156,7 +152,7 @@ const optionsDraft = submittedForm?.get('action') === 'toggle' ? submittedForm :
     <h1 class="font-serif text-3xl">{title}</h1>
     <p class="text-sm text-muted">可填中文或英文。中文自动翻译后同步英文前台。</p>
     <a href={cases ? '/#customer-cases' : '/about#factory-showcase'} class="text-sm underline">查看前台展示</a>
-    {!cases && <p class="text-sm text-muted">模块总标题和介绍在 <a class="underline" href="/admin/site-content?section=about&amp;locale=en#about-showcase-copy">关于我们 · 工厂与定制展示</a> 保存。</p>}
+    {!cases && <p class="text-sm text-muted">模块总标题和介绍在 <a class="underline" href="/admin/site-content?section=about#about-showcase-copy">关于我们 · 工厂与定制展示</a> 保存。</p>}
     {error && <p role="alert" class="text-red-700" data-admin-mutation-error>{error}</p>}
     {!error && Astro.url.searchParams.has('saved') && <p role="status">已保存。</p>}
     <form method="POST" data-admin-mutation class="space-y-4 rounded-xl border border-line bg-surface p-5">
@@ -223,13 +219,6 @@ const optionsDraft = submittedForm?.get('action') === 'toggle' ? submittedForm :
               </label>
             ))}
           </div>
-          {!cases && <fieldset class="grid gap-3 rounded border border-line p-3 sm:grid-cols-2">
-            <legend class="px-1 text-sm font-semibold">独立英文文案</legend>
-            <p class="text-sm text-muted sm:col-span-2">保留已确认的英文，或直接编辑。三项都留空时走现有翻译流程。</p>
-            <label class="text-sm">英文标题<input name="title_en" class={field} maxlength={showcaseLimits.title_en} value={value(draft, 'title_en', item?.title_en)} /></label>
-            <label class="text-sm">英文图片替代文字<input name="alt_en" class={field} maxlength={showcaseLimits.alt_en} value={value(draft, 'alt_en', item?.alt_en)} /></label>
-            <label class="text-sm sm:col-span-2">英文说明<textarea name="body_en" class={field} maxlength={showcaseLimits.body_en} rows="3">{value(draft, 'body_en', item?.body_en)}</textarea></label>
-          </fieldset>}
           <label class="block text-sm">显示顺序（数字越小越靠前）
             <input class={field} type="number" name="position" min="0" max="10000" required
               value={value(draft, 'position', String(item?.position ?? (cases ? items.at(-1)?.position ?? 0 : index)))} />
