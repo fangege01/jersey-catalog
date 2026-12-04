@@ -14,11 +14,17 @@ export const aboutIcons = {
 export type AboutIcon = keyof typeof aboutIcons;
 export const aboutFactoryIds = ['factory', 'documents', 'customize'] as const;
 const linkNames = ['bannerLink', 'closingLink', 'productsLink'] as const;
+export const aboutButtonOptions = {
+  showBannerButton: { label: '顶部 Banner · 显示 WhatsApp 按钮', default: false },
+  showClosingButton: { label: '底部询价 · 显示 WhatsApp 按钮', default: true },
+  showProductsButton: { label: '底部询价 · 显示商品目录按钮', default: true },
+} as const;
+const buttonNames = Object.keys(aboutButtonOptions) as Array<keyof typeof aboutButtonOptions>;
 export const factoryDirections = ['auto', 'left', 'right'] as const;
 const defaultIcons: AboutIcon[] = ['sliders', 'shirt', 'shield', 'globe', 'factory', 'tags'];
 type Group = keyof typeof aboutGroups;
 type AboutLayout = Record<Group, { id: string; enabled: boolean }[]> &
-  Record<typeof linkNames[number], string> & {
+  Record<typeof linkNames[number], string> & Record<keyof typeof aboutButtonOptions, boolean> & {
     icons: AboutIcon[];
     directions: Partial<Record<typeof aboutFactoryIds[number], typeof factoryDirections[number]>>;
   };
@@ -49,11 +55,19 @@ export function readAboutLayout(raw?: string | null): AboutLayout {
     icons: defaultIcons.map((icon, i) => Object.hasOwn(aboutIcons, saved.icons?.[i] ?? '') ? saved.icons![i] : icon),
     directions: Object.fromEntries(aboutFactoryIds.map(id => [id, factoryDirections.find(value => value === saved.directions?.[id]) ?? 'auto'])),
     bannerLink: aboutLink(saved.bannerLink) ?? '', closingLink: aboutLink(saved.closingLink) ?? '', productsLink: aboutLink(saved.productsLink) ?? '',
+    showBannerButton: typeof saved.showBannerButton === 'boolean' ? saved.showBannerButton : aboutButtonOptions.showBannerButton.default,
+    showClosingButton: typeof saved.showClosingButton === 'boolean' ? saved.showClosingButton : aboutButtonOptions.showClosingButton.default,
+    showProductsButton: typeof saved.showProductsButton === 'boolean' ? saved.showProductsButton : aboutButtonOptions.showProductsButton.default,
   };
 }
 
 export function aboutLayoutFromForm(form: FormData, current: AboutLayout): AboutLayout | null {
   const group = form.get('group');
+  if (group === 'buttons') {
+    const updated = { ...current };
+    for (const name of buttonNames) updated[name] = form.get(name) === '1';
+    return updated;
+  }
   if (group === 'links') {
     const updated = { ...current };
     for (const field of linkNames) {

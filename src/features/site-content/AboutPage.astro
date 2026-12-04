@@ -19,6 +19,7 @@ const whatsapp = whatsappInquiryUrl(settings?.whatsappNumber);
 const bannerHref = layout.bannerLink || whatsapp;
 const closingHref = layout.closingLink || whatsapp;
 const productsHref = layout.productsLink || localizedHref('/products', locale);
+const showClosingContact = layout.showClosingButton && closingHref;
 const isWhatsApp = (href: string) => href.startsWith('https://wa.me/');
 const visible = layout.blocks.filter(item => item.enabled);
 const bannerFirst = visible[0]?.id === 'banner';
@@ -49,7 +50,7 @@ const highlights = layout.highlights.filter(item => item.enabled).flatMap(item =
           {bannerFirst ? <h1 id="about-page-title" class="banner-heading">{copy.title}</h1>
             : <h2 id="about-page-title" class="banner-heading">{copy.title}</h2>}
           <p>{copy.bannerIntro}</p>
-          {bannerHref && <div class="about-actions"><a href={bannerHref} data-whatsapp-inquiry={isWhatsApp(bannerHref) ? '' : undefined}>{copy.bannerCta}</a></div>}
+          {layout.showBannerButton && bannerHref && <div class="about-actions"><a href={bannerHref} data-whatsapp-inquiry={isWhatsApp(bannerHref) ? '' : undefined}>{copy.bannerCta}</a></div>}
         </section>;
         case 'company': return <section class:list={['company', image && 'company-with-photo']} aria-labelledby="about-company">
           <div>
@@ -73,10 +74,10 @@ const highlights = layout.highlights.filter(item => item.enabled).flatMap(item =
         case 'closing': return <section class="brand-panel closing" aria-labelledby="about-closing">
           <h2 id="about-closing">{copy.closingTitle}</h2>
           <p>{copy.closingIntro}</p>
-          <div class="about-actions">
-            {closingHref && <a href={closingHref} data-whatsapp-inquiry={isWhatsApp(closingHref) ? '' : undefined}>{copy.cta}</a>}
-            <a href={productsHref}>{copy.productsCta}</a>
-          </div>
+          {(showClosingContact || layout.showProductsButton) && <div class="about-actions">
+            {showClosingContact && <a href={closingHref} data-whatsapp-inquiry={isWhatsApp(closingHref) ? '' : undefined}>{copy.cta}</a>}
+            {layout.showProductsButton && <a href={productsHref}>{copy.productsCta}</a>}
+          </div>}
         </section>;
       }
     })}
@@ -85,16 +86,16 @@ const highlights = layout.highlights.filter(item => item.enabled).flatMap(item =
 <style>
   .about-page { display: grid; gap: clamp(2rem, 4.5vw, 3.9rem); overflow-wrap: anywhere; }
   .brand-panel {
-    padding: clamp(1.5rem, 4.1vw, 3rem); border-radius: var(--radius-lg);
+    padding: clamp(1.5rem, 3vw, 2.75rem); border-radius: var(--radius-lg);
     background: linear-gradient(125deg, var(--color-teal-deep), var(--color-brand-hover));
     color: var(--color-on-brand);
   }
   .about-crumb { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .9rem; font-size: .875rem; color: #d8f1ec; }
   .about-crumb a:hover { text-decoration: underline; }
-  .brand-panel .banner-heading { font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.1; font-weight: 780; letter-spacing: -.025em; }
+  .brand-panel .banner-heading { font-size: clamp(2rem, 3.5vw, 3rem); line-height: 1.1; font-weight: 780; letter-spacing: -.025em; }
   h2 { font-size: clamp(1.65rem, 2.5vw, 2rem); line-height: 1.19; font-weight: 750; letter-spacing: -.02em; }
   p { line-height: 1.7; }
-  .brand-panel p { max-width: 40rem; margin-top: .65rem; color: #e0f5f2; }
+  .brand-panel p { max-width: 42rem; margin-top: .75rem; color: #e0f5f2; font-size: clamp(.9375rem, 1.35vw, 1.0625rem); line-height: 1.65; }
   .about-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1rem; }
   .about-actions a {
     display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding: .55rem .9rem;
@@ -102,6 +103,14 @@ const highlights = layout.highlights.filter(item => item.enabled).flatMap(item =
   }
   .about-actions a:not([data-whatsapp-inquiry]) { background: var(--color-paper); color: var(--color-teal-deep); }
   .about-actions a:focus-visible { outline: 2px solid var(--color-paper); outline-offset: 3px; }
+  .closing { display: grid; align-content: center; justify-items: center; text-align: center; }
+  .closing h2 { font-size: clamp(1.75rem, 3vw, 2.25rem); font-weight: 700; }
+  .closing .about-actions { justify-content: center; gap: .75rem; margin-top: 1.5rem; }
+  .closing .about-actions a { justify-content: center; padding-inline: 1.1rem; }
+  @media (min-width: 52rem) {
+    #about-banner { display: grid; align-content: center; min-height: 12.5rem; }
+    .closing { min-height: 14rem; }
+  }
   .company { display: grid; gap: clamp(1.15rem, 3.8vw, 3.15rem); align-items: center; }
   .kicker { margin-bottom: .4rem; color: var(--color-brand-hover); font-size: .77rem; font-weight: 750; letter-spacing: .08em; }
   .company-intro { margin-top: .65rem; font-weight: 650; }

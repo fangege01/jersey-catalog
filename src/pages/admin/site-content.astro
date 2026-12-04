@@ -108,7 +108,7 @@ if (Astro.request.method === 'POST') {
           WHERE settings.value IS ?`).bind(aboutLayoutKey, JSON.stringify(updated), aboutLayoutValue).run();
         persisted = write.meta.changes === 1;
         if (!persisted) error = '页面展示设置已被修改，请刷新后重试。';
-        savedAnchor = '#about-layout';
+        savedAnchor = form.get('group') === 'buttons' ? '#about-button-visibility' : '#about-layout';
       }
     } else if (action === 'supply-layout' && factory) {
       const layout = supplyLayoutFromForm(form);
