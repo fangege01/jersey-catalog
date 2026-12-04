@@ -9,6 +9,32 @@ describe('Factory audience settings', () => {
     expect(readFactoryAudience(JSON.stringify({ cards: [card, card] })).cards).toHaveLength(4);
     expect(audienceDefaults.cards.every(item => item.enabled)).toBe(true);
   });
+  it('updates previous seed wording without overriding custom content or uploaded media', () => {
+    const [wholesale, teams, retail, group] = audienceDefaults.cards;
+    const oldGroup = {
+      ...group,
+      title: 'Group & Bulk Buyers',
+      description: 'Flexible ordering options for group purchases, fan communities, events and bulk buying projects.',
+      alt: 'Matching football jerseys arranged in stacks for a group order',
+    };
+    const oldWithMedia = {
+      ...wholesale,
+      title: 'Our distribution partners',
+      description: 'Bulk jersey supply solutions for wholesalers and distributors looking for flexible quantities and consistent product selection.',
+      alt: 'Football jerseys and cartons arranged for wholesale distribution',
+      mediaId: 'med_legacy_partner',
+      position: 5,
+      enabled: false,
+    };
+    const customTeams = { ...teams, description: 'A custom introduction', alt: 'A custom photo description', mediaId: null };
+    const result = readFactoryAudience(JSON.stringify({ enabled: false, cards: [oldGroup, retail, customTeams, oldWithMedia] }));
+    expect(result.enabled).toBe(false);
+    expect(result.cards).toEqual([
+      { ...oldWithMedia, description: wholesale.description },
+      customTeams, retail, group,
+    ]);
+    expect(readFactoryAudience(JSON.stringify({ copyVersion: 1, cards: [oldGroup] })).cards).toEqual([oldGroup]);
+  });
   it('preserves intentional empty and disabled states and sorts deterministically', () => {
     expect(readFactoryAudience('{"enabled":false,"cards":[]}')).toMatchObject({ enabled:false, cards:[] });
     const [first,second] = audienceDefaults.cards;
