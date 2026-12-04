@@ -23,8 +23,11 @@ import { localizedHref } from '../../features/i18n/locale';
 import { purgeCacheTags } from '../../features/cache/purge';
 import { CACHE_TAG } from '../../features/cache/tags';
 import { ADMIN_MUTATION_HEADER } from '../../features/admin/notifications';
+import { testimonialSettings } from '../../features/testimonials/db';
 import AboutLayoutEditor from '../../features/site-content/AboutLayoutEditor.astro';
-import { aboutLayoutFromForm, aboutLayoutKey, readAboutLayout } from '../../features/site-content/aboutLayout';
+import HomeSupplyEditor from '../../features/site-content/HomeSupplyEditor.astro';
+import { aboutBlockGroups, aboutSeoGroup, contactGroups, globalGroups, homeGroups, productGroups, type ContentEditorGroup } from '../../features/site-content/adminContentGroups';
+import { aboutGroups, aboutLayoutFromForm, aboutLayoutKey, readAboutLayout } from '../../features/site-content/aboutLayout';
 import { orderProductionFields, orderProductionSteps, readStockPreparation, readSupplyLayout, stockCapabilities, stockPreparationCopyFields, stockPreparationFields, stockPreparationFromForm, stockPreparationKey, supplyGallery, supplyLayoutFromForm, supplyLayoutKey, supplyServices } from '../../features/site-content/supply';
 import { homeMetricSlots, homeMetricsForm, homeMetricsKey, HomeMetricInputError, loadHomeMetrics, prepareHomeMetrics, type HomeMetrics } from '../../features/site-content/homeMetrics';
 
@@ -50,10 +53,12 @@ const orderWorkflow = focus === 'process-copy';
 const bottomInquiry = focus === 'bottom-inquiry';
 const teamOrder = focus === 'team-order';
 const supplyEntry = focus === 'supply-copy';
-const focusedFields = orderWorkflow ? /^(process|step)/ : teamOrder ? /^team(Callout|Tag)/ : supplyEntry ? /^supply/ : null;
-const canEditMetrics = section === 'home' && !focus;
+const homeFocusGroups = bottomInquiry ? ['bottom-inquiry'] : orderWorkflow ? ['process-copy']
+  : teamOrder ? ['team-needs-copy', 'team-callout-copy'] : supplyEntry ? ['supply-copy'] : null;
+const editHomeSupply = section === 'home' && (!homeFocusGroups || supplyEntry);
+const canEditMetrics = section === 'home' && !homeFocusGroups;
 const hasHeroImageEditor = section === 'home' && import.meta.env.MINSHOP_THEME === 'teal';
-const imageSlots = focusedFields ? [] : imageSections.filter(item => siteImageEditor(item) === section);
+const imageSlots = homeFocusGroups ? [] : imageSections.filter(item => siteImageEditor(item) === section);
 const settings = Astro.request.method === 'GET' ? Astro.locals.settings : undefined;
 const [current, storedMetrics, ...imageKeys] = settings ? [
   settings.siteContent?.[key],
@@ -73,15 +78,17 @@ const focusQuery = orderWorkflow || bottomInquiry || teamOrder || supplyEntry ? 
 const formUrl = '/admin/site-content?section=' + section + focusQuery;
 const anchor = bottomInquiry ? '#bottom-inquiry' : '';
 const path = sectionInfo.url + (orderWorkflow ? '#how-to-order' : bottomInquiry ? '#bottom-cta' : teamOrder ? '#team-order' : supplyEntry ? '#supply-quality' : '');
-const workflowFields = /^(process|step)/;
 const retiredOrderCardFields = /^(team|custom)Text$/;
 const fields = Object.entries(sectionInfo.fields)
   .filter(([name]) => !factory || (!serviceFields.has(name) && !orderProductionFields.some(field => field === name) &&
     !stockPreparationFields.some(field => field === name) && !/^(gallery|audience|closing)/.test(name) &&
     (!/^factoryGallery/.test(name) || images.some(({ slot }) => name === slot + 'Alt'))))
-  .filter(([name]) => focusedFields ? focusedFields.test(name) :
+  .filter(([name]) => homeFocusGroups ? homeGroups.some(group => homeFocusGroups.includes(group.id) && group.pattern?.test(name)) :
     !(section === 'contact' && /^(body|panelTitle|point)/.test(name)) && !(section === 'home' && retiredOrderCardFields.test(name)));
-const supplyLayout = factory ? readSupplyLayout(settings ? settings.supplyLayout : await getSetting(env.DB, supplyLayoutKey)) : null;
+const supplyLayout = factory || editHomeSupply ? readSupplyLayout(settings ? settings.supplyLayout : await getSetting(env.DB, supplyLayoutKey)) : null;
+const homeSupplyCopy = editHomeSupply ? readSiteCopy(settings?.siteContent ?? {
+  [siteCopyKey('factory', locale)]: await getSetting(env.DB, siteCopyKey('factory', locale)) ?? undefined,
+}, 'factory', locale) : null;
 let stockPreparation = factory ? readStockPreparation(settings ? settings.stockPreparation : await getSetting(env.DB, stockPreparationKey)) : null;
 const stockImage = images.find(({ slot }) => slot === 'factoryStock')?.image;
 const stockPreviewKey = stockImage ?? images.find(({ slot }) => slot === 'factoryWarehouse')?.image;
@@ -89,16 +96,10 @@ const stockPreview = stockPreviewKey ? mediaUrl(stockPreviewKey, getConfig().ima
   : stockPreviewKey == null ? supplyGallery[0].fallback : undefined;
 const aboutLayoutValue = about ? settings?.aboutLayout ?? await getSetting(env.DB, aboutLayoutKey) : null;
 const aboutLayout = about ? readAboutLayout(aboutLayoutValue) : null;
-const aboutGroups = [
-  { id: 'about-banner-copy', title: '顶部品牌 Banner', pattern: /^(title|bannerIntro|bannerCta)$/ },
-  { id: 'about-company-copy', title: '公司介绍', pattern: /^(kicker|companyTitle|intro|body|imageAlt)$/ },
-  { id: 'about-highlights-copy', title: '企业实力', pattern: /^highlight/ },
-  { id: 'about-showcase-copy', title: '工厂与定制展示 · 区块标题和介绍', pattern: /^showcase/ },
-  { id: 'about-audience-copy', title: '客户类型', pattern: /^(panelTitle|audienceKicker|audienceIntro|point[123](Title|Text))$/ },
-  { id: 'about-partnership-copy', title: '合作优势', pattern: /^partnership/ },
-  { id: 'about-closing-copy', title: '底部采购询价', pattern: /^(closingTitle|closingIntro|cta|productsCta)$/ },
-  { id: 'about-seo-copy', title: '搜索优化', pattern: /^(seoTitle|seoDescription)$/ },
-];
+const aboutCopy = about ? readSiteCopy({ [key]: current ?? undefined }, 'about', locale) : null;
+const pageGroups: ContentEditorGroup[] = about ? [...Object.values(aboutBlockGroups), aboutSeoGroup]
+  : section === 'home' ? homeGroups.filter(group => !homeFocusGroups || homeFocusGroups.includes(group.id))
+  : section === 'products' ? productGroups : section === 'contact' ? contactGroups : globalGroups;
 const factoryGroups = {
   hero: { id: 'factory-hero', title: '首屏文案', pattern: /^(title|intro|imageAlt)$/ },
   warehouse: { id: 'factory-warehouse-alt', title: '仓库图片替代文字', pattern: /^warehouseAlt$/ },
@@ -152,7 +153,10 @@ if (Astro.request.method === 'POST') {
           WHERE settings.value IS ?`).bind(aboutLayoutKey, JSON.stringify(updated), aboutLayoutValue).run();
         persisted = write.meta.changes === 1;
         if (!persisted) error = '页面展示设置已被修改，请刷新后重试。';
-        savedAnchor = form.get('group') === 'buttons' ? '#about-button-visibility' : '#about-layout';
+        const layoutGroup = form.get('group');
+        const block = aboutGroups.blocks.find(id => id === layoutGroup);
+        savedAnchor = block ? '#' + aboutBlockGroups[block].id
+          : layoutGroup === 'buttons' ? '#about-button-visibility' : '#about-layout';
       }
     } else if (action === 'supply-layout' && factory) {
       const layout = supplyLayoutFromForm(form);
@@ -164,12 +168,12 @@ if (Astro.request.method === 'POST') {
       }
     } else if (action === 'copy' || action === 'retry-english' ||
         (factory && (action === 'supply-services' || action === 'order-production' || action === 'stock-preparation'))) {
-      const selected = (about || factory) && action === 'copy' ? form.get('group') : null;
-      const group = (factory ? Object.values(factoryGroups) : aboutGroups).find(item => item.id === selected);
+      const selected = action === 'copy' ? form.get('group') : null;
+      const group = (factory ? Object.values(factoryGroups) : pageGroups).find(item => item.id === selected && item.pattern);
       if (selected && !group) error = '无法识别要保存的区块。';
       if (group) savedAnchor = '#' + group.id;
       if (action === 'supply-services') savedAnchor = '#factory-services';
-      let submittedFields = fields.filter(([name]) => !group || group.pattern.test(name));
+      let submittedFields = fields.filter(([name]) => !group || group.pattern?.test(name));
       if (action === 'supply-services') {
         submittedFields = Object.entries(siteSections.factory.fields).filter(([name]) => serviceFields.has(name));
       } else if (action === 'order-production') {
@@ -239,6 +243,8 @@ if (Astro.request.method === 'POST') {
     } else if (action === 'image') {
       const slot = imageSlots.find(item => item === (form.get('slot') ?? section));
       if (slot === 'about') savedAnchor = '#about-company-image';
+      if (slot === 'contact') savedAnchor = '#contact-image';
+      if (slot === 'home') savedAnchor = '#hero-copy';
       if (factory && slot) savedAnchor = '#' + slot + '-image';
       const imageKey = slot ? siteImageKey(slot) : null;
       const selection = form.get('image');
@@ -267,7 +273,11 @@ if (Astro.request.method === 'POST') {
       if (about || action === 'supply-services' || action === 'order-production' || action === 'stock-preparation' ||
           savedAnchor === '#factoryStock-image') await purgeCacheTags([CACHE_TAG.shell, CACHE_TAG.catalog]);
       else refreshStorefront(Astro.locals.cfContext);
-      return Astro.redirect(formUrl + savedSearch + '&saved=1' + (action === 'metrics' ? '#home-metrics' : savedAnchor), 303);
+      const homeSupplyReturn = factory && Astro.url.searchParams.get('editor') === 'home' &&
+        (action === 'supply-layout' || action === 'supply-services');
+      const target = homeSupplyReturn ? '/admin/site-content?section=home' +
+        (Astro.url.searchParams.get('focus') === 'supply-copy' ? '&focus=supply-copy' : '') : formUrl;
+      return Astro.redirect(target + savedSearch + '&saved=1' + (action === 'metrics' ? '#home-metrics' : savedAnchor), 303);
     }
     Astro.response.status = 400;
   } catch (cause) {
@@ -289,47 +299,43 @@ const audienceEdit = Astro.url.searchParams.get('audience-edit');
 const audienceCard = audience?.cards.find(card => card.id === audienceEdit);
 const audienceMedia = await factoryAudienceMedia(env.DB, audienceCard ? [audienceCard] : []);
 const factoryClosing = factory ? readFactoryClosing(settings ? settings.factoryClosingCta : await getSetting(env.DB, factoryClosingKey)) : null;
-const homeGroups = [
-  { id: 'hero-copy', title: '首屏与询价按钮', pattern: /^(eyebrow|hero|browseCta|quoteCta)|^(retail|wholesale|team|custom)Title$/ },
-  { id: 'listing-copy', title: '精选球衣与分类', pattern: /^(featured|category|emptyFeatured)/ },
-  { id: 'service-copy', title: '采购入口标题区', pattern: /^options/ },
-  { id: 'retail-order-copy', title: '采购入口 · 个人买家', pattern: /^retail(Label|CardTitle|Text|Button)$/ },
-  { id: 'wholesale-order-copy', title: '采购入口 · 企业买家', pattern: /^wholesale(Label|CardTitle|Text|Button)$/ },
-  { id: 'team-callout-copy', title: '球队采购与定制 · 右侧文案', pattern: /^teamCallout/ },
-  { id: 'team-needs-copy', title: '球队采购与定制 · 左侧需求', pattern: /^teamTag/ },
-  { id: 'supply-copy', title: '首页供应与质量 · 标题与详情链接', pattern: /^supply/ },
-  { id: 'process-copy', title: '订购流程', pattern: workflowFields },
-  { id: 'faq-copy', title: '常见问题', pattern: /^(faq|question|answer)/ },
-  { id: 'bottom-inquiry', title: '底部询盘设置', pattern: /^closing/ },
-  { id: 'page-seo', title: '首页 SEO', pattern: /^seo/ },
-];
-const contactGroups = [
-  { id: 'contact-hero', title: '联系页首屏与 SEO', pattern: /^(title|kicker|intro|seo)/ },
-  { id: 'contact-form', title: '询盘表单', pattern: /^(form|field|messagePlaceholder|chooseOption)/ },
-  { id: 'contact-info', title: '联系信息与运输方式', pattern: /^(info|contact|shipping|cta)/ },
-  { id: 'floating-contact', title: '悬浮联系入口', pattern: /^floating/ },
-  { id: 'contact-image', title: '社交分享图片', pattern: /^imageAlt$/ },
-];
 const factoryGallery = factory ? readFactoryGallery(settings ? settings.factoryGallery : await getSetting(env.DB, 'factory_gallery')) : null;
 const factoryHero = images.find(({ slot }) => slot === 'factory');
 const factoryWarehouse = images.find(({ slot }) => slot === 'factoryWarehouse');
 const legacyFactoryImages = images.filter(({ slot }) => isLegacyFactoryGallerySlot(slot));
 const fieldsFor = (group: { pattern: RegExp }) => fields.filter(([name]) => group.pattern.test(name));
-const groups = about ? aboutGroups : section === 'home' ? homeGroups : section === 'contact' ? contactGroups : null;
-const editorGroups = groups ? groups.map(group => ({
-  ...group, fields: fields.filter(([name]) => group.pattern.test(name)),
-})).filter(group => group.fields.length) : [{ id: 'page-copy', title: sectionInfo.label, fields }];
+const orderedGroups = aboutLayout ? [
+  ...aboutLayout.blocks.flatMap(row => {
+    const id = aboutGroups.blocks.find(block => block === row.id);
+    return id ? [{ ...aboutBlockGroups[id], aboutBlock: id, enabled: row.enabled }] : [];
+  }), aboutSeoGroup,
+] : pageGroups;
+const editorGroups = orderedGroups.map((group: ContentEditorGroup & { aboutBlock?: keyof typeof aboutBlockGroups; enabled?: boolean }) => {
+  const matching = fields.filter(([name]) => group.pattern?.test(name));
+  const block = group.aboutBlock;
+  const hidden = group.enabled === false ||
+    group.id === 'customer-cases' && settings?.showcaseCasesEnabled === false ||
+    group.id === 'customer-testimonials' && !testimonialSettings(settings?.testimonials).enabled ||
+    block === 'factory' && settings?.showcaseFactoryEnabled === false;
+  const prefix = block === 'highlights' ? 'highlight' : block === 'audience' ? 'point' : 'partnershipBenefit';
+  const itemRows = block === 'highlights' || block === 'audience' || block === 'partnership' ? aboutLayout?.[block] : undefined;
+  const rank = (name: string) => {
+    const index = group.order?.indexOf(name) ?? itemRows?.findIndex(({ id }) => name.startsWith(prefix + id)) ?? -1;
+    return itemRows ? index + 1 : index === -1 ? matching.length : index;
+  };
+  return { ...group, hidden, fields: matching.sort(([a], [b]) => rank(a) - rank(b)) };
+});
 const pageTitle = orderWorkflow ? '首页菜单' : bottomInquiry ? '底部询盘设置' : teamOrder ? '团队采购与定制'
   : supplyEntry ? '供应与质量 · 首页入口' : factory ? '供应与质量' : section === 'contact' ? '联系页面设置' : '网站内容';
 const fieldClass = 'mt-1 block w-full rounded-md border border-line bg-paper p-2.5 text-sm';
 const buttonClass = 'inline-flex min-h-10 items-center rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white';
 const descriptions: Record<SiteSection, string> = {
-  global: '调整五个主菜单的显示文字和页脚介绍。站点名称和 Logo 在「站点设置」修改。',
-  home: '编辑首屏、精选商品、分类、采购说明、供应介绍、询价流程、FAQ 和底部按钮。精选商品与分类来自已上架商品及分类库。',
-  products: '编辑目录介绍、SEO 和空列表文案。商品详情和图片可在「商品管理」编辑。',
+  global: '按前台顺序编辑全站页眉、主菜单和页脚。',
+  home: '首页编辑区按前台展示顺序排列。',
+  products: '依次编辑首屏、分类、商品列表和 SEO。',
   factory: '以下编辑区按供应详情页的展示顺序排列。首页专用设置在页面下方。',
-  about: '管理关于我们各模块的中文文案、图片、排序和显示设置。',
-  contact: '编辑联系页、表单按钮和运输信息。WhatsApp 号码在「WhatsApp 管理」修改，收到的表单在「询盘管理」查看。',
+  about: '编辑区跟随前台已保存的模块顺序。已隐藏的模块也可以编辑。',
+  contact: '依次编辑首屏、询盘表单、联系方式和分享设置。',
 };
 ---
 <AdminLayout title={pageTitle}
@@ -347,20 +353,11 @@ const descriptions: Record<SiteSection, string> = {
         href={'/admin/site-content?section=' + name}
         aria-current={name === section ? 'page' : undefined}>{item.label}</a>)}
     </nav>
-    {!focusedFields && <p class="text-sm text-muted">{descriptions[section]}</p>}
-    {teamOrder && <p class="text-sm text-muted">分别编辑首页团队采购模块的右侧文案和左侧需求标签。WhatsApp 联系方式沿用全站设置。</p>}
-    {supplyEntry && <a class="block text-sm underline" href="/admin/site-content?section=factory#factory-services">编辑首页四项服务</a>}
-    {metricsDraft && <a class="block text-sm underline" href="#home-metrics">首页数字指标</a>}
-    {canEditMetrics && hasHeroImageEditor && <a class="block text-sm underline" href="/admin/home-slides">管理首页首屏图</a>}
+    {!homeFocusGroups && <p class="text-sm text-muted">{descriptions[section]}</p>}
     <p class="text-sm text-muted">{factory
       ? '首屏、流程和库存准备文案支持中文输入并同步英文。图库、客户群体和底部询盘请在对应区块编辑。'
       : about ? '在此编辑中文文案。保存后，已修改的内容会自动同步到英文前台。'
       : '可填中文或英文。中文保存时自动生成英文文案，英文按原文显示。'}</p>
-    {section === 'products' && <div class="flex flex-wrap gap-4 text-sm">
-      <a class="underline" href="/admin/products">商品管理</a><a class="underline" href="/admin/categories">分类管理</a>
-    </div>}
-    {section === 'global' && <a class="block text-sm underline" href="/admin/settings">修改站点名称和 Logo</a>}
-    {section === 'contact' && <a class="block text-sm underline" href="/admin/whatsapp">修改全站 WhatsApp 号码</a>}
     {error ? <p role="alert" data-admin-mutation-error class="text-sm font-medium text-red-700">{error}</p> :
       Astro.url.searchParams.get('saved') === '1' && <p role="status" class="text-sm font-medium text-green-700">内容已保存。</p>}
     {(!factory || sync?.phase === 'pending' || sync?.phase === 'failed') && <form method="POST" data-admin-mutation action={formUrl} class="flex flex-wrap items-center gap-3 text-sm">
@@ -406,7 +403,10 @@ const descriptions: Record<SiteSection, string> = {
     </form>}
     {factoryGallery?.placement === 'beforeStock' && <FactoryGalleryEditor embedded />}
     {stockPreparation && <section id="stock-preparation" class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
-      <h2 class="font-semibold">库存准备模块</h2>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-semibold">库存准备模块</h2>
+        {!stockPreparation.enabled && <span class="text-sm text-muted">前台已隐藏</span>}
+      </div>
       <form method="POST" data-admin-mutation action={formUrl} class="space-y-4">
         <input type="hidden" name="_action" value="stock-preparation" />
         <div class="grid gap-4 sm:grid-cols-2">
@@ -475,94 +475,68 @@ const descriptions: Record<SiteSection, string> = {
     {factory && <section id="home-supply-settings" class="scroll-mt-4 space-y-3 border-t border-line pt-5" aria-labelledby="home-supply-heading">
       <h2 id="home-supply-heading" class="font-semibold">首页「供应与质量」设置</h2>
       <a class="inline-block text-sm text-brand underline" href="/admin/site-content?section=home&amp;focus=supply-copy#supply-copy">编辑首页供应模块的标题、介绍和详情链接</a>
-      <form id="factory-services" method="POST" data-admin-mutation action={formUrl} class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
-        <input type="hidden" name="_action" value="supply-services" />
-        <h2 class="font-semibold">首页四项服务</h2>
-        <div class="grid gap-4 sm:grid-cols-2">
-          {supplyServices.map(({ title, text }, index) => <fieldset class="min-w-0 space-y-3 rounded-lg border border-line p-3">
-            <legend class="px-2 text-sm font-bold">{index + 1}. {siteSections.factory.fields[title].zh}</legend>
-            <label class="block text-sm font-medium">标题
-              <input type="text" class={fieldClass} name={title} value={draft[title]} maxlength={siteSections.factory.fields[title].max} required />
-            </label>
-            <label class="block text-sm font-medium">介绍
-              <textarea rows="4" class={fieldClass} name={text} maxlength={siteSections.factory.fields[text].max} required>{draft[text]}</textarea>
-            </label>
-          </fieldset>)}
-        </div>
-        <div class="flex flex-wrap items-center gap-4">
-          <button class={buttonClass}>保存服务文案</button>
-          <a class="text-sm underline" href="/#supply-quality" target="_blank" rel="noopener">查看首页模块</a>
-          <a class="text-sm underline" href="/factory" target="_blank" rel="noopener">查看供应详情页</a>
-        </div>
-      </form>
-      {supplyLayout && <form id="factory-layout" method="POST" data-admin-mutation action={formUrl} class="space-y-4 rounded-xl border border-line bg-surface p-5">
-        <input type="hidden" name="_action" value="supply-layout" />
-        <h2 class="font-semibold">首页供应服务显示与排序</h2>
-        <p class="text-sm text-muted">数字越小越靠前。首页只显示供应首图，配图和替代文字在本页管理。</p>
-        <fieldset class="space-y-2">
-          <legend class="mb-2 text-sm font-bold">四项服务</legend>
-          {supplyLayout.services.map(({ id, enabled }, index) => {
-            const service = supplyServices.find(item => item.id === id)!;
-            return <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line p-2 text-sm">
-              <label><input type="checkbox" name={'service-enabled-' + id} value="1" checked={enabled} /> 显示 {draft[service.title]}</label>
-              <label>顺序 <input class="w-16 rounded-md border border-line p-1" type="number" name={'service-order-' + id}
-                min="1" max={supplyServices.length} required value={index + 1} /></label>
-            </div>;
-          })}
-        </fieldset>
-        {supplyLayout.gallery.map((slot, index) =>
-          <input type="hidden" name={'gallery-order-' + slot} value={index + 1} />
-        )}
-        <button class={buttonClass}>保存显示顺序</button>
-      </form>}
+      {supplyLayout && <HomeSupplyEditor action={formUrl} draft={draft} supplyLayout={supplyLayout} />}
     </section>}
-    {aboutLayout && <AboutLayoutEditor layout={aboutLayout} copy={readSiteCopy({ [siteCopyKey('about', locale)]: current ?? undefined }, 'about', locale)} action={formUrl} />}
-    {!factory && images.filter(({ slot }) => !(hasHeroImageEditor && slot === 'home')).map(image =>
-      <SiteContentImageEditor {...image} action={formUrl} />
-    )}
-    {!factory && <form method="POST" data-admin-mutation action={formUrl} class="space-y-5 rounded-xl border border-line bg-surface p-5">
-      <input type="hidden" name="_action" value="copy" />
-      {!orderWorkflow && <h2 class="font-semibold">{sectionInfo.label}</h2>}
-      {editorGroups.length > 1 && <nav aria-label="页面编辑区块" class="flex flex-wrap gap-2">
-        {editorGroups.map(group => <a class="rounded-md border border-line bg-paper px-3 py-1 text-xs font-medium hover:border-brand" href={'#' + group.id}>{group.title}</a>)}
-      </nav>}
-      {editorGroups.map(group => <fieldset id={group.id} class="scroll-mt-4 rounded-lg border border-line p-4">
-        <legend class="px-2 text-sm font-bold">{group.title}</legend>
-        {group.id === 'about-company-copy' && <div class="mb-4 flex flex-wrap items-start justify-between gap-2 text-sm text-muted">
-          <p>简介适合用一句话概括业务。正文段落之间空一行，前台会分段显示。</p>
-          <a class="underline" href="#about-company-image">更换工厂图片</a>
-        </div>}
-        {group.id === 'about-showcase-copy' && <a class="mb-3 inline-block text-sm underline" href="/admin/showcase?section=factory">管理三个展示项的图片、双语文案、排序和图文方向</a>}
-        <div class="grid gap-4 sm:grid-cols-2">
-        {group.fields.map(([name, field]) => <label class:list={['block text-sm font-medium', (field.max > 160 || group.id === 'about-company-copy' && name === 'imageAlt') && 'sm:col-span-2']}>{field.label}
-          {field.max > 160 && name !== 'contactEmail' ? <textarea rows={group.id === 'about-company-copy' && name === 'body' ? 7 : 3} class={fieldClass} name={name} maxlength={field.max} required={!('optional' in field && field.optional)}>{draft[name]}</textarea> :
-            <input type={name === 'contactEmail' ? 'email' : 'text'} class={fieldClass} name={name} value={draft[name]} maxlength={field.max}
-              required={!('optional' in field && field.optional)} />}
-        </label>)}
+    {!factory && editorGroups.map(group => {
+      const at = group.id;
+      const image = at === 'about-company-copy' ? images.find(item => item.slot === 'about')
+        : at === 'contact-image' ? images.find(item => item.slot === 'contact')
+        : at === 'hero-copy' && !hasHeroImageEditor ? images.find(item => item.slot === 'home') : undefined;
+      const block = group.aboutBlock;
+      const aboutControls = block === 'banner' || block === 'closing' || block === 'highlights' || block === 'audience' || block === 'partnership' ? block : null;
+      return <section id={at} aria-labelledby={at + '-heading'} class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id={at + '-heading'} class="font-semibold">{group.title}</h2>
+          {group.hidden && <span class="text-sm text-muted">前台已隐藏</span>}
         </div>
-        {about && <button class={buttonClass + ' mt-4'} name="group" value={group.id} formnovalidate>保存{group.title}</button>}
-        {group.id === 'hero-copy' && metricsDraft && <section id="home-metrics" class="mt-5 scroll-mt-4 space-y-4 border-t border-line pt-5">
-          <input type="hidden" name="metricsBaseline" value={metricsBaseline} />
-          <h3 class="font-semibold">首页数字指标</h3>
-          <p class="text-sm text-muted">{storedMetrics == null
-            ? '当前使用站点实际统计。修改指标并保存后使用你填写的值。'
-            : '和首屏文案一起通过「保存并同步前台」更新。'}</p>
-          <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="metricsEnabled" value="1" checked={metricsDraft.enabled} /> 在首页显示数字指标</label>
-          <div class="grid gap-3">
-            {Array.from({ length: homeMetricSlots }, (_, i) => {
-              const metric = metricsDraft?.items[i];
-              return <fieldset class="grid gap-3 rounded-lg border border-line px-3 pb-3 sm:grid-cols-[1.5fr_1fr_1fr]">
-                <legend class="px-1 text-xs font-semibold text-muted">指标 {i + 1}</legend>
-                <label class="text-sm">显示名称<input class={fieldClass} name={'metricLabel' + i} maxlength="48" value={metric?.sourceLabel} /></label>
-                <label class="text-sm">数字<input class={fieldClass} name={'metricValue' + i} inputmode="decimal" pattern="[0-9]{1,6}(\.[0-9]{1,2})?" maxlength="9" value={metric?.value} /></label>
-                <label class="text-sm">单位／后缀（可选）<input class={fieldClass} name={'metricSuffix' + i} maxlength="12" value={metric?.sourceSuffix} /></label>
-              </fieldset>;
-            })}
+        {(group.links?.length || at === 'hero-copy' && hasHeroImageEditor || at === 'supply-copy') && <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          {group.links?.map(({ href, label }) => <a class="text-brand underline" href={href}>{label}</a>)}
+          {at === 'hero-copy' && hasHeroImageEditor && <a class="text-brand underline" href="/admin/home-slides">管理首页首屏图与轮播</a>}
+          {at === 'supply-copy' && <a class="text-brand underline" href="/admin/site-content?section=factory#factory-image">管理共用的供应首图</a>}
+        </div>}
+        {at === 'about-company-copy' && <p class="text-sm text-muted">正文段落之间空一行，前台会分段显示。</p>}
+        {group.fields.length > 0 && <form method="POST" data-admin-mutation action={formUrl} class="space-y-4">
+          <input type="hidden" name="_action" value="copy" />
+          <input type="hidden" name="group" value={at} />
+          <div class="grid gap-4 sm:grid-cols-2">
+            {group.fields.map(([name, field]) => <label class:list={['block text-sm font-medium', (field.max > 160 || at === 'about-company-copy' && name === 'imageAlt') && 'sm:col-span-2']}>{field.label}
+              {field.max > 160 && name !== 'contactEmail' ? <textarea rows={at === 'about-company-copy' && name === 'body' ? 7 : 3} class={fieldClass} name={name} maxlength={field.max} required={!('optional' in field && field.optional)}>{draft[name]}</textarea> :
+                <input type={name === 'contactEmail' ? 'email' : 'text'} class={fieldClass} name={name} value={draft[name]} maxlength={field.max}
+                  required={!('optional' in field && field.optional)} />}
+            </label>)}
           </div>
-        </section>}
-      </fieldset>)}
-      {!about && <button class={buttonClass}>保存并同步前台</button>}
-    </form>}
+          {group.id === 'hero-copy' && metricsDraft && <section id="home-metrics" class="scroll-mt-4 space-y-4 border-t border-line pt-4">
+            <input type="hidden" name="metricsBaseline" value={metricsBaseline} />
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-semibold">首页数字指标</h3>
+              {!metricsDraft.enabled && <span class="text-sm text-muted">前台已隐藏</span>}
+            </div>
+            <p class="text-sm text-muted">{storedMetrics == null
+              ? '当前使用站点实际统计。修改指标并保存后使用你填写的值。'
+              : '与首屏文案一同保存。'}</p>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="metricsEnabled" value="1" checked={metricsDraft.enabled} /> 在首页显示数字指标</label>
+            <div class="grid gap-3">
+              {Array.from({ length: homeMetricSlots }, (_, i) => {
+                const metric = metricsDraft?.items[i];
+                return <fieldset class="grid gap-3 rounded-lg border border-line px-3 pb-3 sm:grid-cols-[1.5fr_1fr_1fr]">
+                  <legend class="px-1 text-xs font-semibold text-muted">指标 {i + 1}</legend>
+                  <label class="text-sm">显示名称<input class={fieldClass} name={'metricLabel' + i} maxlength="48" value={metric?.sourceLabel} /></label>
+                  <label class="text-sm">数字<input class={fieldClass} name={'metricValue' + i} inputmode="decimal" pattern="[0-9]{1,6}(\.[0-9]{1,2})?" maxlength="9" value={metric?.value} /></label>
+                  <label class="text-sm">单位／后缀（可选）<input class={fieldClass} name={'metricSuffix' + i} maxlength="12" value={metric?.sourceSuffix} /></label>
+                </fieldset>;
+              })}
+            </div>
+          </section>}
+          <button class={buttonClass}>保存{group.title}</button>
+        </form>}
+        {image && <SiteContentImageEditor {...image} label={at === 'contact-image' ? '联系页分享图片' : image.label} action={formUrl} inset />}
+        {aboutLayout && aboutCopy && aboutControls && <AboutLayoutEditor layout={aboutLayout} copy={aboutCopy} action={formUrl} part={aboutControls} />}
+        {at === 'supply-copy' && supplyLayout && homeSupplyCopy && <HomeSupplyEditor
+          action={'/admin/site-content?section=factory&editor=home' + (supplyEntry ? '&focus=supply-copy' : '')}
+          draft={homeSupplyCopy} supplyLayout={supplyLayout} />}
+      </section>;
+    })}
+    {aboutLayout && aboutCopy && <AboutLayoutEditor layout={aboutLayout} copy={aboutCopy} action={formUrl} part="blocks" />}
   </div>
 </AdminLayout>
 

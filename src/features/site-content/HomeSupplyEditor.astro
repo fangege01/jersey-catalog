@@ -1,0 +1,55 @@
+---
+import { siteSections } from './copy';
+import { supplyServices, type readSupplyLayout } from './supply';
+interface Props {
+  action: string;
+  draft: Record<string, string>;
+  supplyLayout: ReturnType<typeof readSupplyLayout>;
+}
+const { action: formUrl, draft, supplyLayout } = Astro.props;
+const orderedServices = supplyLayout.services.map(({ id, enabled }) => ({
+  ...supplyServices.find(service => service.id === id)!, enabled,
+}));
+const fieldClass = 'mt-1 block w-full rounded-md border border-line bg-paper p-2.5 text-sm';
+const buttonClass = 'inline-flex min-h-10 items-center rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white';
+---
+<form id="factory-services" method="POST" data-admin-mutation action={formUrl} class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
+  <input type="hidden" name="_action" value="supply-services" />
+  <h2 class="font-semibold">首页四项服务</h2>
+  <div class="grid gap-4 sm:grid-cols-2">
+    {orderedServices.map(({ title, text, enabled }, index) => <fieldset class="min-w-0 space-y-3 rounded-lg border border-line p-3">
+      <legend class="px-2 text-sm font-bold">{index + 1}. {siteSections.factory.fields[title].zh}{!enabled && '（前台已隐藏）'}</legend>
+      <label class="block text-sm font-medium">标题
+        <input type="text" class={fieldClass} name={title} value={draft[title]} maxlength={siteSections.factory.fields[title].max} required />
+      </label>
+      <label class="block text-sm font-medium">介绍
+        <textarea rows="4" class={fieldClass} name={text} maxlength={siteSections.factory.fields[text].max} required>{draft[text]}</textarea>
+      </label>
+    </fieldset>)}
+  </div>
+  <div class="flex flex-wrap items-center gap-4">
+    <button class={buttonClass}>保存服务文案</button>
+    <a class="text-sm underline" href="/#supply-quality" target="_blank" rel="noopener">查看首页模块</a>
+    <a class="text-sm underline" href="/factory" target="_blank" rel="noopener">查看供应详情页</a>
+  </div>
+</form>
+<form id="factory-layout" method="POST" data-admin-mutation action={formUrl} class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
+  <input type="hidden" name="_action" value="supply-layout" />
+  <h2 class="font-semibold">首页供应服务显示与排序</h2>
+  <p class="text-sm text-muted">数字越小越靠前。首页与供应详情页共用首图。</p>
+  <fieldset class="space-y-2">
+    <legend class="mb-2 text-sm font-bold">四项服务</legend>
+    {supplyLayout.services.map(({ id, enabled }, index) => {
+      const service = supplyServices.find(item => item.id === id)!;
+      return <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line p-2 text-sm">
+        <label><input type="checkbox" name={'service-enabled-' + id} value="1" checked={enabled} /> 显示 {draft[service.title]}</label>
+        <label>顺序 <input class="w-16 rounded-md border border-line p-1" type="number" name={'service-order-' + id}
+          min="1" max={supplyServices.length} required value={index + 1} /></label>
+      </div>;
+    })}
+  </fieldset>
+  {supplyLayout.gallery.map((slot, index) =>
+    <input type="hidden" name={'gallery-order-' + slot} value={index + 1} />
+  )}
+  <button class={buttonClass}>保存显示顺序</button>
+</form>

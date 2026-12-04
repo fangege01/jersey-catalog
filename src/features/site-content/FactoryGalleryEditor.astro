@@ -42,7 +42,8 @@ const options = [
 <section class="space-y-3" aria-label="供应流程图库管理" id={embedded ? 'factory-gallery' : undefined}>
   {embedded && <div class="flex flex-wrap items-center justify-between gap-3">
     <h2 class="font-semibold">供应流程图库（Inside Our Supply Process）</h2>
-    <a class="text-sm underline" href="/factory#factory-media" target="_blank" rel="noopener">查看前台模块</a>
+    {!gallery.enabled ? <span class="text-sm text-muted">前台已隐藏</span>
+      : <a class="text-sm underline" href="/factory#factory-media" target="_blank" rel="noopener">查看前台模块</a>}
   </div>}
   {error && <p role="alert" data-admin-mutation-error class="text-sm text-red-700">{error}</p>}
   {success && <p role="status" class="text-sm text-brand">{success}</p>}

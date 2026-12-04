@@ -1,8 +1,13 @@
 ---
-import { aboutBlocks, aboutButtonOptions, aboutIcons, type AboutIcon, type readAboutLayout } from './aboutLayout';
+import { aboutBlocks, aboutButtonOptions, aboutIcons, aboutModuleControls, type AboutIcon, type readAboutLayout } from './aboutLayout';
 import type { SiteCopy } from './copy';
-interface Props { layout: ReturnType<typeof readAboutLayout>; copy: SiteCopy<'about'>; action: string; }
-const { layout, copy, action } = Astro.props;
+interface Props {
+  layout: ReturnType<typeof readAboutLayout>;
+  copy: SiteCopy<'about'>;
+  action: string;
+  part: 'blocks' | 'highlights' | 'partnership' | 'audience' | keyof typeof aboutModuleControls;
+}
+const { layout, copy, action, part } = Astro.props;
 const groups = [
   { group: 'blocks', title: '页面模块 · 排序和显隐', labels: Object.values(aboutBlocks) },
   { group: 'highlights', title: '企业实力 · 排序和显隐', labels: [copy.highlight1Title, copy.highlight2Title, copy.highlight3Title, copy.highlight4Title] },
@@ -14,16 +19,17 @@ const links = [
   { key: 'closingLink', label: '底部询价 · 联系按钮网址' },
   { key: 'productsLink', label: '底部询价 · 商品目录网址' },
 ] as const;
+const controls = part === 'banner' || part === 'closing' ? aboutModuleControls[part] : null;
 const button = 'rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white';
 ---
-<section id="about-layout" class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
-  <h2 class="font-semibold">页面展示设置（中英文共用）</h2>
-  <p class="text-sm text-muted">数字越小越靠前。同组顺序须各不相同。工厂、企业资料和定制卡片的顺序在「工厂展示」内管理。</p>
-  {groups.map(({ group, title, labels }) => <details class="rounded-lg border border-line bg-paper p-3" open={group === 'blocks'}>
+<div id={part === 'blocks' ? 'about-layout' : undefined} class:list={['scroll-mt-4 space-y-4', part === 'blocks' && 'rounded-xl border border-line bg-surface p-5']}>
+  {part === 'blocks' && <p class="text-sm text-muted">排序和显隐适用于中英文页面，保存后文案编辑区也会按新顺序排列。</p>}
+  {groups.filter(({ group }) => part === group).map(({ group, title, labels }) => <details class="rounded-lg border border-line bg-paper p-3" open={group === 'blocks'}>
     <summary class="cursor-pointer text-sm font-semibold">{title}</summary>
     <form method="POST" data-admin-mutation action={action} class="mt-3 space-y-3">
       <input type="hidden" name="_action" value="about-layout" />
       <input type="hidden" name="group" value={group} />
+      <p class="text-sm text-muted">数字越小越靠前，同组顺序须各不相同。</p>
       {layout[group].map(({ id, enabled }, index) => {
         const label = group === 'blocks' ? aboutBlocks[id as keyof typeof aboutBlocks] : labels[Number(id) - 1];
         return <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2 text-sm">
@@ -40,25 +46,19 @@ const button = 'rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white';
       <button class={button}>保存{title}</button>
     </form>
   </details>)}
-  <form id="about-button-visibility" method="POST" data-admin-mutation action={action} class="space-y-3 rounded-lg border border-line bg-paper p-3">
-    <input type="hidden" name="_action" value="about-layout" />
-    <input type="hidden" name="group" value="buttons" />
-    <h3 class="text-sm font-semibold">顶部品牌 Banner 与底部采购询价按钮</h3>
-    {Object.entries(aboutButtonOptions).map(([name, option]) => <label class="block text-sm">
-      <input type="checkbox" name={name} value="1" checked={layout[name as keyof typeof aboutButtonOptions]} /> {option.label}
-    </label>)}
-    <button class={button}>保存按钮显示设置</button>
-  </form>
-  <details class="rounded-lg border border-line bg-paper p-3">
-    <summary class="cursor-pointer text-sm font-semibold">Banner 与底部按钮链接</summary>
+  {controls && <details id={part === 'banner' ? 'about-button-visibility' : undefined} class="rounded-lg border border-line bg-paper p-3">
+    <summary class="cursor-pointer text-sm font-semibold">按钮显示和链接</summary>
     <p class="mt-2 text-sm text-muted">留空使用全站 WhatsApp 和商品目录设置。可填写站内路径或 HTTPS 链接。</p>
     <form method="POST" data-admin-mutation action={action} class="mt-3 space-y-3">
       <input type="hidden" name="_action" value="about-layout" />
-      <input type="hidden" name="group" value="links" />
-      {links.map(({ key, label }) => <label class="block text-sm">{label}
+      <input type="hidden" name="group" value={part} />
+      {controls.buttons.map(name => <label class="block text-sm">
+        <input type="checkbox" name={name} value="1" checked={layout[name]} /> {aboutButtonOptions[name].label}
+      </label>)}
+      {links.filter(({ key }) => controls.links.some(name => name === key)).map(({ key, label }) => <label class="block text-sm">{label}
         <input class="mt-1 block w-full rounded border border-line p-2" name={key} value={layout[key]} maxlength="350" />
       </label>)}
-      <button class={button}>保存按钮链接</button>
+      <button class={button}>保存按钮设置</button>
     </form>
-  </details>
-</section>
+  </details>}
+</div>

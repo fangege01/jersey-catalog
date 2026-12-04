@@ -18,7 +18,10 @@ const secondary = 'rounded-md border border-line bg-paper px-3 py-2 text-sm hove
 const panel = 'scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5';
 ---
 <section id="factory-audience" class={panel} aria-labelledby="factory-audience-heading">
-  <h2 id="factory-audience-heading" class="font-semibold">客户群体管理</h2>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 id="factory-audience-heading" class="font-semibold">客户群体管理</h2>
+    {!audience.enabled && <span class="text-sm text-muted">前台已隐藏</span>}
+  </div>
   <form method="POST" action={action} data-admin-mutation class="space-y-3">
     <input type="hidden" name="_action" value="audience-settings" />
     <label class="block text-sm"><input type="checkbox" name="enabled" value="1" checked={audience.enabled} /> 显示客户群体模块</label>
