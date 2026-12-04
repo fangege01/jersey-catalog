@@ -14,6 +14,8 @@ import { libraryImageLabel } from '../../../features/media/seoName';
 import { assignMediaCategory, mediaCategoryId } from '../../../features/media/categories';
 import { mediaLibraryReturn } from '../../../features/media/libraryReturn';
 import { uploadMedia, validateUpload } from '../../../features/media/upload';
+import { readImageDimensions } from '../../../features/media/dimensions';
+import { productImageFormat } from '../../../features/products/webp';
 import { optimizeUpload } from '../../../features/products/imageOptimize';
 import { prewarmImageTransforms } from '../../../features/products/image';
 import { getSetting } from '../../../features/settings/db';
@@ -120,6 +122,8 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
       : redirect(mediaLibraryReturn(form, { error: msg }), 303);
 
   if (files.length === 0) return fail('请至少选择一张图片。');
+  const galleryUpload = form.get('gallery_upload') === '1';
+  if (galleryUpload && files.length !== 1) return fail('每次请选择一张图库图片。');
   const uploadCategory = String(form.get('upload_category') ?? '');
   const categoryId = mediaCategoryId(uploadCategory);
   if (uploadCategory && (!categoryId || !(await env.DB.prepare('SELECT 1 FROM media_categories WHERE id=?').bind(categoryId).first()))) {
@@ -135,6 +139,12 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
   for (const file of files) {
     const err = validateUpload(file);
     if (err) return fail(err);
+    if (galleryUpload) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (file.type !== 'image/webp' || productImageFormat(bytes) !== 'image/webp' || !readImageDimensions(bytes)) {
+        return fail('请选择有效的图库 WebP 图片。');
+      }
+    }
   }
 
   const uploaded = [];
@@ -142,7 +152,7 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
   for (const [position, file] of files.entries()) {
     const label = libraryImageLabel(file.name, seoName);
     const media = await uploadMedia(env.DB, getStorage(), await optimizeUpload(file), file.name, label,
-      seoName && files.length > 1 ? position : undefined);
+      seoName && files.length > 1 ? position : undefined, { deduplicateGallery: galleryUpload });
     uploaded.push({
       // med_ public ID — never the row id.
       id: media.public_id,

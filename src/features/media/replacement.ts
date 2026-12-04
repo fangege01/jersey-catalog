@@ -33,7 +33,7 @@ export async function replaceLibraryImage(db: D1Database, storage: StorageProvid
       .bind(oldUrl, newUrl, oldLocal, newLocal, media.id, newKey);
   };
   const [updated] = await db.batch([
-    db.prepare(`UPDATE media SET image_key=?,original_name=?,mime_type=?,size_bytes=?,width=?,height=?
+    db.prepare(`UPDATE media SET image_key=?,original_name=?,mime_type=?,size_bytes=?,width=?,height=?,gallery_upload_sha256=NULL
       WHERE id=? AND image_key=?`).bind(newKey, originalName, file.type, file.size, size.width, size.height, media.id, oldKey),
     swap('UPDATE products SET image_key=? WHERE image_key=?'),
     db.prepare(`UPDATE product_images SET image_key=?,seo_alias=NULL,content_sha256=? WHERE image_key=? AND ${guard}`)

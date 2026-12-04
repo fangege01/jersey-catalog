@@ -163,6 +163,9 @@ try {
   const imageAliasMigration = await readFile(new URL('../../migrations/0058_product_image_filename.sql', import.meta.url), 'utf8');
   for (const sql of imageAliasMigration.split(';').map(sql => sql.trim()).filter(Boolean)) await db.prepare(sql).run();
 
+  const galleryMigration = await readFile(new URL('../../migrations/0069_factory_supply_gallery.sql', import.meta.url), 'utf8');
+  for (const sql of galleryMigration.split(';').map(sql => sql.trim()).filter(Boolean)) await db.prepare(sql).run();
+
   const newMedia = async (key, name = key) =>
     createMediaRecord(db, {
       image_key: key,
@@ -248,6 +251,18 @@ try {
     assert.equal(found.length, 1, 'media row missing');
   });
 
+  await check('concurrent identical gallery uploads reuse one row and one object', async () => {
+    const storage = fakeStorage();
+    const file = pngSized(721, 483);
+    const names = ['first.png', 'second.png'];
+    const gallery = await Promise.all(names.map(name =>
+      uploadMedia(db, storage, file, name, undefined, undefined, { deduplicateGallery: true })));
+    assert.equal(gallery[0].id, gallery[1].id);
+    assert.equal(storage.objects.size, 1);
+    const regular = await uploadMedia(db, storage, file, 'regular.png');
+    assert.notEqual(regular.id, gallery[0].id, 'regular uploads must preserve existing behavior');
+  });
+
   await check('a failing D1 insert deletes the object it just wrote', async () => {
     const storage = fakeStorage();
     const before = await countMedia(db);
@@ -303,6 +318,19 @@ try {
     await db.prepare("INSERT INTO pages (id, title, slug) VALUES (1, 'About', 'about')").run();
     await syncPageMedia(db, 1, [m.id]);
     assert.equal(await deleteMediaRecord(db, m.id), null);
+  });
+
+  await check('even an inactive Factory gallery association protects media and reports its ALT', async () => {
+    const m = await newMedia('media/gallery-usage.png');
+    const item = await db.prepare(`INSERT INTO factory_gallery_items (image_id,title_en,body_en,alt_en,position)
+      VALUES (?,'Gallery production','','Independent ALT',100) RETURNING id`).bind(m.id).first();
+    const usage = await mediaUsage(db, m.id);
+    assert.equal(isUnused(usage), false);
+    assert.deepEqual(usage.factoryGallery, [{ id: item.id, title: 'Gallery production' }]);
+    assert.deepEqual(usage.alts, ['Independent ALT']);
+    assert.equal(await deleteMediaRecord(db, m.id), null);
+    await db.prepare('UPDATE factory_gallery_items SET image_id=NULL WHERE id=?').bind(item.id).run();
+    assert.equal(await deleteMediaRecord(db, m.id), m.image_key);
   });
 
   await check('media used as the logo cannot be deleted', async () => {
