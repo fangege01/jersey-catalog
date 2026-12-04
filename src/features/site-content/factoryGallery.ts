@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { parseMediaLibraryId } from '../media/libraryId';
 
 export const factoryGalleryAdminPath = '/admin/factory-gallery';
+export const factoryGalleryContentPath = '/admin/site-content?section=factory';
 export const galleryBackgrounds = { mint: '浅薄荷绿', white: '白色' } as const;
 export const galleryLayouts = { grid: '桌面双列', single: '桌面单列' } as const;
 export const galleryPlacements = { beforeStock: '订单生产之后', afterStock: '库存准备之后', afterAudience: '客户介绍之后' } as const;

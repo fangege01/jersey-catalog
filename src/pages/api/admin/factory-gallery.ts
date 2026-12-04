@@ -3,20 +3,21 @@ import { env } from 'cloudflare:workers';
 import { refreshStorefront } from '../../../features/i18n/englishSettings';
 import { setSetting } from '../../../features/settings/db';
 import {
-  factoryGalleryAdminPath, galleryConfigFromForm, galleryItemId, saveFactoryGalleryItem,
+  factoryGalleryAdminPath, factoryGalleryContentPath, galleryConfigFromForm, galleryItemId, saveFactoryGalleryItem,
 } from '../../../features/site-content/factoryGallery';
 
 export const POST: APIRoute = async ({ request, redirect, locals }) => {
   const form = await request.formData();
   const action = form.get('action');
   const id = galleryItemId(form.get('id'));
-  const edit = id ? `?edit=${id}#gallery-editor` : '?edit=new#gallery-editor';
+  const embedded = form.get('returnToFactory') === '1';
+  const edit = (value: number | 'new') => (embedded ? '&gallery-edit=' : '?edit=') + value + '#gallery-editor';
   const result = (kind: 'error' | 'success', message: string, target: string) => {
-    const url = new URL(factoryGalleryAdminPath + target, request.url);
+    const url = new URL((embedded ? factoryGalleryContentPath : factoryGalleryAdminPath) + target, request.url);
     url.searchParams.set(kind, message);
     return redirect(url.pathname + url.search + url.hash, 303);
   };
-  const failureTarget = action === 'settings' ? '#gallery-settings' : edit;
+  const failureTarget = action === 'settings' ? '#gallery-settings' : edit(id ?? 'new');
   try {
     let message: string;
     let target: string;
@@ -35,7 +36,7 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
       const saved = await saveFactoryGalleryItem(env.DB, form, action === 'create' ? null : id);
       if ('error' in saved) return result('error', saved.error, failureTarget);
       message = action === 'create' ? '展示项目已新增。' : '展示项目已保存。';
-      target = `?edit=${saved.id}#gallery-editor`;
+      target = edit(saved.id);
     } else {
       return result('error', '无效的图库操作，请刷新后重试。', failureTarget);
     }

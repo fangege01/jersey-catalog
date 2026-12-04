@@ -2,6 +2,10 @@
 import { env } from 'cloudflare:workers';
 import FactoryAudienceEditor from '../../features/site-content/FactoryAudienceEditor.astro';
 import FactoryClosingEditor from '../../features/site-content/FactoryClosingEditor.astro';
+import FactoryGalleryEditor from '../../features/site-content/FactoryGalleryEditor.astro';
+import FactoryCopyEditor from '../../features/site-content/FactoryCopyEditor.astro';
+import SiteContentImageEditor from '../../features/site-content/SiteContentImageEditor.astro';
+import { readFactoryGallery } from '../../features/site-content/factoryGallery';
 import { factoryAudienceActions, factoryAudienceKey, factoryAudienceMedia, readFactoryAudience, saveFactoryAudience } from '../../features/site-content/factoryAudience';
 import { factoryClosingFromForm, factoryClosingKey, readFactoryClosing } from '../../features/site-content/factoryClosing';
 import AdminLayout from '../../layouts/AdminLayout.astro';
@@ -95,6 +99,12 @@ const aboutGroups = [
   { id: 'about-closing-copy', title: '底部采购询价', pattern: /^(closingTitle|closingIntro|cta|productsCta)$/ },
   { id: 'about-seo-copy', title: '搜索优化', pattern: /^(seoTitle|seoDescription)$/ },
 ];
+const factoryGroups = {
+  hero: { id: 'factory-hero', title: '首屏文案', pattern: /^(title|intro|imageAlt)$/ },
+  warehouse: { id: 'factory-warehouse-alt', title: '仓库图片替代文字', pattern: /^warehouseAlt$/ },
+  legacy: { id: 'factory-legacy-alt', title: '旧配图替代文字', pattern: /^factoryGallery[23]Alt$/ },
+  seo: { id: 'factory-seo', title: '页面 SEO', pattern: /^seo/ },
+};
 const previous: Record<string, string> = readSiteCopy({ [key]: current ?? undefined }, section, locale);
 let draft: Record<string, string> = previous;
 let error = '';
@@ -154,8 +164,8 @@ if (Astro.request.method === 'POST') {
       }
     } else if (action === 'copy' || action === 'retry-english' ||
         (factory && (action === 'supply-services' || action === 'order-production' || action === 'stock-preparation'))) {
-      const selected = about && action === 'copy' ? form.get('group') : null;
-      const group = aboutGroups.find(item => item.id === selected);
+      const selected = (about || factory) && action === 'copy' ? form.get('group') : null;
+      const group = (factory ? Object.values(factoryGroups) : aboutGroups).find(item => item.id === selected);
       if (selected && !group) error = '无法识别要保存的区块。';
       if (group) savedAnchor = '#' + group.id;
       if (action === 'supply-services') savedAnchor = '#factory-services';
@@ -300,12 +310,12 @@ const contactGroups = [
   { id: 'floating-contact', title: '悬浮联系入口', pattern: /^floating/ },
   { id: 'contact-image', title: '社交分享图片', pattern: /^imageAlt$/ },
 ];
-const factoryGroups = [
-  { id: 'factory-hero', title: '详情页基本信息', pattern: /^(title|intro|cta|quoteLabel)$/ },
-  { id: 'factory-gallery', title: '首图与配图替代文字', pattern: /^(imageAlt|warehouseAlt|factoryGallery[23]Alt)$/ },
-  { id: 'factory-seo', title: '详情页 SEO', pattern: /^seo/ },
-];
-const groups = about ? aboutGroups : section === 'home' ? homeGroups : section === 'contact' ? contactGroups : section === 'factory' ? factoryGroups : null;
+const factoryGallery = factory ? readFactoryGallery(settings ? settings.factoryGallery : await getSetting(env.DB, 'factory_gallery')) : null;
+const factoryHero = images.find(({ slot }) => slot === 'factory');
+const factoryWarehouse = images.find(({ slot }) => slot === 'factoryWarehouse');
+const legacyFactoryImages = images.filter(({ slot }) => isLegacyFactoryGallerySlot(slot));
+const fieldsFor = (group: { pattern: RegExp }) => fields.filter(([name]) => group.pattern.test(name));
+const groups = about ? aboutGroups : section === 'home' ? homeGroups : section === 'contact' ? contactGroups : null;
 const editorGroups = groups ? groups.map(group => ({
   ...group, fields: fields.filter(([name]) => group.pattern.test(name)),
 })).filter(group => group.fields.length) : [{ id: 'page-copy', title: sectionInfo.label, fields }];
@@ -317,7 +327,7 @@ const descriptions: Record<SiteSection, string> = {
   global: '调整五个主菜单的显示文字和页脚介绍。站点名称和 Logo 在「站点设置」修改。',
   home: '编辑首屏、精选商品、分类、采购说明、供应介绍、询价流程、FAQ 和底部按钮。精选商品与分类来自已上架商品及分类库。',
   products: '编辑目录介绍、SEO 和空列表文案。商品详情和图片可在「商品管理」编辑。',
-  factory: '管理供应详情页、首页四项服务和实拍图片。服务排序与显隐只作用于首页展示。',
+  factory: '以下编辑区按供应详情页的展示顺序排列。首页专用设置在页面下方。',
   about: '管理关于我们各模块的中文文案、图片、排序和显示设置。',
   contact: '编辑联系页、表单按钮和运输信息。WhatsApp 号码在「WhatsApp 管理」修改，收到的表单在「询盘管理」查看。',
 };
@@ -339,17 +349,12 @@ const descriptions: Record<SiteSection, string> = {
     </nav>
     {!focusedFields && <p class="text-sm text-muted">{descriptions[section]}</p>}
     {teamOrder && <p class="text-sm text-muted">分别编辑首页团队采购模块的右侧文案和左侧需求标签。WhatsApp 联系方式沿用全站设置。</p>}
-    {factory && <div class="flex flex-wrap gap-4 text-sm">
-      <a class="font-semibold text-brand underline" href="/admin/factory-gallery">管理供应流程图库</a>
-      <a class="font-semibold text-brand underline" href="#factory-audience">客户群体管理</a>
-      <a class="font-semibold text-brand underline" href="#factory-closing-cta">底部询盘设置</a>
-      <a class="underline" href="/admin/site-content?section=home&amp;focus=supply-copy">编辑首页供应模块的标题、介绍和详情链接</a>
-    </div>}
     {supplyEntry && <a class="block text-sm underline" href="/admin/site-content?section=factory#factory-services">编辑首页四项服务</a>}
     {metricsDraft && <a class="block text-sm underline" href="#home-metrics">首页数字指标</a>}
     {canEditMetrics && hasHeroImageEditor && <a class="block text-sm underline" href="/admin/home-slides">管理首页首屏图</a>}
-    <p class="text-sm text-muted">{about || factory
-      ? '在此编辑中文文案。保存后，已修改的内容会自动同步到英文前台。'
+    <p class="text-sm text-muted">{factory
+      ? '首屏、流程和库存准备文案支持中文输入并同步英文。图库、客户群体和底部询盘请在对应区块编辑。'
+      : about ? '在此编辑中文文案。保存后，已修改的内容会自动同步到英文前台。'
       : '可填中文或英文。中文保存时自动生成英文文案，英文按原文显示。'}</p>
     {section === 'products' && <div class="flex flex-wrap gap-4 text-sm">
       <a class="underline" href="/admin/products">商品管理</a><a class="underline" href="/admin/categories">分类管理</a>
@@ -358,12 +363,7 @@ const descriptions: Record<SiteSection, string> = {
     {section === 'contact' && <a class="block text-sm underline" href="/admin/whatsapp">修改全站 WhatsApp 号码</a>}
     {error ? <p role="alert" data-admin-mutation-error class="text-sm font-medium text-red-700">{error}</p> :
       Astro.url.searchParams.get('saved') === '1' && <p role="status" class="text-sm font-medium text-green-700">内容已保存。</p>}
-    {factory && <nav aria-label="供应与质量编辑区块" class="flex flex-wrap gap-4 text-sm">
-      <a class="underline" href="#order-production">编辑订单流程</a>
-      <a class="underline" href="#stock-preparation">编辑库存准备</a>
-      <a class="underline" href="#factory-services">编辑首页四项服务文案</a>
-    </nav>}
-    <form method="POST" data-admin-mutation action={formUrl} class="flex flex-wrap items-center gap-3 text-sm">
+    {(!factory || sync?.phase === 'pending' || sync?.phase === 'failed') && <form method="POST" data-admin-mutation action={formUrl} class="flex flex-wrap items-center gap-3 text-sm">
       <input type="hidden" name="_action" value="retry-english" />
       <p role="status" data-copy-sync={sync?.phase} data-status-url={formUrl + '&english-sync=1'}>
         {sync?.phase === 'pending' ? '英文文案正在同步。' : sync?.phase === 'failed' ?
@@ -372,7 +372,12 @@ const descriptions: Record<SiteSection, string> = {
       </p>
       <button class="rounded-md border border-line px-3 py-2"
         data-copy-sync-retry hidden={about || factory ? sync?.phase !== 'failed' : sync?.phase === 'pending' || sync?.phase === 'ready'}>重新同步英文</button>
-    </form>
+    </form>}
+    {factoryHero && <section class="space-y-4 rounded-xl border border-line bg-surface p-5" aria-labelledby="factory-hero-heading">
+      <h2 id="factory-hero-heading" class="font-semibold">供应详情页首屏</h2>
+      <FactoryCopyEditor action={formUrl} group={factoryGroups.hero.id} title={factoryGroups.hero.title} fields={fieldsFor(factoryGroups.hero)} draft={draft} />
+      <SiteContentImageEditor {...factoryHero} action={formUrl} factory inset />
+    </section>}
     {factory && <form id="order-production" method="POST" data-admin-mutation action={formUrl} class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="order-production" />
       <h2 class="font-semibold">订单流程模块（How Your Order Works）</h2>
@@ -399,6 +404,7 @@ const descriptions: Record<SiteSection, string> = {
         <a class="text-sm underline" href="/factory#order-production" target="_blank" rel="noopener">查看前台模块</a>
       </div>
     </form>}
+    {factoryGallery?.placement === 'beforeStock' && <FactoryGalleryEditor embedded />}
     {stockPreparation && <section id="stock-preparation" class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
       <h2 class="font-semibold">库存准备模块</h2>
       <form method="POST" data-admin-mutation action={formUrl} class="space-y-4">
@@ -446,72 +452,75 @@ const descriptions: Record<SiteSection, string> = {
           <button class={buttonClass}>保存库存配图</button>
         </div>
       </form>
+      {factoryWarehouse && <details class="rounded-lg border border-line p-3">
+        <summary class="cursor-pointer text-sm font-medium">仓库备用图与替代文字</summary>
+        <p class="my-3 text-sm text-muted">库存准备未单独选图时使用此图。首屏图片隐藏时，此图也可用作页面分享图。</p>
+        <FactoryCopyEditor action={formUrl} group={factoryGroups.warehouse.id} title={factoryGroups.warehouse.title} fields={fieldsFor(factoryGroups.warehouse)} draft={draft} />
+        <SiteContentImageEditor {...factoryWarehouse} action={formUrl} factory inset />
+      </details>}
     </section>}
+    {factoryGallery?.placement === 'afterStock' && <FactoryGalleryEditor embedded />}
     {audience && <FactoryAudienceEditor audience={audience} action={formUrl} edit={audienceEdit} media={audienceMedia} />}
+    {factoryGallery?.placement === 'afterAudience' && <FactoryGalleryEditor embedded />}
     {factoryClosing && <FactoryClosingEditor closing={factoryClosing} action={formUrl} />}
-    {factory && <form id="factory-services" method="POST" data-admin-mutation action={formUrl} class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
-      <input type="hidden" name="_action" value="supply-services" />
-      <h2 class="font-semibold">首页四项服务</h2>
-      <div class="grid gap-4 sm:grid-cols-2">
-        {supplyServices.map(({ title, text }, index) => <fieldset class="min-w-0 space-y-3 rounded-lg border border-line p-3">
-          <legend class="px-2 text-sm font-bold">{index + 1}. {siteSections.factory.fields[title].zh}</legend>
-          <label class="block text-sm font-medium">标题
-            <input type="text" class={fieldClass} name={title} value={draft[title]} maxlength={siteSections.factory.fields[title].max} required />
-          </label>
-          <label class="block text-sm font-medium">介绍
-            <textarea rows="4" class={fieldClass} name={text} maxlength={siteSections.factory.fields[text].max} required>{draft[text]}</textarea>
-          </label>
-        </fieldset>)}
-      </div>
-      <div class="flex flex-wrap items-center gap-4">
-        <button class={buttonClass}>保存服务文案</button>
-        <a class="text-sm underline" href="/#supply-quality" target="_blank" rel="noopener">查看首页模块</a>
-        <a class="text-sm underline" href="/factory" target="_blank" rel="noopener">查看供应详情页</a>
-      </div>
-    </form>}
-    {supplyLayout && <form id="factory-layout" method="POST" data-admin-mutation action={formUrl} class="space-y-4 rounded-xl border border-line bg-surface p-5">
-      <input type="hidden" name="_action" value="supply-layout" />
-      <h2 class="font-semibold">首页供应服务显示与排序</h2>
-      <p class="text-sm text-muted">数字越小越靠前。首页只显示供应首图，配图和替代文字在本页管理。</p>
-      <fieldset class="space-y-2">
-        <legend class="mb-2 text-sm font-bold">四项服务</legend>
-        {supplyLayout.services.map(({ id, enabled }, index) => {
-          const service = supplyServices.find(item => item.id === id)!;
-          return <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line p-2 text-sm">
-            <label><input type="checkbox" name={'service-enabled-' + id} value="1" checked={enabled} /> 显示 {draft[service.title]}</label>
-            <label>顺序 <input class="w-16 rounded-md border border-line p-1" type="number" name={'service-order-' + id}
-              min="1" max={supplyServices.length} required value={index + 1} /></label>
-          </div>;
-        })}
-      </fieldset>
-      {supplyLayout.gallery.map((slot, index) =>
-        <input type="hidden" name={'gallery-order-' + slot} value={index + 1} />
-      )}
-      <button class={buttonClass}>保存显示顺序</button>
-    </form>}
-    {aboutLayout && <AboutLayoutEditor layout={aboutLayout} copy={readSiteCopy({ [siteCopyKey('about', locale)]: current ?? undefined }, 'about', locale)} action={formUrl} />}
-    {images.filter(({slot}) => slot !== 'factoryStock' && !(hasHeroImageEditor && slot === 'home')).map(({slot, label, image}) => {
-      const bundled = factory && image == null ? slot === 'factory' ? '/teal/jersey-customization.webp'
-        : supplyGallery.find(item => item.slot === slot)?.fallback : undefined;
-      const preview = image ? mediaUrl(image, getConfig().images.baseUrl) : bundled;
-      return <form
-        id={slot === 'about' ? 'about-company-image' : factory ? slot + '-image' : undefined}
-        method="POST" data-admin-mutation action={formUrl} data-site-image-form class="scroll-mt-4 space-y-3 rounded-xl border border-line bg-surface p-5">
-        <input type="hidden" name="_action" value="image" />
-        <input type="hidden" name="slot" value={slot} />
-        <input type="hidden" name="image" value={image ?? ''} />
-        <h2 class="font-semibold">{isLegacyFactoryGallerySlot(slot) ? '旧配图 · ' + label : label}</h2>
-        <p class="text-sm text-muted">{isLegacyFactoryGallerySlot(slot) ? '旧配图仍关联公共素材。可在这里解除关联，新图库项目在独立入口管理。' : slot === 'about' ? '公司介绍右侧使用此图，手机端显示在文案下方。中英文共用图片，替代文字在「公司介绍」中分别编辑。' : '中英文页面共用图片，替代文字在下方编辑。'}</p>
-        <img src={preview} alt="已选配图预览" data-site-image-preview
-          hidden={!preview} class="max-h-48 max-w-full rounded-md object-contain" />
-        <div class="flex flex-wrap gap-2">
-          <MediaPicker id={'site-content-image-' + slot} />
-          <button type="button" data-clear-site-image class="rounded-md border border-line px-3 text-sm">{factory ? '从页面移除图片' : '清除选图'}</button>
-          <button class={buttonClass}>保存图片</button>
+    {factory && <section class="space-y-4 rounded-xl border border-line bg-surface p-5" aria-labelledby="factory-seo-heading">
+      <h2 id="factory-seo-heading" class="font-semibold">供应详情页 SEO</h2>
+      <FactoryCopyEditor action={formUrl} group={factoryGroups.seo.id} title={factoryGroups.seo.title} fields={fieldsFor(factoryGroups.seo)} draft={draft} />
+    </section>}
+    {legacyFactoryImages.length > 0 && <details class="space-y-4 rounded-xl border border-line bg-surface p-5">
+      <summary class="cursor-pointer font-semibold">旧配图管理</summary>
+      <FactoryCopyEditor action={formUrl} group={factoryGroups.legacy.id} title={factoryGroups.legacy.title} fields={fieldsFor(factoryGroups.legacy)} draft={draft} />
+      {legacyFactoryImages.map(image => <SiteContentImageEditor {...image} action={formUrl} factory inset />)}
+    </details>}
+    {factory && <section id="home-supply-settings" class="scroll-mt-4 space-y-3 border-t border-line pt-5" aria-labelledby="home-supply-heading">
+      <h2 id="home-supply-heading" class="font-semibold">首页「供应与质量」设置</h2>
+      <a class="inline-block text-sm text-brand underline" href="/admin/site-content?section=home&amp;focus=supply-copy#supply-copy">编辑首页供应模块的标题、介绍和详情链接</a>
+      <form id="factory-services" method="POST" data-admin-mutation action={formUrl} class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
+        <input type="hidden" name="_action" value="supply-services" />
+        <h2 class="font-semibold">首页四项服务</h2>
+        <div class="grid gap-4 sm:grid-cols-2">
+          {supplyServices.map(({ title, text }, index) => <fieldset class="min-w-0 space-y-3 rounded-lg border border-line p-3">
+            <legend class="px-2 text-sm font-bold">{index + 1}. {siteSections.factory.fields[title].zh}</legend>
+            <label class="block text-sm font-medium">标题
+              <input type="text" class={fieldClass} name={title} value={draft[title]} maxlength={siteSections.factory.fields[title].max} required />
+            </label>
+            <label class="block text-sm font-medium">介绍
+              <textarea rows="4" class={fieldClass} name={text} maxlength={siteSections.factory.fields[text].max} required>{draft[text]}</textarea>
+            </label>
+          </fieldset>)}
         </div>
-      </form>;
-    })}
-    <form method="POST" data-admin-mutation action={formUrl} class="space-y-5 rounded-xl border border-line bg-surface p-5">
+        <div class="flex flex-wrap items-center gap-4">
+          <button class={buttonClass}>保存服务文案</button>
+          <a class="text-sm underline" href="/#supply-quality" target="_blank" rel="noopener">查看首页模块</a>
+          <a class="text-sm underline" href="/factory" target="_blank" rel="noopener">查看供应详情页</a>
+        </div>
+      </form>
+      {supplyLayout && <form id="factory-layout" method="POST" data-admin-mutation action={formUrl} class="space-y-4 rounded-xl border border-line bg-surface p-5">
+        <input type="hidden" name="_action" value="supply-layout" />
+        <h2 class="font-semibold">首页供应服务显示与排序</h2>
+        <p class="text-sm text-muted">数字越小越靠前。首页只显示供应首图，配图和替代文字在本页管理。</p>
+        <fieldset class="space-y-2">
+          <legend class="mb-2 text-sm font-bold">四项服务</legend>
+          {supplyLayout.services.map(({ id, enabled }, index) => {
+            const service = supplyServices.find(item => item.id === id)!;
+            return <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line p-2 text-sm">
+              <label><input type="checkbox" name={'service-enabled-' + id} value="1" checked={enabled} /> 显示 {draft[service.title]}</label>
+              <label>顺序 <input class="w-16 rounded-md border border-line p-1" type="number" name={'service-order-' + id}
+                min="1" max={supplyServices.length} required value={index + 1} /></label>
+            </div>;
+          })}
+        </fieldset>
+        {supplyLayout.gallery.map((slot, index) =>
+          <input type="hidden" name={'gallery-order-' + slot} value={index + 1} />
+        )}
+        <button class={buttonClass}>保存显示顺序</button>
+      </form>}
+    </section>}
+    {aboutLayout && <AboutLayoutEditor layout={aboutLayout} copy={readSiteCopy({ [siteCopyKey('about', locale)]: current ?? undefined }, 'about', locale)} action={formUrl} />}
+    {!factory && images.filter(({ slot }) => !(hasHeroImageEditor && slot === 'home')).map(image =>
+      <SiteContentImageEditor {...image} action={formUrl} />
+    )}
+    {!factory && <form method="POST" data-admin-mutation action={formUrl} class="space-y-5 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="copy" />
       {!orderWorkflow && <h2 class="font-semibold">{sectionInfo.label}</h2>}
       {editorGroups.length > 1 && <nav aria-label="页面编辑区块" class="flex flex-wrap gap-2">
@@ -553,7 +562,7 @@ const descriptions: Record<SiteSection, string> = {
         </section>}
       </fieldset>)}
       {!about && <button class={buttonClass}>保存并同步前台</button>}
-    </form>
+    </form>}
   </div>
 </AdminLayout>
 
