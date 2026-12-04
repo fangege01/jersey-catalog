@@ -239,6 +239,49 @@ try {
   assert.match(await html('/products?tag=Home'), /Argentina Fixture Jersey/);
   assert.doesNotMatch(await html('/products?sleeve=Long+sleeve'), /href="\/products\/argentina-fixture"/);
 
+  // Reproduce automatically generated aliases and old URLs against both catalog entry points.
+  const facetFixtures = [
+    ['training-jersey', 'Training Jersey', 'Short Sleeve', 'Argentina'],
+    ['training-shirt', 'Training Shirt', 'Short sleeve', ' argentina '],
+    ['training-vest', 'Training Vest', 'Sleeveless', 'Argentina'],
+    ['special-football', 'Special Edition Football Jersey', 'Long Sleeve', 'Argentina'],
+    ['special-edition', 'Special Edition Jersey', 'Long sleeve', 'Argentina'],
+    ['world-cup-special', 'World Cup Special Edition Jersey', 'Short Sleeve', 'Argentina'],
+  ];
+  const facetInsert = db.prepare(`INSERT INTO products
+    (name,slug,price_cents,active,public_id,catalog_category_id,team,product_type,sleeve_type)
+    VALUES (?,?,1000,1,?,?,?,?,?)`);
+  await db.batch(facetFixtures.map(([slug, type, sleeve, team], index) =>
+    facetInsert.bind('Facet alias ' + slug, 'facet-alias-' + slug, 'prod_faceta' + index, child.id, team, type, sleeve)));
+  const optionsFor = (body, name) => {
+    const select = body.match(new RegExp('<select\\b[^>]*\\bname="' + name + '"[^>]*>([\\s\\S]*?)</select>'))?.[1] ?? '';
+    return [...select.matchAll(/<option\b[^>]*\bvalue="([^"]*)"[^>]*>/g)].map(match => match[1]);
+  };
+  for (const path of ['/products', '/collections/national-teams/', '/zh/collections/national-teams/']) {
+    const page = await html(path);
+    assert.deepEqual(optionsFor(page, 'sleeve'), ['', 'Long sleeve', 'Short sleeve', 'Sleeveless']);
+    assert.equal(optionsFor(page, 'team').filter(team => team.toLowerCase() === 'argentina').length, 1);
+    const types = optionsFor(page, 'type');
+    for (const type of ['Training Jersey', 'Training Vest', 'Special Edition Jersey', 'World Cup Special Edition Jersey']) {
+      assert.equal(types.filter(value => value === type).length, 1);
+    }
+    assert.ok(!types.includes('Training Shirt') && !types.includes('Special Edition Football Jersey'));
+    assert.doesNotMatch(page, /<select\b[^>]*\bname="tag"/);
+    for (const type of ['Training Jersey', 'Training Shirt']) {
+      const matched = await html(path + '?' + new URLSearchParams({ type, sleeve: 'Short Sleeve', team: 'ARGENTINA' }));
+      assert.match(matched, /facet-alias-training-jersey/);
+      assert.match(matched, /facet-alias-training-shirt/);
+      assert.doesNotMatch(matched, /facet-alias-training-vest/);
+      assert.match(matched, /<option\b[^>]*\bvalue="Training Jersey"[^>]*\bselected\b/);
+    }
+    const special = await html(path + '?type=Special+Edition+Jersey');
+    assert.match(special, /facet-alias-special-football/);
+    assert.match(special, /facet-alias-special-edition/);
+    assert.doesNotMatch(special, /facet-alias-world-cup-special/);
+  }
+  assert.equal((await db.prepare("SELECT sleeve_type FROM products WHERE slug='facet-alias-training-jersey'").first()).sleeve_type, 'Short Sleeve');
+  await db.batch(facetFixtures.map(([slug]) => db.prepare('DELETE FROM products WHERE slug=?').bind('facet-alias-' + slug)));
+
   const addShirts = (start, count) => db.batch(Array.from({ length: count }, (_, index) => {
     const i = start + index;
     return db.prepare(`INSERT INTO products(name,slug,price_cents,active,public_id,catalog_category_id,team)

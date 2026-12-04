@@ -9,13 +9,39 @@ const columns = { team: 'team', year: 'release_year', type: 'product_type', slee
 export const collectionFacets = Object.keys(columns) as (keyof typeof columns)[];
 export type Facet = typeof collectionFacets[number];
 export type Filters = Partial<Record<Facet, string>>;
+type VisibleFacet = Exclude<Facet, 'tag'>;
+const visibleFacets = ['team', 'year', 'type', 'sleeve'] as const satisfies readonly VisibleFacet[];
+const aliases: Partial<Record<VisibleFacet, ReadonlyMap<string, string>>> = {
+  type: new Map([
+    ['training jersey', 'Training Jersey'], ['training shirt', 'Training Jersey'],
+    ['special edition jersey', 'Special Edition Jersey'], ['special edition football jersey', 'Special Edition Jersey'],
+  ]),
+  sleeve: new Map([
+    ['short sleeve', 'Short sleeve'], ['short sleeves', 'Short sleeve'], ['short-sleeve', 'Short sleeve'],
+    ['long sleeve', 'Long sleeve'], ['long sleeves', 'Long sleeve'], ['long-sleeve', 'Long sleeve'],
+    ['sleeveless', 'Sleeveless'],
+  ]),
+};
+
+// Match SQLite's NOCASE behavior when resolving a selected legacy option.
+const fold = (value: string) => value.replace(/[A-Z]/g, letter => letter.toLowerCase());
+
+function facetExpression(key: VisibleFacet): string {
+  const value = `TRIM(CAST(p.${columns[key]} AS TEXT))`;
+  const names = aliases[key];
+  if (!names) return value;
+  // Only the fixed vocabulary above is interpolated. Shopper values stay bound.
+  const cases = [...names].map(([from, to]) => `WHEN '${from}' THEN '${to}'`).join(' ');
+  return `CASE LOWER(${value}) ${cases} ELSE ${value} END`;
+}
 
 function parseValue(key: Facet, raw: string | null): string | undefined {
   const value = raw?.normalize('NFC').trim();
   if (!value) return;
   if (key === 'year') return /^(?:19|20)\d{2}$/u.test(value) ? value : undefined;
   const limit = key === 'tag' ? 60 : 80;
-  return value.length <= limit && /^[\p{L}\p{N}\p{M}\p{P} +]+$/u.test(value) ? value : undefined;
+  if (value.length > limit || !/^[\p{L}\p{N}\p{M}\p{P} +]+$/u.test(value)) return;
+  return key === 'tag' ? value : aliases[key]?.get(fold(value)) ?? value;
 }
 
 export function collectionQuery(params: URLSearchParams) {
@@ -81,7 +107,7 @@ function scope(categoryId: number | null, filters: Filters = {}) {
     const value = filters[key];
     if (!value) continue;
     clauses.push(key === 'tag' ? `EXISTS(SELECT 1 FROM ${tags} j WHERE j.type = 'text' AND j.value = ? COLLATE NOCASE)`
-      : `p.${columns[key]} = ? COLLATE NOCASE`);
+      : key === 'year' ? 'p.release_year = ?' : `${facetExpression(key)} = ? COLLATE NOCASE`);
     values.push(key === 'year' ? Number(value) : value);
   }
   return { prefix, where: clauses.join(' AND '), values };
@@ -94,13 +120,12 @@ export async function loadCollectionProducts(
   const { prefix, where, values } = scope(categoryId, query.filters);
   const choices = scope(categoryId);
   const countStmt = db.prepare(`${prefix} SELECT COUNT(*) AS total FROM products p WHERE ${where}`).bind(...values);
-  const optionStatements = collectionFacets.map((key) => {
-    const value = key === 'tag' ? 'j.value' : `p.${columns[key]}`;
-    const join = key === 'tag' ? ` JOIN ${tags} j` : '';
-    const order = key === 'year' ? `${value} DESC` : 'value COLLATE NOCASE';
-    return db.prepare(`${choices.prefix} SELECT DISTINCT CAST(${value} AS TEXT) AS value
-      FROM products p${join} WHERE ${choices.where} AND ${value} IS NOT NULL AND ${value} <> ''
-      ORDER BY ${order} LIMIT 120`).bind(...choices.values);
+  const optionStatements = visibleFacets.map((key) => {
+    const value = facetExpression(key);
+    const order = key === 'year' ? 'CAST(value AS INTEGER) DESC' : 'value COLLATE NOCASE';
+    return db.prepare(`${choices.prefix} SELECT MIN(${value}) AS value
+      FROM products p WHERE ${choices.where} AND ${value} IS NOT NULL AND ${value} <> ''
+      GROUP BY ${value} COLLATE NOCASE ORDER BY ${order} LIMIT 120`).bind(...choices.values);
   });
   const [counts, ...options] = await db.batch<{ total?: number; value?: string }>([countStmt, ...optionStatements]);
   const total = counts.results[0]?.total ?? 0;
@@ -111,9 +136,11 @@ export async function loadCollectionProducts(
     (await db.prepare(`${prefix} SELECT p.* FROM products p WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`)
       .bind(...values, limit, offset).all<Product>()).results;
   return { products, total, totalPages,
-    facets: collectionFacets.map((key, index) => ({
-      key, value: query.filters[key],
-      choices: options[index].results.flatMap((row) => parseValue(key, row.value ?? null) ?? []),
-    })),
+    facets: visibleFacets.map((key, index) => {
+      const choices = options[index].results.flatMap((row) => parseValue(key, row.value ?? null) ?? []);
+      const selected = query.filters[key];
+      const value = selected ? choices.find(choice => fold(choice) === fold(selected)) ?? selected : undefined;
+      return { key, value, choices };
+    }),
   };
 }

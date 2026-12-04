@@ -1,20 +1,20 @@
 ---
-import type { Facet } from './collections';
+import type { loadCollectionProducts } from './collections';
 import { display, localizedHref, type StoreLocale } from '../i18n/locale';
 import { queryHref } from '../../pagination';
 
 interface Props {
   base: string;
   locale?: StoreLocale;
-  facets: { key: Facet; choices: string[]; value?: string }[];
+  facets: Awaited<ReturnType<typeof loadCollectionProducts>>['facets'];
   sort: string;
   dir: string;
 }
 const { base, locale = 'en', facets, sort, dir } = Astro.props;
 const t = (en: string, zh: string) => display(locale, en, zh);
-const labels: Record<Facet, string> = {
+const labels = {
   team: t('Team / Club', '球队 / 俱乐部'), year: t('Season', '年份'), type: t('Product type', '商品类型'),
-  sleeve: t('Sleeve type', '袖型'), tag: t('Product tags', '商品标签'),
+  sleeve: t('Sleeve type', '袖型'),
 };
 const target = localizedHref(base, locale);
 ---
