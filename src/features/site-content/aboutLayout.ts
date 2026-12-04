@@ -20,6 +20,10 @@ export const aboutButtonOptions = {
   showProductsButton: { label: '底部询价 · 显示商品目录按钮', default: true },
 } as const;
 const buttonNames = Object.keys(aboutButtonOptions) as Array<keyof typeof aboutButtonOptions>;
+export const aboutModuleControls = {
+  banner: { buttons: ['showBannerButton'], links: ['bannerLink'] },
+  closing: { buttons: ['showClosingButton', 'showProductsButton'], links: ['closingLink', 'productsLink'] },
+} as const;
 export const factoryDirections = ['auto', 'left', 'right'] as const;
 const defaultIcons: AboutIcon[] = ['sliders', 'shirt', 'shield', 'globe', 'factory', 'tags'];
 type Group = keyof typeof aboutGroups;
@@ -63,6 +67,17 @@ export function readAboutLayout(raw?: string | null): AboutLayout {
 
 export function aboutLayoutFromForm(form: FormData, current: AboutLayout): AboutLayout | null {
   const group = form.get('group');
+  if (group === 'banner' || group === 'closing') {
+    const controls = aboutModuleControls[group];
+    const updated = { ...current };
+    for (const name of controls.buttons) updated[name] = form.get(name) === '1';
+    for (const name of controls.links) {
+      const value = aboutLink(form.get(name));
+      if (value === null) return null;
+      updated[name] = value;
+    }
+    return updated;
+  }
   if (group === 'buttons') {
     const updated = { ...current };
     for (const name of buttonNames) updated[name] = form.get(name) === '1';

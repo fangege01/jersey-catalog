@@ -47,4 +47,21 @@ describe('About Us layout settings', () => {
     expect(saved).toEqual({ ...current, showBannerButton: true, showClosingButton: false });
     expect(readAboutLayout(JSON.stringify(saved))).toEqual(saved);
   });
+
+  it('saves display and links for one About module without overwriting the other', () => {
+    const current = readAboutLayout('{"bannerLink":"/contact","showBannerButton":true,"closingLink":"/contact#contact-inquiry"}');
+    const form = new FormData();
+    form.set('group', 'closing');
+    form.set('closingLink', '/contact');
+    form.set('showProductsButton', '1');
+    form.set('productsLink', '/products');
+    const saved = aboutLayoutFromForm(form, current);
+    expect(saved).toEqual({ ...current, showClosingButton: false, closingLink: '/contact', productsLink: '/products' });
+
+    form.set('group', 'banner');
+    form.set('bannerLink', '//example.org');
+    expect(aboutLayoutFromForm(form, current)).toBeNull();
+    form.set('bannerLink', '');
+    expect(aboutLayoutFromForm(form, current)).toEqual({ ...current, bannerLink: '', showBannerButton: false });
+  });
 });

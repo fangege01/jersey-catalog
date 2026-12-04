@@ -31,7 +31,7 @@ const Heading = inset ? 'h3' : 'h2';
   <Heading class="font-semibold">{legacy ? '旧配图 · ' + label : label}</Heading>
   <p class="text-sm text-muted">{legacy ? '旧配图仍关联公共素材。可在这里解除关联。'
     : slot === 'about' ? '公司介绍右侧使用此图，手机端显示在文案下方。中英文共用图片，替代文字在「公司介绍」中分别编辑。'
-    : factory ? '中英文页面共用图片。' : '中英文页面共用图片，替代文字在下方编辑。'}</p>
+    : '中英文页面共用图片。'}</p>
   <img src={preview} alt="已选配图预览" data-site-image-preview hidden={!preview} class="max-h-48 max-w-full rounded-md object-contain" />
   <div class="flex flex-wrap gap-2">
     <MediaPicker id={'site-content-image-' + slot} />
