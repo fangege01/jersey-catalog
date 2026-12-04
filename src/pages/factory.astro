@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import { getConfig } from '../config';
 import { localizedHref } from '../features/i18n/locale';
 import { readSiteCopy, siteImageKey } from '../features/site-content/copy';
-import { orderProductionSteps } from '../features/site-content/supply';
+import { orderProductionSteps, readStockPreparation } from '../features/site-content/supply';
 import { whatsappInquiryUrl } from '../features/storefront/catalogMode';
 import StoreImage from '../features/storefront/controls/StoreImage.astro';
 import { buildStorefrontImage } from '../features/storefront/productCard';
@@ -14,18 +14,20 @@ const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, 'factory', locale);
 const whatsapp = whatsappInquiryUrl(settings?.whatsappNumber);
 const quote = localizedHref('/contact#contact-inquiry', locale);
-const browse = localizedHref('/products', locale);
 const home = localizedHref('/', locale);
-const photo = (slot: 'factory' | 'factoryWarehouse', src: string, alt: string, priority = false): StorefrontImage | null => {
-  const key = settings?.siteImages?.[siteImageKey(slot)];
+const photo = (key: string | undefined, src: string, alt: string, priority = false): StorefrontImage | null => {
   if (key === '') return null;
   return key ? buildStorefrontImage(key, alt, {
     baseUrl: getConfig().images.baseUrl, delivery: settings?.imageDelivery,
     sizes: '(min-width: 768px) 48vw, 92vw', priority,
   }) : { src, alt, priority };
 };
-const hero = photo('factory', '/teal/jersey-customization.webp', copy.imageAlt, true);
-const warehouse = photo('factoryWarehouse', '/teal/supply-packing.webp', copy.warehouseAlt);
+const warehouseKey = settings?.siteImages?.[siteImageKey('factoryWarehouse')];
+const hero = photo(settings?.siteImages?.[siteImageKey('factory')], '/teal/jersey-customization.webp', copy.imageAlt, true);
+const warehouse = photo(warehouseKey, '/teal/supply-packing.webp', copy.warehouseAlt);
+const stock = readStockPreparation(settings?.stockPreparation);
+const stockPhoto = photo(settings?.siteImages?.[siteImageKey('factoryStock')] ?? warehouseKey, '/teal/supply-packing.webp', copy.stockImageAlt);
+const stockHref = stock.linkType === 'whatsapp' ? whatsapp : stock.url;
 const photos = [hero, warehouse].filter((image): image is StorefrontImage => image !== null);
 ---
 <Layout title={copy.seoTitle} exactTitle description={copy.seoDescription} image={photos[0]?.src} imageAlt={photos[0]?.alt}>
@@ -65,14 +67,17 @@ const photos = [hero, warehouse].filter((image): image is StorefrontImage => ima
       </ol>
     </section>
 
-    <section id="warehouse" class:list={['stock-panel', warehouse && 'has-supply-photo']}>
+    {stock.enabled && <section id="warehouse" class:list={['stock-panel', stockPhoto && 'has-supply-photo']} aria-labelledby="stock-title">
+      {stockPhoto && <div class="stock-photo-frame"><StoreImage image={stockPhoto} class="stock-photo" /></div>}
       <div>
-        <h2>{copy.point1Title}</h2>
+        <p class="stock-eyebrow">{copy.stockEyebrow}</p>
+        <h2 id="stock-title">{copy.point1Title}</h2>
         <p>{copy.point1Text}</p>
-        <div class="actions"><a class="secondary" href={browse}>{copy.browseLabel}</a></div>
+        {stockHref && <div class="actions">
+          <a class="stock-cta" href={stockHref} data-whatsapp-inquiry={stock.linkType === 'whatsapp' ? '' : undefined}>{copy.stockButton}</a>
+        </div>}
       </div>
-      {warehouse && <StoreImage image={warehouse} class="supply-photo" />}
-    </section>
+    </section>}
 
     {photos.length > 0 && <section id="factory-media" class="gallery">
       <h2>{copy.galleryTitle}</h2>
@@ -155,7 +160,13 @@ const photos = [hero, warehouse].filter((image): image is StorefrontImage => ima
   .process-grid h3 span { margin-inline-end: .25em; color: var(--color-brand); font-variant-numeric: tabular-nums; }
   .process-grid p { max-width: 52ch; margin-top: .45rem; }
   .stock-panel { border: 1px solid var(--color-line); }
-  .stock-panel > div { max-width: 33rem; }
+  .stock-photo-frame { aspect-ratio: 3 / 2; overflow: hidden; border-radius: 1.125rem; }
+  .stock-photo-frame :global(.stock-photo) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+  .stock-panel .stock-eyebrow { margin: 0 0 .65rem; color: var(--color-brand); font-size: .8125rem; font-weight: 700; letter-spacing: .08em; }
+  .stock-panel h2 { color: var(--color-ink); font-size: clamp(1.875rem, 3vw, 2.25rem); font-weight: 700; line-height: 1.2; }
+  .stock-panel p { max-width: 48ch; font-size: clamp(.9375rem, 1.25vw, 1rem); }
+  .stock-panel .stock-cta { min-height: 3rem; padding-inline: 1.25rem; color: var(--color-on-brand); background: var(--color-brand); text-align: center; }
+  .stock-panel .stock-cta:hover { background: var(--color-brand-hover); }
   .photo-grid { display: grid; gap: 1rem; margin-top: 1rem; }
   .photo-grid figure { margin: 0; min-width: 0; border: 1px solid var(--color-line); border-radius: 1rem; overflow: hidden; background: #fff; }
   .photo-grid figcaption { padding: .8rem 1rem; border-top: 1px solid var(--color-line); font-size: .9rem; color: var(--color-muted); }
@@ -167,9 +178,8 @@ const photos = [hero, warehouse].filter((image): image is StorefrontImage => ima
     .hero-panel.has-supply-photo { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); }
     .hero-panel h1 { font-size: clamp(2.75rem, 4.1vw, 3.75rem); }
     .hero-panel .lead { font-size: clamp(1.125rem, 1.45vw, 1.3125rem); }
-    .stock-panel.has-supply-photo, .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .stock-panel.has-supply-photo :global(.supply-photo) { grid-row: 1; grid-column: 1; }
-    .stock-panel.has-supply-photo > div { grid-row: 1; grid-column: 2; }
+    .stock-panel.has-supply-photo { grid-template-columns: minmax(0, .96fr) minmax(0, 1.04fr); }
+    .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .process-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>

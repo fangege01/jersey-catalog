@@ -164,7 +164,13 @@ export const siteSections = {
       customizationTitle: { label: "定制选项标题", en: "Customization Options", zh: "定制选项", max: 120 },
       customizationText: revisedCopy("定制选项 · 介绍", "Discuss your design requirements, reference images and customization details with our team to explore available options.", "与我们沟通设计要求、参考图片和定制细节，了解可选方案。", 600, "Share your artwork, reference images or requirements to discuss printing and customization options.", "提供设计稿、参考图片或具体要求，方便沟通印制和定制选项。"),
       point1Title: { label: "备货区标题", en: "Stock Preparation", zh: "备货安排", max: 120 },
-      point1Text: { label: "备货区说明", en: "We confirm styles, sizes and quantities before arranging stock. Availability is confirmed for each order.", zh: "备货前会核对款式、尺码和数量。具体供应情况以逐单确认为准。", max: 600 },
+      point1Text: orderFlowCopy("库存准备介绍", "We review selected styles, sizes and quantities, then confirm availability for each order.", "我们核对所选款式、尺码及数量，再逐单确认供应情况。", 600, {
+        en: ["We confirm styles, sizes and quantities before arranging stock. Availability is confirmed for each order."],
+        "zh-CN": ["备货前会核对款式、尺码和数量。具体供应情况以逐单确认为准。"],
+      }),
+      stockEyebrow: { label: "模块小标题", en: "SUPPLY & QUALITY", zh: "供应与质量", max: 80 },
+      stockButton: { label: "按钮文字", en: "Discuss Your Order", zh: "沟通您的订单", max: 80 },
+      stockImageAlt: { label: "库存准备图片替代文字", en: "Football Jersey Wholesale Warehouse Stock Preparation and Inventory Shelves", zh: "足球球衣批发仓库中的备货货架与库存", max: 160 },
       factoryGallery2Alt: { label: "生产环境图替代文字", en: "Factory and jersey production area", zh: "工厂与球衣生产环境", max: 120 },
       factoryGallery3Alt: { label: "产品细节图替代文字", en: "Football jersey details", zh: "足球球衣细节", max: 120 },
       warehouseAlt: { label: "备货图替代文字", en: "Individually packed football jerseys grouped by style", zh: "按款式归类的独立包装球衣", max: 120 },
@@ -179,7 +185,6 @@ export const siteSections = {
       closingTitle: { label: "底部询盘标题", en: "Let’s discuss your jersey requirements", zh: "一起确认你的球衣采购需求", max: 120 },
       closingText: { label: "底部询盘说明", en: "Share the style, quantity and delivery country so we can discuss your supply options.", zh: "发给我们所需款式、数量和收货国家，我们会和你确认可选的供货方案。", max: 600 },
       quoteLabel: { label: "联系表单按钮", en: "Request a Quote", zh: "提交询盘", max: 80 },
-      browseLabel: { label: "商品目录按钮", en: "Browse Jerseys", zh: "查看球衣目录", max: 80 },
       seoTitle: { label: "SEO 标题", en: "Jersey Supply and Quality", zh: "球衣供应与质量", max: 120 },
       seoDescription: { label: "SEO 描述", en: "Learn how to confirm availability, specifications, quality requirements, and delivery for a jersey order.", zh: "了解球衣供货、规格、品质和运输安排如何确认。", max: 160 },
       cta: revisedCopy("详情页 WhatsApp 按钮文字", "Discuss Your Order", "沟通您的订单", 120, "Discuss your requirements", "通过 WhatsApp 沟通需求"),
@@ -297,7 +302,7 @@ export type SiteCopy<T extends SiteSection> = Record<keyof typeof siteSections[T
 export type SiteCopyKey = `site_content:${SiteSection}:${StoreLocale}`;
 export const informationPages = ['factory', 'about', 'contact'] as const;
 export type InformationPage = (typeof informationPages)[number];
-export const imageSections = ['home', 'factory', 'factoryWarehouse', 'factoryGallery2', 'factoryGallery3', 'about', 'contact'] as const;
+export const imageSections = ['home', 'factory', 'factoryStock', 'factoryWarehouse', 'factoryGallery2', 'factoryGallery3', 'about', 'contact'] as const;
 export type ImageSection = (typeof imageSections)[number];
 export type SiteImageKey = `site_image:${ImageSection}`;
 export type SiteContentSettings = Partial<Record<SiteCopyKey, string>>;
@@ -312,10 +317,11 @@ export function siteImageKey(section: ImageSection): SiteImageKey {
 }
 
 export function siteImageEditor(section: ImageSection) {
-  return section === 'factoryWarehouse' || section === 'factoryGallery2' || section === 'factoryGallery3' ? 'factory' : section;
+  return section === 'factoryStock' || section === 'factoryWarehouse' || section === 'factoryGallery2' || section === 'factoryGallery3' ? 'factory' : section;
 }
 
 export function siteImageLabel(section: ImageSection) {
+  if (section === 'factoryStock') return '库存准备 · 模块配图';
   if (section === 'factoryWarehouse') return '供应画廊 · 备货与包装图';
   if (section === 'factoryGallery2') return '供应画廊 · 工厂与生产环境图';
   if (section === 'factoryGallery3') return '供应画廊 · 球衣细节或质量检查图';
