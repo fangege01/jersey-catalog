@@ -167,7 +167,7 @@ if (Astro.request.method === 'POST') {
           .map(name => [name, draft[name]]));
         const { fallback, pending } = prepareEnglishSave(candidates, { source: previous, english: priorEnglish }, retry);
         const revision = about ? { aboutVersion: 1, aboutCardsVersion: 1 }
-          : factory ? { supplyTeamVersion: '1', factoryContentVersion: 1 }
+          : factory ? { supplyTeamVersion: '1', factoryContentVersion: 1, orderFlowVersion: 1 }
           : section === 'home' ? { supplyTeamVersion: '1' } : {};
         await saveSiteCopy(Astro.locals.cfContext, env.AI, env.DB, { source: key, english: englishKey, sync: syncKey },
           { ...readStoredSiteCopy(current ?? undefined), ...draft, ...revision },
@@ -309,7 +309,7 @@ const descriptions: Record<SiteSection, string> = {
     {error ? <p role="alert" data-admin-mutation-error class="text-sm font-medium text-red-700">{error}</p> :
       Astro.url.searchParams.get('saved') === '1' && <p role="status" class="text-sm font-medium text-green-700">内容已保存。</p>}
     {factory && <nav aria-label="供应与质量编辑区块" class="flex flex-wrap gap-4 text-sm">
-      <a class="underline" href="#order-production">编辑订单生产与质量管理</a>
+      <a class="underline" href="#order-production">编辑订单流程</a>
       <a class="underline" href="#factory-services">编辑首页四项服务文案</a>
     </nav>}
     <form method="POST" data-admin-mutation action={formUrl} class="flex flex-wrap items-center gap-3 text-sm">
@@ -324,12 +324,12 @@ const descriptions: Record<SiteSection, string> = {
     </form>
     {factory && <form id="order-production" method="POST" data-admin-mutation action={formUrl} class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="order-production" />
-      <h2 class="font-semibold">订单生产与质量管理（四项服务）</h2>
+      <h2 class="font-semibold">订单流程模块（How Your Order Works）</h2>
       <p class="text-sm text-muted">此文案显示在供应与质量详情页。填写中文会自动同步英文，填写英文会按原文显示。</p>
       <label class="block text-sm font-medium">模块主标题
         <input class={fieldClass} name="orderProductionTitle" value={draft.orderProductionTitle} maxlength={siteSections.factory.fields.orderProductionTitle.max} required />
       </label>
-      <label class="block text-sm font-medium">模块介绍
+      <label class="block text-sm font-medium">模块副标题
         <textarea rows="3" class={fieldClass} name="orderProductionIntro" maxlength={siteSections.factory.fields.orderProductionIntro.max} required>{draft.orderProductionIntro}</textarea>
       </label>
       <div class="grid gap-4 sm:grid-cols-2">
@@ -344,14 +344,13 @@ const descriptions: Record<SiteSection, string> = {
         </fieldset>)}
       </div>
       <div class="flex flex-wrap items-center gap-4">
-        <button class={buttonClass}>保存订单生产文案</button>
+        <button class={buttonClass}>保存订单流程文案</button>
         <a class="text-sm underline" href="/factory#order-production" target="_blank" rel="noopener">查看前台模块</a>
       </div>
     </form>}
     {factory && <form id="factory-services" method="POST" data-admin-mutation action={formUrl} class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="supply-services" />
       <h2 class="font-semibold">首页四项服务</h2>
-      <p class="text-sm text-muted">灵活采购文案也显示在供应详情页的采购介绍区。</p>
       <div class="grid gap-4 sm:grid-cols-2">
         {supplyServices.map(({ title, text }, index) => <fieldset class="min-w-0 space-y-3 rounded-lg border border-line p-3">
           <legend class="px-2 text-sm font-bold">{index + 1}. {siteSections.factory.fields[title].zh}</legend>
