@@ -1,0 +1,25 @@
+---
+interface Props {
+  action: string;
+  group: string;
+  title: string;
+  fields: Array<[string, { label: string; max: number }]>;
+  draft: Record<string, string>;
+}
+
+const { action, group, title, fields, draft } = Astro.props;
+const fieldClass = 'mt-1 block w-full rounded-md border border-line bg-paper p-2.5 text-sm';
+---
+<form id={group} method="POST" action={action} data-admin-mutation class="scroll-mt-4 space-y-4">
+  <input type="hidden" name="_action" value="copy" />
+  <input type="hidden" name="group" value={group} />
+  <div class="grid gap-4 sm:grid-cols-2">
+    {fields.map(([name, field]) => <label class:list={['block text-sm font-medium', field.max > 160 && 'sm:col-span-2']}>
+      {field.label}
+      {field.max > 160
+        ? <textarea class={fieldClass} name={name} rows="3" maxlength={field.max} required>{draft[name]}</textarea>
+        : <input class={fieldClass} name={name} value={draft[name]} maxlength={field.max} required />}
+    </label>)}
+  </div>
+  <button class="inline-flex min-h-10 items-center rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">保存{title}</button>
+</form>
