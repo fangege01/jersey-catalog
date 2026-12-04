@@ -1,4 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types';
+import { audienceCardField, audienceMediaRows } from '../site-content/factoryAudienceMediaSql.ts';
 import { withPublicId } from '../ids/publicId.ts';
 
 export interface Media {
@@ -181,6 +182,7 @@ export const UNREFERENCED_MEDIA = `NOT EXISTS (
           AND NOT EXISTS (SELECT 1 FROM product_image_url_aliases a WHERE a.image_key=media.image_key)
           AND NOT EXISTS (SELECT 1 FROM storefront_showcase_items WHERE image_id = media.id)
           AND NOT EXISTS (SELECT 1 FROM factory_gallery_items WHERE image_id = media.id)
+          AND NOT EXISTS (SELECT 1 ${audienceMediaRows} WHERE ${audienceCardField('mediaId')} = media.public_id)
           AND NOT EXISTS (SELECT 1 FROM categories WHERE cover_media_id = media.id)
           AND NOT EXISTS (
             SELECT 1 FROM customer_testimonials WHERE customer_testimonials.avatar_media_id = media.id

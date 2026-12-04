@@ -1,0 +1,26 @@
+---
+import { factoryClosingText, readFactoryClosing } from './factoryClosing';
+interface Props { closing: ReturnType<typeof readFactoryClosing>; action: string }
+const { closing, action } = Astro.props;
+const fieldClass = 'mt-1 block w-full rounded-md border border-line bg-paper px-3 py-2 text-sm';
+---
+<form id="factory-closing-cta" method="POST" action={action} data-admin-mutation class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
+  <input type="hidden" name="_action" value="factory-closing-cta" />
+  <h2 class="font-semibold">底部询盘设置</h2>
+  <div class="flex flex-wrap gap-4 text-sm">
+    <label><input type="checkbox" name="enabled" value="1" checked={closing.enabled} /> 显示底部询盘区</label>
+    <label><input type="checkbox" name="whatsappEnabled" value="1" checked={closing.whatsappEnabled} /> 显示 WhatsApp 按钮</label>
+  </div>
+  {Object.entries(factoryClosingText).map(([name, field]) => <label class="block text-sm">{field.label}
+    {name === 'subtitle'
+      ? <textarea class={fieldClass} name={name} lang="en" maxlength={field.max} rows="2" required>{closing.subtitle}</textarea>
+      : <input class={fieldClass} name={name} lang="en" maxlength={field.max} value={closing[name as keyof typeof factoryClosingText]} required />}
+  </label>)}
+  <label class="block text-sm">主按钮链接
+    <input class={fieldClass} name="quoteLink" value={closing.quoteLink} maxlength="350" required />
+  </label>
+  <label class="block text-sm">WhatsApp 链接
+    <input class={fieldClass} name="whatsappLink" value={closing.whatsappLink} maxlength="350" placeholder="留空使用站点 WhatsApp 配置" />
+  </label>
+  <button class="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-on-brand hover:bg-brand-hover">保存底部询盘</button>
+</form>

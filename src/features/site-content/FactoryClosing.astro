@@ -1,0 +1,41 @@
+---
+import type { readFactoryClosing } from './factoryClosing';
+
+interface Props {
+  closing: ReturnType<typeof readFactoryClosing>;
+  quote: string;
+  whatsapp: string | null;
+}
+const { closing, quote, whatsapp } = Astro.props;
+---
+<section id="supply-quote" class="closing" lang="en" aria-labelledby="supply-quote-title">
+  <div class="closing-copy">
+    <h2 id="supply-quote-title">{closing.title}</h2>
+    <p>{closing.subtitle}</p>
+  </div>
+  <div class="actions">
+    <a class="quote-link" href={quote}>{closing.quoteLabel}</a>
+    {closing.whatsappEnabled && whatsapp &&
+      <a class="whatsapp-link" href={whatsapp} data-whatsapp-inquiry>{closing.whatsappLabel}</a>}
+  </div>
+</section>
+<style>
+  .closing {
+    scroll-margin-top: 6rem;
+    min-width: 0;
+    border-radius: 1.25rem;
+    padding: clamp(1.5rem, 4.2vw, 3.25rem);
+    background: linear-gradient(110deg, #0d4238, #0e312b);
+    color: #fff;
+    overflow-wrap: anywhere;
+  }
+  h2 { font-size: clamp(1.45rem, 3vw, 2.3rem); line-height: 1.17; font-weight: 730; letter-spacing: -.024em; }
+  p { margin-top: .7rem; max-width: 39rem; color: #d9ebe5; line-height: 1.6; }
+  .actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.35rem; }
+  .actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .65rem 1rem; border: 1px solid transparent; border-radius: .65rem; font-size: .93rem; font-weight: 700; text-align: center; }
+  .quote-link { background: #fff; color: #103d34; }
+  .quote-link:hover { background: #e6f4ef; }
+  .actions .whatsapp-link { border-color: #a6c9bd; color: #fff; }
+  .whatsapp-link:hover { background: #214b40; }
+  .actions a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+</style>

@@ -1,0 +1,53 @@
+---
+import { getConfig } from '../../config';
+import { buildStorefrontImage } from '../storefront/productCard';
+import { defaultAudienceImage } from './factoryAudienceImages';
+import type { FactoryAudience, AudienceMedia } from './factoryAudience';
+
+interface Props {
+  audience: FactoryAudience;
+  cards: FactoryAudience['cards'];
+  media: Map<string, AudienceMedia>;
+}
+const { audience, cards, media } = Astro.props;
+const sizes = '(min-width: 64rem) 25vw, (min-width: 40rem) 48vw, 92vw';
+---
+<section id="audience" class="audience" lang="en" aria-labelledby="audience-title">
+  <header>
+    <h2 id="audience-title">{audience.title}</h2>
+    <p>{audience.subtitle}</p>
+  </header>
+  <ul role="list" class="audience-grid">
+    {cards.map(card => {
+      const selected = card.mediaId ? media.get(card.mediaId) : undefined;
+      const image = selected ? buildStorefrontImage(selected.image_key, card.alt, {
+        baseUrl: getConfig().images.baseUrl, delivery: Astro.locals.settings?.imageDelivery, sizes,
+      }) : null;
+      const src = image?.src ?? (card.mediaId === undefined ? defaultAudienceImage(card.id) : undefined);
+      return <li class="audience-card">
+        {src && <div class="image-frame">
+          <img src={src} srcset={image?.srcset} sizes={image?.sizes} alt={card.alt} width="640" height="480" loading="lazy" decoding="async" />
+        </div>}
+        <div class="card-copy">
+          <h3>{card.title}</h3>
+          <p>{card.description}</p>
+        </div>
+      </li>;
+    })}
+  </ul>
+</section>
+<style>
+  .audience { min-width: 0; scroll-margin-top: 6rem; color: var(--color-ink); overflow-wrap: anywhere; }
+  header { max-width: 45rem; margin-bottom: clamp(1rem, 2.8vw, 1.65rem); }
+  h2 { font-size: clamp(1.55rem, 3vw, 2.25rem); font-weight: 720; line-height: 1.17; letter-spacing: -.025em; }
+  header p { margin-top: .5rem; font-size: clamp(.95rem, 1.45vw, 1.125rem); color: var(--color-muted); line-height: 1.55; }
+  .audience-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(.875rem, 1.6vw, 1.2rem); list-style: none; padding: 0; margin: 0; }
+  .audience-card { min-width: 0; overflow: hidden; border: 1px solid var(--color-line); border-radius: 1rem; background: var(--color-paper); }
+  .image-frame { aspect-ratio: 4 / 3; overflow: hidden; background: var(--color-surface); }
+  .image-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .card-copy { padding: clamp(1rem, 1.7vw, 1.3rem); }
+  .card-copy h3 { font-size: clamp(1.05rem, 1.45vw, 1.2rem); font-weight: 700; line-height: 1.28; }
+  .card-copy p { margin-top: .52rem; color: var(--color-muted); font-size: .9rem; line-height: 1.6; }
+  @media (min-width: 40rem) { .audience-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 64rem) { .audience-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+</style>

@@ -1,12 +1,14 @@
 import type { D1Database } from '@cloudflare/workers-types';
 
 import { imageSections, siteImageKey, siteImageEditor, siteImageLabel, type ImageSection } from '../site-content/copy.ts';
+import { audienceCardField, audienceMediaRows } from '../site-content/factoryAudienceMediaSql.ts';
 import { isHomeSlideKey } from '../site-content/homeSlides.ts';
 
 /** Everywhere one media item is currently used. Empty everywhere = deletable. */
 export interface MediaUsage {
   products: Array<{ id: number; public_id: string | null; name: string; places: string[] }>;
   pages: Array<{ id: number; public_id: string | null; title: string }>;
+  factoryAudience?: Array<{ id: string; title: string }>;
   factoryGallery?: Array<{ id: number; title: string }>;
   showcases?: Array<{ section: 'cases' | 'factory'; title: string }>;
   testimonials?: Array<{ id: string; name: string }>;
@@ -25,7 +27,7 @@ export function emptyUsage(): MediaUsage {
 
 export function isUnused(usage: MediaUsage): boolean {
   return usage.products.length === 0 && usage.pages.length === 0 && !usage.testimonials?.length
-    && !usage.factoryGallery?.length && !usage.showcases?.length && !usage.logo && !usage.siteImages?.length && !usage.homeSlide
+    && !usage.factoryAudience?.length && !usage.factoryGallery?.length && !usage.showcases?.length && !usage.logo && !usage.siteImages?.length && !usage.homeSlide
     && !usage.categories?.length && !usage.otherSiteImageKeys?.length && !usage.aliases?.length;
 }
 
@@ -91,7 +93,7 @@ export async function mediaUsageForIds(
   if (ids.length === 0) return usage;
 
   const placeholders = ids.map((_, index) => '?' + (index + 1)).join(', ');
-  const [products, pages, logo, testimonials, showcases, categories, aliases, alts, factoryGallery] = await db.batch<Record<string, unknown>>([
+  const [products, pages, logo, testimonials, showcases, categories, aliases, alts, factoryGallery, factoryAudience] = await db.batch<Record<string, unknown>>([
     db.prepare(PRODUCT_USAGE_SQL.replaceAll('%IDS%', placeholders)).bind(...ids),
     db.prepare(PAGE_USAGE_SQL.replaceAll('%IDS%', placeholders)).bind(...ids),
     db.prepare(`SELECT s.key, m.id FROM settings s JOIN media m ON m.image_key = s.value
@@ -106,6 +108,9 @@ export async function mediaUsageForIds(
       UNION SELECT m.id,t.alt_text FROM media m JOIN product_images i ON i.image_key=m.image_key
         JOIN product_image_translations t ON t.image_id=i.id AND t.image_key=i.image_key WHERE m.id IN (${placeholders})`).bind(...ids),
     db.prepare(`SELECT id, image_id, title_en, alt_en FROM factory_gallery_items WHERE image_id IN (${placeholders}) ORDER BY position, id`).bind(...ids),
+    db.prepare(`SELECT m.id AS image_id, ${audienceCardField('id')} AS id, ${audienceCardField('title')} AS title, ${audienceCardField('alt')} AS alt
+      ${audienceMediaRows} JOIN media m ON m.public_id=${audienceCardField('mediaId')}
+      WHERE m.id IN (${placeholders})`).bind(...ids),
   ]);
   const addAlt = (entry: MediaUsage, alt: string) => {
     if (alt?.trim() && !entry.alts?.includes(alt)) (entry.alts ??= []).push(alt);
@@ -137,6 +142,14 @@ export async function mediaUsageForIds(
     if (entry) {
       (entry.factoryGallery ??= []).push({ id: row.id, title: row.title_en });
       addAlt(entry, row.alt_en);
+    }
+  }
+
+  for (const row of factoryAudience.results as Array<{ id: string; image_id: number; title: string; alt: string }>) {
+    const entry = usage.get(row.image_id);
+    if (entry) {
+      (entry.factoryAudience ??= []).push({ id: row.id, title: row.title });
+      addAlt(entry, row.alt);
     }
   }
 
@@ -228,6 +241,10 @@ export function usageLinks(usage: MediaUsage): UsageLink[] {
       href: '/admin/showcase?section=' + item.section, label: (item.section === 'cases' ? '客户案例 · ' : '工厂与定制展示 · ') + item.title,
       kind: 'site-image' as const, title: '编辑展示项',
     })),
+    ...(usage.factoryAudience ?? []).map(item => ({
+      href: '/admin/site-content?section=factory&audience-edit=' + encodeURIComponent(item.id) + '#factory-audience-editor',
+      label: '客户群体 · ' + item.title, kind: 'site-image' as const, title: '编辑客户卡片',
+    })),
     ...(usage.factoryGallery ?? []).map(item => ({
       href: '/admin/factory-gallery?edit=' + item.id + '#gallery-editor', label: '供应流程图库 · ' + item.title,
       kind: 'site-image' as const, title: '编辑图库项目',
@@ -282,6 +299,7 @@ export function describeUsage(usage: MediaUsage): string {
   if (usage.testimonials?.length) parts.push('客户好评：' + usage.testimonials.map((review) => review.name).join(', '));
   if (usage.categories?.length) parts.push('分类封面：' + usage.categories.map((category) => category.name).join(', '));
   for (const item of usage.showcases ?? []) parts.push(item.title);
+  for (const item of usage.factoryAudience ?? []) parts.push('客户群体 · ' + item.title);
   for (const item of usage.factoryGallery ?? []) parts.push('供应流程图库 · ' + item.title);
   for (const section of usage.siteImages ?? []) parts.push(siteImageLabel(section));
   if (usage.logo) parts.push('网站标志');

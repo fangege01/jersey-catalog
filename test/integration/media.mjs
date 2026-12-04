@@ -333,6 +333,21 @@ try {
     assert.equal(await deleteMediaRecord(db, m.id), m.image_key);
   });
 
+  await check('Factory audience settings protect assigned media and expose per-card ALT', async () => {
+    const image = await newMedia('media/audience-proof.png');
+    const set = value => db.prepare(`INSERT INTO settings(key,value) VALUES ('factory_audience',?)
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(value).run();
+    await set(JSON.stringify({ cards:[{ id:'buyer', mediaId:image.public_id, title:'Bulk buyers', alt:'Audience ALT' }] }));
+    const usage = await mediaUsage(db, image.id);
+    assert.deepEqual(usage.factoryAudience,[{id:'buyer',title:'Bulk buyers'}]);
+    assert.deepEqual(usage.alts,['Audience ALT']);
+    assert.equal(isUnused(usage),false);
+    assert.equal(await deleteMediaRecord(db,image.id),null);
+    await set('malformed');
+    assert.equal(await deleteMediaRecord(db,image.id),image.image_key);
+    await db.prepare("DELETE FROM settings WHERE key='factory_audience'").run();
+  });
+
   await check('media used as the logo cannot be deleted', async () => {
     const m = await newMedia('media/logo.png');
     await db

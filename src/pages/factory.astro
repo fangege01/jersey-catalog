@@ -1,5 +1,9 @@
 ---
 import { env } from 'cloudflare:workers';
+import FactoryAudience from '../features/site-content/FactoryAudience.astro';
+import FactoryClosing from '../features/site-content/FactoryClosing.astro';
+import { factoryAudienceMedia, readFactoryAudience } from '../features/site-content/factoryAudience';
+import { readFactoryClosing } from '../features/site-content/factoryClosing';
 import FactoryGallery from '../features/site-content/FactoryGallery.astro';
 import { listFactoryGallery, readFactoryGallery } from '../features/site-content/factoryGallery';
 import Layout from '../layouts/Layout.astro';
@@ -15,8 +19,12 @@ import type { StorefrontImage } from '../features/storefront/models';
 const locale = Astro.locals.storeLocale ?? 'en';
 const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, 'factory', locale);
-const whatsapp = whatsappInquiryUrl(settings?.whatsappNumber);
-const quote = localizedHref('/contact#contact-inquiry', locale);
+const closing = readFactoryClosing(settings?.factoryClosingCta);
+const whatsapp = closing.whatsappLink || whatsappInquiryUrl(settings?.whatsappNumber);
+const quote = localizedHref(closing.quoteLink, locale);
+const audience = readFactoryAudience(settings?.factoryAudience);
+const audienceCards = audience.enabled ? audience.cards.filter(card => card.enabled) : [];
+const audienceMedia = await factoryAudienceMedia(env.DB, audienceCards);
 const home = localizedHref('/', locale);
 const photo = (key: string | undefined, src: string, alt: string, priority = false): StorefrontImage | null => {
   if (key === '') return null;
@@ -50,10 +58,6 @@ const showGallery = galleryItems.length > 0;
         </nav>
         <h1 id="supply-title">{copy.title}</h1>
         <p class="lead">{copy.intro}</p>
-        <div class="actions">
-          {whatsapp && <a href={whatsapp} data-whatsapp-inquiry>{copy.cta}</a>}
-          <a class="hero-quote" href={quote}>{copy.quoteLabel}</a>
-        </div>
       </div>
       {hero && <div class="hero-photo-frame">
         <StoreImage image={hero} class="hero-photo" />
@@ -98,21 +102,11 @@ const showGallery = galleryItems.length > 0;
 
     {showGallery && gallery.placement === 'afterStock' && <FactoryGallery {...galleryProps} />}
 
-    <section id="audience" class="intro-panel">
-      <h2>{copy.audienceTitle}</h2>
-      <p>{copy.audienceText}</p>
-    </section>
+    {audienceCards.length > 0 && <FactoryAudience audience={audience} cards={audienceCards} media={audienceMedia} />}
 
     {showGallery && gallery.placement === 'afterAudience' && <FactoryGallery {...galleryProps} />}
 
-    <section id="supply-quote" class="quote-panel">
-      <h2>{copy.closingTitle}</h2>
-      <p>{copy.closingText}</p>
-      <div class="actions">
-        <a class="secondary" href={quote}>{copy.quoteLabel}</a>
-        {whatsapp && <a class="secondary" href={whatsapp} data-whatsapp-inquiry>{copy.cta}</a>}
-      </div>
-    </section>
+    {closing.enabled && <FactoryClosing closing={closing} quote={quote} whatsapp={whatsapp} />}
   </article>
 </Layout>
 
@@ -146,19 +140,6 @@ const showGallery = galleryItems.length > 0;
   .breadcrumb { display: flex; flex-wrap: wrap; gap: .55rem; font-size: clamp(.8125rem, 1.2vw, .875rem); font-weight: 450; color: var(--color-muted); }
   .breadcrumb a { color: var(--color-brand); }
   .breadcrumb a:hover { text-decoration: underline; }
-  .actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.2rem; }
-  .actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .6rem 1rem; border-radius: .75rem; font-size: .9rem; font-weight: 700; }
-  .hero-panel .actions { gap: .8rem; margin-top: 1.65rem; }
-  .hero-panel .actions a { min-height: 3.125rem; border: 1px solid; border-radius: .6875rem; padding: .7rem 1.25rem; font-size: .9625rem; font-weight: 600; text-align: center; }
-  .hero-panel .actions .hero-quote { border-color: var(--color-brand); color: var(--color-ink); background: var(--color-paper); }
-  .hero-panel .actions .hero-quote:hover { background: var(--color-surface); }
-  @media (prefers-reduced-motion: no-preference) {
-    .hero-panel .actions a { transition: background-color .2s, border-color .2s; }
-  }
-  .secondary { color: var(--color-ink); background: var(--color-paper); border: 1px solid var(--color-line); }
-  .secondary:hover { border-color: var(--color-brand); }
-  .intro-panel { padding-block: 1.5rem; border-block: 1px solid var(--color-line); }
-  .intro-panel p, .quote-panel p { max-width: 46rem; }
   .production-panel { padding: clamp(1.25rem, 3.1vw, 2.65rem); border: 1px solid var(--color-line); border-radius: 1.25rem; background: var(--color-paper); }
   .production-panel h2 { color: var(--color-ink); font-size: clamp(1.5rem, 2.4vw, 2.125rem); font-weight: 700; line-height: 1.2; }
   .production-panel p { font-size: clamp(.9375rem, 1.22vw, 1rem); line-height: 1.7; }
@@ -183,8 +164,6 @@ const showGallery = galleryItems.length > 0;
   @media (max-width: 22rem) {
     .stock-capabilities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  .quote-panel { border-radius: 1.25rem; padding: clamp(1.25rem, 4vw, 2.75rem); background: linear-gradient(115deg, #0b2b2a, #0f766e); color: white; }
-  .quote-panel p { color: #e0f5f2; }
   @media (min-width: 48rem) {
     .hero-panel.has-supply-photo { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); }
     .hero-panel h1 { font-size: clamp(2.75rem, 4.1vw, 3.75rem); }

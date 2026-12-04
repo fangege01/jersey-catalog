@@ -240,7 +240,12 @@ const {
       const file = input.files?.[0];
       if (!file) return showError('请先选择文件。');
       clearError();
+      const uploadLabel = uploadBtn.textContent;
       uploadBtn.disabled = true;
+      if (galleryUpload) {
+        uploadBtn.setAttribute('aria-busy', 'true');
+        uploadBtn.textContent = '上传中…';
+      }
       try {
         const body = new FormData();
         if (galleryUpload) {
@@ -272,6 +277,10 @@ const {
         notifyAdmin('error', message);
       } finally {
         uploadBtn.disabled = false;
+        if (galleryUpload) {
+          uploadBtn.removeAttribute('aria-busy');
+          uploadBtn.textContent = uploadLabel;
+        }
       }
     });
   });
