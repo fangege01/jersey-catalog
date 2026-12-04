@@ -9,11 +9,32 @@ export const factoryAudienceActions = ['audience-settings', 'audience-create', '
 export const audienceLimits = { type: 80, title: 120, subtitle: 300, description: 600, alt: 250, position: 999999 } as const;
 
 export const audienceSeed = [
-  { id: 'wholesale-distributors', type: '球衣批发商', title: 'Wholesale Distributors', description: 'Bulk jersey supply solutions for wholesalers and distributors looking for flexible quantities and consistent product selection.', alt: 'Football jerseys and cartons arranged for wholesale distribution' },
-  { id: 'football-clubs-teams', type: '足球俱乐部与球队', title: 'Football Clubs & Teams', description: 'Jersey supply for football clubs, local teams and organized groups with flexible sizing and customization options.', alt: 'Football teammates in matching jerseys at a training field' },
-  { id: 'retailers-online-stores', type: '零售商与线上商店', title: 'Retailers & Online Stores', description: 'Product sourcing solutions for retailers and online sellers looking to expand their football jersey collections.', alt: 'Football jerseys displayed on a rack in an apparel shop' },
-  { id: 'group-bulk-buyers', type: '团购与批量采购客户', title: 'Group & Bulk Buyers', description: 'Flexible ordering options for group purchases, fan communities, events and bulk buying projects.', alt: 'Matching football jerseys arranged in stacks for a group order' },
+  { id: 'wholesale-distributors', type: '球衣批发商', title: 'Wholesale Distributors', description: 'Football jersey sourcing for wholesalers and distributors looking to expand their product ranges and serve regional markets.', alt: 'A wholesale buyer and supplier discussing football jerseys in a showroom' },
+  { id: 'football-clubs-teams', type: '足球俱乐部与球队', title: 'Football Clubs & Teams', description: 'Football jersey solutions for clubs and teams, with flexible sizing, player names, numbers and customization options.', alt: 'A football team posing together in matching jerseys on a pitch' },
+  { id: 'retailers-online-stores', type: '零售商与线上商店', title: 'Retailers & Online Stores', description: 'Football jersey sourcing for retail shops and online sellers looking to grow their collections and reach more customers.', alt: 'A sports shopkeeper arranging football jerseys on a retail display rack' },
+  { id: 'group-bulk-buyers', type: '团购与批量采购客户', title: 'Group & Event Buyers', description: 'Flexible jersey ordering for fan communities, sporting events, organized groups and promotional projects.', alt: 'A volunteer handing a jersey to a participant at a community football event' },
 ] as const;
+const legacyCopy: Record<string, { title?: string; description: string; alt: string }> = {
+  'wholesale-distributors': {
+    description: 'Bulk jersey supply solutions for wholesalers and distributors looking for flexible quantities and consistent product selection.',
+    alt: 'Football jerseys and cartons arranged for wholesale distribution',
+  },
+  'football-clubs-teams': {
+    description: 'Jersey supply for football clubs, local teams and organized groups with flexible sizing and customization options.',
+    alt: 'Football teammates in matching jerseys at a training field',
+  },
+  'retailers-online-stores': {
+    description: 'Product sourcing solutions for retailers and online sellers looking to expand their football jersey collections.',
+    alt: 'Football jerseys displayed on a rack in an apparel shop',
+  },
+  'group-bulk-buyers': {
+    title: 'Group & Bulk Buyers',
+    description: 'Flexible ordering options for group purchases, fan communities, events and bulk buying projects.',
+    alt: 'Matching football jerseys arranged in stacks for a group order',
+  },
+};
+const audienceCopyVersion = 1;
+
 export const audienceDefaults = {
   enabled: true,
   title: 'Who We Supply',
@@ -54,17 +75,32 @@ function readCard(value: unknown): AudienceCard | null {
   return {id, type: values.type, title: values.title, description: values.description, alt: values.alt, enabled, position, mediaId};
 }
 
+function refreshLegacyCopy(card: AudienceCard): AudienceCard {
+  const seed = audienceSeed.find(item => item.id === card.id);
+  if (!seed) return card;
+  const prior = legacyCopy[seed.id];
+  return {
+    ...card,
+    title: card.title === prior.title ? seed.title : card.title,
+    description: card.description === prior.description ? seed.description : card.description,
+    alt: card.mediaId === undefined && card.alt === prior.alt ? seed.alt : card.alt,
+  };
+}
+
 export function readFactoryAudience(raw?: string | null): FactoryAudience {
-  let value: Partial<FactoryAudience> = {};
+  let value: Partial<FactoryAudience> & { copyVersion?: number } = {};
   try { value = JSON.parse(raw ?? '{}') ?? {}; } catch { /* Use defaults. */ }
-  const cards = Array.isArray(value.cards) ? value.cards.map(readCard) : [];
-  const validCards = Array.isArray(value.cards) && cards.every(card => card !== null) &&
-    new Set(cards.map(card => card?.id)).size === cards.length;
+  const cards = Array.isArray(value.cards) ? value.cards.map(readCard).filter(card => card !== null) : [];
+  const validCards = Array.isArray(value.cards) && cards.length === value.cards.length &&
+    new Set(cards.map(card => card.id)).size === cards.length;
+  const sorted = cards.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
   return {
     enabled: value.enabled !== false,
     title: text(value.title, audienceLimits.title) || audienceDefaults.title,
     subtitle: text(value.subtitle, audienceLimits.subtitle) || audienceDefaults.subtitle,
-    cards: validCards ? (cards as AudienceCard[]).sort((a,b) => a.position - b.position || a.id.localeCompare(b.id)) : audienceDefaults.cards,
+    cards: validCards
+      ? (value.copyVersion ?? 0) < audienceCopyVersion ? sorted.map(refreshLegacyCopy) : sorted
+      : audienceDefaults.cards,
   };
 }
 
@@ -86,7 +122,8 @@ export async function saveFactoryAudience(db: D1Database, raw: string | null, ac
   let anchor = '#factory-audience';
   let search = '';
   let mediaId: string | null = null;
-  const next = { ...current };
+  // Mark the first regular save so a later intentional edit can reuse old wording.
+  const next = { ...current, copyVersion: audienceCopyVersion };
   if (action === 'audience-settings') {
     const title = text(form.get('title'), audienceLimits.title);
     const subtitle = text(form.get('subtitle'), audienceLimits.subtitle);
