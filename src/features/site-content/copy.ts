@@ -285,16 +285,20 @@ export function siteImageLabel(section: ImageSection) {
   return siteSections[section].image;
 }
 
-export function readSiteCopy<T extends SiteSection>(
-  values: SiteContentSettings | undefined, section: T, locale: StoreLocale,
-): SiteCopy<T> {
-  let saved: Record<string, unknown> = {};
+export function readStoredSiteCopy(raw: string | undefined): Record<string, unknown> {
   try {
-    const value = JSON.parse(values?.[siteCopyKey(section, locale)] ?? '{}');
-    if (value && typeof value === 'object' && !Array.isArray(value)) saved = value;
+    const value = JSON.parse(raw ?? '{}');
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value;
   } catch {
     // A legacy or invalid setting falls back to the theme defaults.
   }
+  return {};
+}
+
+export function readSiteCopy<T extends SiteSection>(
+  values: SiteContentSettings | undefined, section: T, locale: StoreLocale,
+): SiteCopy<T> {
+  const saved = readStoredSiteCopy(values?.[siteCopyKey(section, locale)]);
   const hasUpdatedDefaults = section === 'about'
     ? saved.aboutVersion === 1
     : typeof saved.step4Title === 'string' && saved.step4Title.trim() !== '';
