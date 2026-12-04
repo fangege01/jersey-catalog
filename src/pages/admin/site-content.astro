@@ -17,7 +17,7 @@ import { CACHE_TAG } from '../../features/cache/tags';
 import { ADMIN_MUTATION_HEADER } from '../../features/admin/notifications';
 import AboutLayoutEditor from '../../features/site-content/AboutLayoutEditor.astro';
 import { aboutLayoutFromForm, aboutLayoutKey, readAboutLayout } from '../../features/site-content/aboutLayout';
-import { orderProductionFields, orderProductionSteps, readStockPreparation, readSupplyLayout, stockPreparationFields, stockPreparationFromForm, stockPreparationKey, supplyGallery, supplyLayoutFromForm, supplyLayoutKey, supplyServices } from '../../features/site-content/supply';
+import { orderProductionFields, orderProductionSteps, readStockPreparation, readSupplyLayout, stockCapabilities, stockPreparationCopyFields, stockPreparationFields, stockPreparationFromForm, stockPreparationKey, supplyGallery, supplyLayoutFromForm, supplyLayoutKey, supplyServices } from '../../features/site-content/supply';
 import { homeMetricSlots, homeMetricsForm, homeMetricsKey, HomeMetricInputError, loadHomeMetrics, prepareHomeMetrics, type HomeMetrics } from '../../features/site-content/homeMetrics';
 
 const sectionQuery = Astro.url.searchParams.get('section') ?? 'home';
@@ -144,7 +144,7 @@ if (Astro.request.method === 'POST') {
         submittedFields = stockPreparationFields.map(name => [name, siteSections.factory.fields[name]]);
         const options = stockPreparationFromForm(form);
         if (options) stockPreparation = options;
-        else error = '请选择显示状态和按钮链接类型。自定义链接须为站内路径或 HTTPS 地址。';
+        else error = '请选择库存准备模块的显示状态。';
       } else if (action === 'retry-english') {
         submittedFields = [];
       }
@@ -369,7 +369,7 @@ const descriptions: Record<SiteSection, string> = {
       <form method="POST" data-admin-mutation action={formUrl} class="space-y-4">
         <input type="hidden" name="_action" value="stock-preparation" />
         <div class="grid gap-4 sm:grid-cols-2">
-          {stockPreparationFields.map(name => {
+          {stockPreparationCopyFields.map(name => {
             const field = siteSections.factory.fields[name];
             return <label class:list={['block text-sm font-medium', name === 'point1Text' && 'sm:col-span-2']}>{field.label}
               {name === 'point1Text' ? <textarea class={fieldClass} name={name} rows="3" maxlength={field.max} required>{draft[name]}</textarea>
@@ -382,16 +382,20 @@ const descriptions: Record<SiteSection, string> = {
               <option value="0" selected={!stockPreparation.enabled}>关闭</option>
             </select>
           </label>
-          <label class="block text-sm font-medium">按钮链接类型
-            <select class={fieldClass} name="stockLinkType">
-              <option value="whatsapp" selected={stockPreparation.linkType === 'whatsapp'}>WhatsApp</option>
-              <option value="custom" selected={stockPreparation.linkType === 'custom'}>自定义 URL</option>
-            </select>
-          </label>
-          <label class="block text-sm font-medium">自定义链接
-            <input class={fieldClass} name="stockUrl" value={stockPreparation.url} maxlength="350" placeholder="/contact 或 https://…" />
-          </label>
         </div>
+        <fieldset class="space-y-3 rounded-lg border border-line p-3">
+          <legend class="px-2 text-sm font-semibold">三项能力说明</legend>
+          <div class="grid gap-4 sm:grid-cols-3">
+            {stockCapabilities.map(({ title, text }) => <div class="min-w-0 space-y-2">
+              {[title, text].map(name => {
+                const field = siteSections.factory.fields[name];
+                return <label class="block text-sm font-medium">{field.label}
+                  <input class={fieldClass} name={name} value={draft[name]} maxlength={field.max} required />
+                </label>;
+              })}
+            </div>)}
+          </div>
+        </fieldset>
         <button class={buttonClass}>保存库存准备设置</button>
       </form>
       <form id="factoryStock-image" method="POST" data-admin-mutation action={formUrl} data-site-image-form class="scroll-mt-4 space-y-3 border-t border-line pt-4">

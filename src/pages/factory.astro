@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import { getConfig } from '../config';
 import { localizedHref } from '../features/i18n/locale';
 import { readSiteCopy, siteImageKey } from '../features/site-content/copy';
-import { orderProductionSteps, readStockPreparation } from '../features/site-content/supply';
+import { orderProductionSteps, readStockPreparation, stockCapabilities } from '../features/site-content/supply';
 import { whatsappInquiryUrl } from '../features/storefront/catalogMode';
 import StoreImage from '../features/storefront/controls/StoreImage.astro';
 import { buildStorefrontImage } from '../features/storefront/productCard';
@@ -27,7 +27,6 @@ const hero = photo(settings?.siteImages?.[siteImageKey('factory')], '/teal/jerse
 const warehouse = photo(warehouseKey, '/teal/supply-packing.webp', copy.warehouseAlt);
 const stock = readStockPreparation(settings?.stockPreparation);
 const stockPhoto = photo(settings?.siteImages?.[siteImageKey('factoryStock')] ?? warehouseKey, '/teal/supply-packing.webp', copy.stockImageAlt);
-const stockHref = stock.linkType === 'whatsapp' ? whatsapp : stock.url;
 const photos = [hero, warehouse].filter((image): image is StorefrontImage => image !== null);
 ---
 <Layout title={copy.seoTitle} exactTitle description={copy.seoDescription} image={photos[0]?.src} imageAlt={photos[0]?.alt}>
@@ -73,9 +72,14 @@ const photos = [hero, warehouse].filter((image): image is StorefrontImage => ima
         <p class="stock-eyebrow">{copy.stockEyebrow}</p>
         <h2 id="stock-title">{copy.point1Title}</h2>
         <p>{copy.point1Text}</p>
-        {stockHref && <div class="actions">
-          <a class="stock-cta" href={stockHref} data-whatsapp-inquiry={stock.linkType === 'whatsapp' ? '' : undefined}>{copy.stockButton}</a>
-        </div>}
+        <ul class="stock-capabilities" role="list">
+          {stockCapabilities.map(({ title, text, icon }) => <li>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d={icon} /></svg>
+            <h3>{copy[title]}</h3>
+            <p>{copy[text]}</p>
+          </li>)}
+        </ul>
       </div>
     </section>}
 
@@ -165,8 +169,14 @@ const photos = [hero, warehouse].filter((image): image is StorefrontImage => ima
   .stock-panel .stock-eyebrow { margin: 0 0 .65rem; color: var(--color-brand); font-size: .8125rem; font-weight: 700; letter-spacing: .08em; }
   .stock-panel h2 { color: var(--color-ink); font-size: clamp(1.875rem, 3vw, 2.25rem); font-weight: 700; line-height: 1.2; }
   .stock-panel p { max-width: 48ch; font-size: clamp(.9375rem, 1.25vw, 1rem); }
-  .stock-panel .stock-cta { min-height: 3rem; padding-inline: 1.25rem; color: var(--color-on-brand); background: var(--color-brand); text-align: center; }
-  .stock-panel .stock-cta:hover { background: var(--color-brand-hover); }
+  .stock-capabilities { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.65rem, 1.5vw, 1.25rem); margin-top: 1.35rem; padding: 1.05rem 0 0; border-top: 1px solid var(--color-line); list-style: none; }
+  .stock-capabilities li { min-width: 0; }
+  .stock-capabilities svg { display: block; color: var(--color-brand); }
+  .stock-capabilities h3 { margin-top: .45rem; color: var(--color-ink); font-size: .875rem; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+  .stock-capabilities p { margin-top: .2rem; font-size: .8125rem; line-height: 1.45; }
+  @media (max-width: 22rem) {
+    .stock-capabilities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   .photo-grid { display: grid; gap: 1rem; margin-top: 1rem; }
   .photo-grid figure { margin: 0; min-width: 0; border: 1px solid var(--color-line); border-radius: 1rem; overflow: hidden; background: #fff; }
   .photo-grid figcaption { padding: .8rem 1rem; border-top: 1px solid var(--color-line); font-size: .9rem; color: var(--color-muted); }
