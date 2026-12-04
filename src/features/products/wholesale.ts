@@ -1,4 +1,4 @@
-import { currencyDecimals, toMinorUnits } from '../../money';
+import { currencyDecimals, formatMoney, toMinorUnits } from '../../money';
 
 export const wholesaleRanges = ['1–9', '10–49', '50–199', '200+'] as const;
 export const wholesaleFields = ['wholesale_10', 'wholesale_50', 'wholesale_200'] as const;
@@ -11,6 +11,21 @@ export function readWholesalePrices(raw: string | null | undefined): Array<numbe
     const value = entries[index];
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
   });
+}
+
+export function wholesaleTiers(basePrice: number, raw: string | null | undefined) {
+  const prices = [basePrice > 0 ? basePrice : null, ...readWholesalePrices(raw)];
+  return wholesaleRanges.map((range, index) => ({ range, price: prices[index] }));
+}
+
+export function lowestWholesaleTier(tiers: ReturnType<typeof wholesaleTiers>) {
+  return tiers.reduce<{ range: typeof wholesaleRanges[number]; price: number } | null>((best, { range, price }) =>
+    price !== null && (best === null || price < best.price) ? { range, price } : best, null);
+}
+
+export function formatWholesaleAmount(price: number, currency: string): string {
+  const amount = formatMoney(price, currency);
+  return currency.toUpperCase() === 'USD' ? 'US' + amount : amount;
 }
 
 export function parseWholesalePrices(form: FormData, currency: string) {
