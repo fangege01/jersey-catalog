@@ -24,12 +24,20 @@ const sectionQuery = Astro.url.searchParams.get('section') ?? 'home';
 const validSection = Object.hasOwn(siteSections, sectionQuery);
 const section = validSection ? sectionQuery as SiteSection : 'home';
 const about = section === 'about';
+const factory = section === 'factory';
 const locale = about && Astro.url.searchParams.get('locale') === 'en' ? 'en' : 'zh-CN';
+const serviceLocale = Astro.url.searchParams.get('servicesLocale') === 'zh-CN' ? 'zh-CN' : 'en';
+const serviceKey = siteCopyKey('factory', serviceLocale);
+const serviceFields = new Set<string>(supplyServices.flatMap(({ title, text }) => [title, text]));
 const sectionInfo = siteSections[section];
 const key = siteCopyKey(section, locale);
 const englishKey = siteCopyKey(section, 'en');
 const syncKey = `site_content_sync:${section}` as const;
-const sync = about ? null : readEnglishSync(await getSetting(env.DB, syncKey));
+const savedSync = about ? null : readEnglishSync(await getSetting(env.DB, syncKey));
+const remaining = savedSync?.remaining.filter(name => !factory || !serviceFields.has(name));
+const sync = savedSync && remaining && factory
+  ? { ...savedSync, remaining, phase: remaining.length ? savedSync.phase : 'ready' as const }
+  : savedSync;
 if (Astro.request.method === 'GET' && Astro.url.searchParams.has('english-sync')) {
   return Response.json({ phase: sync?.phase, count: sync?.remaining.length }, {
     headers: { 'Cache-Control': 'no-store' },
@@ -40,7 +48,6 @@ const orderWorkflow = focus === 'process-copy';
 const bottomInquiry = focus === 'bottom-inquiry';
 const teamOrder = focus === 'team-order';
 const supplyEntry = focus === 'supply-copy';
-const factory = section === 'factory';
 const focusedFields = orderWorkflow ? /^(process|step)/ : teamOrder ? /^team(Callout|Tag)/ : supplyEntry ? /^supply/ : null;
 const canEditMetrics = section === 'home' && !focus;
 const hasHeroImageEditor = section === 'home' && import.meta.env.MINSHOP_THEME === 'teal';
@@ -57,12 +64,14 @@ const [current, storedMetrics, ...imageKeys] = settings ? [
 ]);
 const images = imageSlots.map((slot, index) => ({ slot, label: siteImageLabel(slot), image: imageKeys[index] }));
 const focusQuery = orderWorkflow || bottomInquiry || teamOrder || supplyEntry ? '&focus=' + focus : '';
-const formUrl = '/admin/site-content?section=' + section + focusQuery + (about ? '&locale=' + locale : '');
+const formUrl = '/admin/site-content?section=' + section + focusQuery +
+  (about ? '&locale=' + locale : factory ? '&servicesLocale=' + serviceLocale : '');
 const anchor = bottomInquiry ? '#bottom-inquiry' : '';
 const path = sectionInfo.url + (orderWorkflow ? '#how-to-order' : bottomInquiry ? '#bottom-cta' : teamOrder ? '#team-order' : supplyEntry ? '#supply-quality' : '');
 const workflowFields = /^(process|step)/;
 const retiredOrderCardFields = /^(team|custom)Text$/;
 const fields = Object.entries(sectionInfo.fields)
+  .filter(([name]) => !factory || !serviceFields.has(name))
   .filter(([name]) => focusedFields ? focusedFields.test(name) :
     !(section === 'contact' && /^(body|panelTitle|point)/.test(name)) && !(section === 'home' && retiredOrderCardFields.test(name)));
 const supplyLayout = factory ? readSupplyLayout(settings ? settings.supplyLayout : await getSetting(env.DB, supplyLayoutKey)) : null;
@@ -80,6 +89,10 @@ const aboutGroups = [
 ];
 const previous: Record<string, string> = readSiteCopy({ [key]: current ?? undefined }, section, locale);
 let draft: Record<string, string> = previous;
+const storedServices = factory
+  ? serviceKey === key ? current : settings ? settings.siteContent?.[serviceKey] : await getSetting(env.DB, serviceKey)
+  : undefined;
+let serviceDraft = readSiteCopy({ [serviceKey]: storedServices ?? undefined }, 'factory', serviceLocale);
 let error = '';
 const priorMetrics = canEditMetrics ? await loadHomeMetrics(env.DB, storedMetrics) : null;
 let metricsDraft = priorMetrics;
@@ -109,6 +122,27 @@ if (Astro.request.method === 'POST') {
         persisted = write.meta.changes === 1;
         if (!persisted) error = '页面展示设置已被修改，请刷新后重试。';
         savedAnchor = form.get('group') === 'buttons' ? '#about-button-visibility' : '#about-layout';
+      }
+    } else if (action === 'supply-services' && factory) {
+      savedAnchor = '#factory-services';
+      const values = Object.fromEntries(supplyServices.flatMap(({ title, text }) => [title, text]).map(name => {
+        const field = siteSections.factory.fields[name];
+        const input = form.get(name);
+        const value = typeof input === 'string' ? input.trim() : '';
+        if (!value || value.length > field.max) error ||= field.label + '需要填写，最多 ' + field.max + ' 个字符。';
+        return [name, value];
+      }));
+      serviceDraft = { ...serviceDraft, ...values };
+      if (!error) {
+        // Keep the effective intro when upgrading older copy that predates the current defaults.
+        const updated = await env.DB.prepare(`INSERT INTO settings (key,value) VALUES (?,?)
+          ON CONFLICT(key) DO UPDATE SET value=json_patch(
+            CASE WHEN json_valid(settings.value) AND substr(ltrim(settings.value),1,1)='{' THEN settings.value ELSE '{}' END,
+            excluded.value), updated_at=datetime('now')
+          WHERE settings.value IS ?`).bind(serviceKey,
+            JSON.stringify({ intro: serviceDraft.intro, ...values, supplyTeamVersion: '1' }), storedServices ?? null).run();
+        persisted = updated.meta.changes === 1;
+        if (!persisted) error = '供应文案已在其他页面修改，请刷新后重新保存。';
       }
     } else if (action === 'supply-layout' && factory) {
       const layout = supplyLayoutFromForm(form);
@@ -164,7 +198,8 @@ if (Astro.request.method === 'POST') {
         const limits = Object.fromEntries(Object.entries(sectionInfo.fields).map(([name, field]) => [name, field.max]));
         const defaults: Record<string, string> = readSiteCopy(undefined, section, locale);
         const retry = (sync?.remaining ?? Object.keys(limits).filter(name => previous[name] !== defaults[name]))
-          .filter(name => Object.hasOwn(limits, name) && !(section === 'home' && retiredOrderCardFields.test(name)));
+          .filter(name => Object.hasOwn(limits, name) && !(section === 'home' && retiredOrderCardFields.test(name)) &&
+            !(factory && serviceFields.has(name)));
         const candidates = Object.fromEntries([...new Set([...Object.keys(values), ...retry])]
           .map(name => [name, draft[name]]));
         const { fallback, pending } = prepareEnglishSave(candidates, { source: previous, english: priorEnglish }, retry);
@@ -213,7 +248,7 @@ if (Astro.request.method === 'POST') {
     }
 
     if (persisted) {
-      if (about) await purgeCacheTags([CACHE_TAG.shell, CACHE_TAG.catalog]);
+      if (about || action === 'supply-services') await purgeCacheTags([CACHE_TAG.shell, CACHE_TAG.catalog]);
       else refreshStorefront(Astro.locals.cfContext);
       return Astro.redirect(formUrl + '&saved=1' + (action === 'metrics' ? '#home-metrics' : savedAnchor), 303);
     }
@@ -255,7 +290,6 @@ const contactGroups = [
 ];
 const factoryGroups = [
   { id: 'factory-hero', title: '详情页基本信息', pattern: /^(title|intro|cta|quoteLabel)$/ },
-  { id: 'factory-services', title: '首页四项服务（详情页共用文案）', pattern: /^(panelTitle|body|customization|point[23])/ },
   { id: 'factory-gallery', title: '供应实拍与图片替代文字', pattern: /^(imageAlt|gallery|warehouseAlt|factoryGallery)/ },
   { id: 'factory-details', title: '详情页 · 生产、备货、客户与询盘', pattern: /^(production|point1|audience|closing|browseLabel)/ },
   { id: 'factory-seo', title: '详情页 SEO', pattern: /^seo/ },
@@ -295,7 +329,7 @@ const descriptions: Record<SiteSection, string> = {
     {!focusedFields && <p class="text-sm text-muted">{descriptions[section]}</p>}
     {teamOrder && <p class="text-sm text-muted">分别编辑首页团队采购模块的右侧文案和左侧需求标签。WhatsApp 联系方式沿用全站设置。</p>}
     {factory && <a class="block text-sm underline" href="/admin/site-content?section=home&amp;focus=supply-copy">编辑首页供应模块的标题、介绍和详情链接</a>}
-    {supplyEntry && <a class="block text-sm underline" href="/admin/site-content?section=factory">返回供应与质量详情页设置</a>}
+    {supplyEntry && <a class="block text-sm underline" href="/admin/site-content?section=factory#factory-services">编辑首页四项服务</a>}
     {metricsDraft && <a class="block text-sm underline" href="#home-metrics">首页数字指标</a>}
     {canEditMetrics && hasHeroImageEditor && <a class="block text-sm underline" href="/admin/home-slides">管理首页首屏图</a>}
     {about ? <nav aria-label="关于我们编辑语言" class="flex flex-wrap items-center gap-2 text-sm">
@@ -311,6 +345,7 @@ const descriptions: Record<SiteSection, string> = {
     {section === 'contact' && <a class="block text-sm underline" href="/admin/whatsapp">修改全站 WhatsApp 号码</a>}
     {error ? <p role="alert" data-admin-mutation-error class="text-sm font-medium text-red-700">{error}</p> :
       Astro.url.searchParams.get('saved') === '1' && <p role="status" class="text-sm font-medium text-green-700">内容已保存。</p>}
+    {factory && <a class="block text-sm underline" href="#factory-services">编辑首页四项服务文案</a>}
     {!about && <form method="POST" data-admin-mutation action={formUrl} class="flex flex-wrap items-center gap-3 text-sm">
       <input type="hidden" name="_action" value="retry-english" />
       <p role="status" data-copy-sync={sync?.phase} data-status-url={formUrl + '&english-sync=1'}>
@@ -320,6 +355,35 @@ const descriptions: Record<SiteSection, string> = {
       </p>
       <button class="rounded-md border border-line px-3 py-2"
         data-copy-sync-retry hidden={sync?.phase === 'pending' || sync?.phase === 'ready'}>重新同步英文</button>
+    </form>}
+    {factory && <form id="factory-services" method="POST" data-admin-mutation action={formUrl} class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
+      <input type="hidden" name="_action" value="supply-services" />
+      <h2 class="font-semibold">首页四项服务（详情页共用文案）</h2>
+      <p class="text-sm text-muted">首页与供应详情页读取同一份文案。中文和英文分别保存。</p>
+      <nav aria-label="四项服务编辑语言" class="flex flex-wrap gap-2 text-sm">
+        {(['en', 'zh-CN'] as const).map(language => <a
+          href={'/admin/site-content?section=factory&servicesLocale=' + language + '#factory-services'}
+          aria-current={serviceLocale === language ? 'page' : undefined}
+          class:list={['rounded-md border border-line px-3 py-2', serviceLocale === language && 'bg-brand text-white']}>
+          {language === 'en' ? '编辑英文' : '编辑中文'}
+        </a>)}
+      </nav>
+      <div class="grid gap-4 sm:grid-cols-2">
+        {supplyServices.map(({ title, text }, index) => <fieldset class="min-w-0 space-y-3 rounded-lg border border-line p-3">
+          <legend class="px-2 text-sm font-bold">{index + 1}. {siteSections.factory.fields[title].zh}</legend>
+          <label class="block text-sm font-medium">标题
+            <input type="text" class={fieldClass} name={title} value={serviceDraft[title]} maxlength={siteSections.factory.fields[title].max} required />
+          </label>
+          <label class="block text-sm font-medium">介绍
+            <textarea rows="4" class={fieldClass} name={text} maxlength={siteSections.factory.fields[text].max} required>{serviceDraft[text]}</textarea>
+          </label>
+        </fieldset>)}
+      </div>
+      <div class="flex flex-wrap items-center gap-4">
+        <button class={buttonClass}>{serviceLocale === 'en' ? '保存英文服务文案' : '保存中文服务文案'}</button>
+        <a class="text-sm underline" href={localizedHref('/', serviceLocale) + '#supply-quality'} target="_blank" rel="noopener">查看首页模块</a>
+        <a class="text-sm underline" href={localizedHref('/factory', serviceLocale)} target="_blank" rel="noopener">查看供应详情页</a>
+      </div>
     </form>}
     {supplyLayout && <form id="factory-layout" method="POST" data-admin-mutation action={formUrl} class="space-y-4 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="supply-layout" />
