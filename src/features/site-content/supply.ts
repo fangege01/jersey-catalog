@@ -1,4 +1,27 @@
+import { aboutLink } from './aboutLayout';
+
 export const supplyLayoutKey = 'supply_layout';
+export const stockPreparationKey = 'stock_preparation';
+export const stockPreparationFields = ['stockEyebrow', 'point1Title', 'point1Text', 'stockButton', 'stockImageAlt'] as const;
+
+type StockPreparation = { enabled: boolean; linkType: 'whatsapp' | 'custom'; url: string };
+
+export function readStockPreparation(raw?: string | null): StockPreparation {
+  let stored: Partial<StockPreparation> = {};
+  try { stored = JSON.parse(raw ?? '{}') ?? {}; } catch { /* Use defaults. */ }
+  const url = aboutLink(stored.url) ?? '';
+  return { enabled: stored.enabled !== false, linkType: stored.linkType === 'custom' && url ? 'custom' : 'whatsapp', url };
+}
+
+export function stockPreparationFromForm(form: FormData): StockPreparation | null {
+  const enabled = form.get('stockEnabled');
+  const linkType = form.get('stockLinkType');
+  const input = form.get('stockUrl');
+  const url = aboutLink(typeof input === 'string' ? input.trim() : '');
+  if ((enabled !== '1' && enabled !== '0') || (linkType !== 'whatsapp' && linkType !== 'custom') ||
+      url === null || (linkType === 'custom' && !url)) return null;
+  return { enabled: enabled === '1', linkType, url };
+}
 export const orderProductionSteps = [
   { id: 'production', title: 'productionTitle', text: 'productionText' },
   { id: 'printing', title: 'productionCustomizationTitle', text: 'productionCustomizationText' },

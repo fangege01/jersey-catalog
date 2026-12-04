@@ -24,6 +24,7 @@ export type SettingKey =
   | 'testimonials'
   | 'home_metrics'
   | 'supply_layout'
+  | 'stock_preparation'
   | 'about_layout'
   | 'footer_options'
   | 'showcase_cases_enabled'
@@ -84,6 +85,7 @@ export interface StoreSettings {
   testimonials?: string;
   homeMetrics?: string;
   supplyLayout?: string;
+  stockPreparation?: string;
   aboutLayout?: string;
   homeSlides?: string[];
   showcaseCasesEnabled?: boolean;
@@ -222,6 +224,7 @@ export function parseStoreSettings(
     testimonials: map.get('testimonials'),
     homeMetrics: map.get('home_metrics'),
     supplyLayout: map.get('supply_layout'),
+    stockPreparation: map.get('stock_preparation'),
     aboutLayout: map.get('about_layout'),
     homeSlides: homeSlideImageKeys(results),
     showcaseCasesEnabled: map.get('showcase_cases_enabled') !== '0',

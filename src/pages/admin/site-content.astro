@@ -17,7 +17,7 @@ import { CACHE_TAG } from '../../features/cache/tags';
 import { ADMIN_MUTATION_HEADER } from '../../features/admin/notifications';
 import AboutLayoutEditor from '../../features/site-content/AboutLayoutEditor.astro';
 import { aboutLayoutFromForm, aboutLayoutKey, readAboutLayout } from '../../features/site-content/aboutLayout';
-import { orderProductionFields, orderProductionSteps, readSupplyLayout, supplyGallery, supplyLayoutFromForm, supplyLayoutKey, supplyServices } from '../../features/site-content/supply';
+import { orderProductionFields, orderProductionSteps, readStockPreparation, readSupplyLayout, stockPreparationFields, stockPreparationFromForm, stockPreparationKey, supplyGallery, supplyLayoutFromForm, supplyLayoutKey, supplyServices } from '../../features/site-content/supply';
 import { homeMetricSlots, homeMetricsForm, homeMetricsKey, HomeMetricInputError, loadHomeMetrics, prepareHomeMetrics, type HomeMetrics } from '../../features/site-content/homeMetrics';
 
 const sectionQuery = Astro.url.searchParams.get('section') ?? 'home';
@@ -64,10 +64,16 @@ const path = sectionInfo.url + (orderWorkflow ? '#how-to-order' : bottomInquiry 
 const workflowFields = /^(process|step)/;
 const retiredOrderCardFields = /^(team|custom)Text$/;
 const fields = Object.entries(sectionInfo.fields)
-  .filter(([name]) => !factory || (!serviceFields.has(name) && !orderProductionFields.some(field => field === name)))
+  .filter(([name]) => !factory || (!serviceFields.has(name) && !orderProductionFields.some(field => field === name) &&
+    !stockPreparationFields.some(field => field === name)))
   .filter(([name]) => focusedFields ? focusedFields.test(name) :
     !(section === 'contact' && /^(body|panelTitle|point)/.test(name)) && !(section === 'home' && retiredOrderCardFields.test(name)));
 const supplyLayout = factory ? readSupplyLayout(settings ? settings.supplyLayout : await getSetting(env.DB, supplyLayoutKey)) : null;
+let stockPreparation = factory ? readStockPreparation(settings ? settings.stockPreparation : await getSetting(env.DB, stockPreparationKey)) : null;
+const stockImage = images.find(({ slot }) => slot === 'factoryStock')?.image;
+const stockPreviewKey = stockImage ?? images.find(({ slot }) => slot === 'factoryWarehouse')?.image;
+const stockPreview = stockPreviewKey ? mediaUrl(stockPreviewKey, getConfig().images.baseUrl)
+  : stockPreviewKey == null ? supplyGallery[0].fallback : undefined;
 const aboutLayoutValue = about ? settings?.aboutLayout ?? await getSetting(env.DB, aboutLayoutKey) : null;
 const aboutLayout = about ? readAboutLayout(aboutLayoutValue) : null;
 const aboutGroups = [
@@ -120,7 +126,8 @@ if (Astro.request.method === 'POST') {
         savedAnchor = '#factory-layout';
         persisted = true;
       }
-    } else if (action === 'copy' || action === 'retry-english' || (factory && (action === 'supply-services' || action === 'order-production'))) {
+    } else if (action === 'copy' || action === 'retry-english' ||
+        (factory && (action === 'supply-services' || action === 'order-production' || action === 'stock-preparation'))) {
       const selected = about && action === 'copy' ? form.get('group') : null;
       const group = aboutGroups.find(item => item.id === selected);
       if (selected && !group) error = '无法识别要保存的区块。';
@@ -132,6 +139,12 @@ if (Astro.request.method === 'POST') {
       } else if (action === 'order-production') {
         savedAnchor = '#order-production';
         submittedFields = orderProductionFields.map(name => [name, siteSections.factory.fields[name]]);
+      } else if (action === 'stock-preparation') {
+        savedAnchor = '#stock-preparation';
+        submittedFields = stockPreparationFields.map(name => [name, siteSections.factory.fields[name]]);
+        const options = stockPreparationFromForm(form);
+        if (options) stockPreparation = options;
+        else error = '请选择显示状态和按钮链接类型。自定义链接须为站内路径或 HTTPS 地址。';
       } else if (action === 'retry-english') {
         submittedFields = [];
       }
@@ -167,11 +180,12 @@ if (Astro.request.method === 'POST') {
           .map(name => [name, draft[name]]));
         const { fallback, pending } = prepareEnglishSave(candidates, { source: previous, english: priorEnglish }, retry);
         const revision = about ? { aboutVersion: 1, aboutCardsVersion: 1 }
-          : factory ? { supplyTeamVersion: '1', factoryContentVersion: 1 }
+          : factory ? { supplyTeamVersion: '1', factoryContentVersion: 1, orderFlowVersion: 1 }
           : section === 'home' ? { supplyTeamVersion: '1' } : {};
         await saveSiteCopy(Astro.locals.cfContext, env.AI, env.DB, { source: key, english: englishKey, sync: syncKey },
           { ...readStoredSiteCopy(current ?? undefined), ...draft, ...revision },
-          { ...readStoredSiteCopy(storedEnglish), ...priorEnglish, ...fallback, ...revision }, pending, limits, metricsSetting);
+          { ...readStoredSiteCopy(storedEnglish), ...priorEnglish, ...fallback, ...revision }, pending, limits,
+          action === 'stock-preparation' ? { key: stockPreparationKey, value: JSON.stringify(stockPreparation) } : metricsSetting);
         if (metrics && metricsSetting) {
           syncEnglishSetting(Astro.locals.cfContext, env.AI, env.DB, metrics.pending, metrics.limits,
             homeMetricsKey, metricsSetting.value, translated => JSON.stringify(metrics.complete(translated)));
@@ -195,7 +209,7 @@ if (Astro.request.method === 'POST') {
       if (!imageKey) {
         error = '无法识别图片位置。';
       } else if (selection === '') {
-        if (slot === 'factory' || slot === 'factoryWarehouse') {
+        if (slot === 'factory' || slot === 'factoryWarehouse' || slot === 'factoryStock') {
           // An explicit empty slot hides the bundled image; a missing setting uses the default.
           await env.DB.prepare(`INSERT INTO settings (key, value) VALUES (?, '')
             ON CONFLICT(key) DO UPDATE SET value='', updated_at=datetime('now')`).bind(imageKey).run();
@@ -214,7 +228,8 @@ if (Astro.request.method === 'POST') {
     }
 
     if (persisted) {
-      if (about || action === 'supply-services' || action === 'order-production') await purgeCacheTags([CACHE_TAG.shell, CACHE_TAG.catalog]);
+      if (about || action === 'supply-services' || action === 'order-production' || action === 'stock-preparation' ||
+          savedAnchor === '#factoryStock-image') await purgeCacheTags([CACHE_TAG.shell, CACHE_TAG.catalog]);
       else refreshStorefront(Astro.locals.cfContext);
       return Astro.redirect(formUrl + '&saved=1' + (action === 'metrics' ? '#home-metrics' : savedAnchor), 303);
     }
@@ -257,7 +272,7 @@ const contactGroups = [
 const factoryGroups = [
   { id: 'factory-hero', title: '详情页基本信息', pattern: /^(title|intro|cta|quoteLabel)$/ },
   { id: 'factory-gallery', title: '供应实拍与图片替代文字', pattern: /^(imageAlt|gallery|warehouseAlt|factoryGallery)/ },
-  { id: 'factory-details', title: '详情页 · 备货、客户与询盘', pattern: /^(point1|audience|closing|browseLabel)/ },
+  { id: 'factory-details', title: '详情页 · 客户与询盘', pattern: /^(audience|closing)/ },
   { id: 'factory-seo', title: '详情页 SEO', pattern: /^seo/ },
 ];
 const groups = about ? aboutGroups : section === 'home' ? homeGroups : section === 'contact' ? contactGroups : section === 'factory' ? factoryGroups : null;
@@ -309,7 +324,8 @@ const descriptions: Record<SiteSection, string> = {
     {error ? <p role="alert" data-admin-mutation-error class="text-sm font-medium text-red-700">{error}</p> :
       Astro.url.searchParams.get('saved') === '1' && <p role="status" class="text-sm font-medium text-green-700">内容已保存。</p>}
     {factory && <nav aria-label="供应与质量编辑区块" class="flex flex-wrap gap-4 text-sm">
-      <a class="underline" href="#order-production">编辑订单生产与质量管理</a>
+      <a class="underline" href="#order-production">编辑订单流程</a>
+      <a class="underline" href="#stock-preparation">编辑库存准备</a>
       <a class="underline" href="#factory-services">编辑首页四项服务文案</a>
     </nav>}
     <form method="POST" data-admin-mutation action={formUrl} class="flex flex-wrap items-center gap-3 text-sm">
@@ -324,12 +340,12 @@ const descriptions: Record<SiteSection, string> = {
     </form>
     {factory && <form id="order-production" method="POST" data-admin-mutation action={formUrl} class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="order-production" />
-      <h2 class="font-semibold">订单生产与质量管理（四项服务）</h2>
+      <h2 class="font-semibold">订单流程模块（How Your Order Works）</h2>
       <p class="text-sm text-muted">此文案显示在供应与质量详情页。填写中文会自动同步英文，填写英文会按原文显示。</p>
       <label class="block text-sm font-medium">模块主标题
         <input class={fieldClass} name="orderProductionTitle" value={draft.orderProductionTitle} maxlength={siteSections.factory.fields.orderProductionTitle.max} required />
       </label>
-      <label class="block text-sm font-medium">模块介绍
+      <label class="block text-sm font-medium">模块副标题
         <textarea rows="3" class={fieldClass} name="orderProductionIntro" maxlength={siteSections.factory.fields.orderProductionIntro.max} required>{draft.orderProductionIntro}</textarea>
       </label>
       <div class="grid gap-4 sm:grid-cols-2">
@@ -344,14 +360,57 @@ const descriptions: Record<SiteSection, string> = {
         </fieldset>)}
       </div>
       <div class="flex flex-wrap items-center gap-4">
-        <button class={buttonClass}>保存订单生产文案</button>
+        <button class={buttonClass}>保存订单流程文案</button>
         <a class="text-sm underline" href="/factory#order-production" target="_blank" rel="noopener">查看前台模块</a>
       </div>
     </form>}
+    {stockPreparation && <section id="stock-preparation" class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
+      <h2 class="font-semibold">库存准备模块</h2>
+      <form method="POST" data-admin-mutation action={formUrl} class="space-y-4">
+        <input type="hidden" name="_action" value="stock-preparation" />
+        <div class="grid gap-4 sm:grid-cols-2">
+          {stockPreparationFields.map(name => {
+            const field = siteSections.factory.fields[name];
+            return <label class:list={['block text-sm font-medium', name === 'point1Text' && 'sm:col-span-2']}>{field.label}
+              {name === 'point1Text' ? <textarea class={fieldClass} name={name} rows="3" maxlength={field.max} required>{draft[name]}</textarea>
+                : <input class={fieldClass} name={name} value={draft[name]} maxlength={field.max} required />}
+            </label>;
+          })}
+          <label class="block text-sm font-medium">前台显示状态
+            <select class={fieldClass} name="stockEnabled">
+              <option value="1" selected={stockPreparation.enabled}>开启</option>
+              <option value="0" selected={!stockPreparation.enabled}>关闭</option>
+            </select>
+          </label>
+          <label class="block text-sm font-medium">按钮链接类型
+            <select class={fieldClass} name="stockLinkType">
+              <option value="whatsapp" selected={stockPreparation.linkType === 'whatsapp'}>WhatsApp</option>
+              <option value="custom" selected={stockPreparation.linkType === 'custom'}>自定义 URL</option>
+            </select>
+          </label>
+          <label class="block text-sm font-medium">自定义链接
+            <input class={fieldClass} name="stockUrl" value={stockPreparation.url} maxlength="350" placeholder="/contact 或 https://…" />
+          </label>
+        </div>
+        <button class={buttonClass}>保存库存准备设置</button>
+      </form>
+      <form id="factoryStock-image" method="POST" data-admin-mutation action={formUrl} data-site-image-form class="scroll-mt-4 space-y-3 border-t border-line pt-4">
+        <input type="hidden" name="_action" value="image" />
+        <input type="hidden" name="slot" value="factoryStock" />
+        <input type="hidden" name="image" value={stockPreviewKey ?? ''} />
+        <h3 class="text-sm font-semibold">库存准备配图</h3>
+        {stockImage == null && <p class="text-sm text-muted">首次选图前沿用现有仓库图，保存所选配图后独立管理。</p>}
+        <img src={stockPreview} alt="库存准备配图预览" data-site-image-preview hidden={!stockPreview} class="max-h-48 max-w-full rounded-md object-contain" />
+        <div class="flex flex-wrap gap-2">
+          <MediaPicker id="site-content-image-factoryStock" />
+          <button type="button" data-clear-site-image class="rounded-md border border-line px-3 text-sm">移除库存配图</button>
+          <button class={buttonClass}>保存库存配图</button>
+        </div>
+      </form>
+    </section>}
     {factory && <form id="factory-services" method="POST" data-admin-mutation action={formUrl} class="scroll-mt-4 space-y-4 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="supply-services" />
       <h2 class="font-semibold">首页四项服务</h2>
-      <p class="text-sm text-muted">灵活采购文案也显示在供应详情页的采购介绍区。</p>
       <div class="grid gap-4 sm:grid-cols-2">
         {supplyServices.map(({ title, text }, index) => <fieldset class="min-w-0 space-y-3 rounded-lg border border-line p-3">
           <legend class="px-2 text-sm font-bold">{index + 1}. {siteSections.factory.fields[title].zh}</legend>
@@ -395,7 +454,7 @@ const descriptions: Record<SiteSection, string> = {
       <button class={buttonClass}>保存显示顺序</button>
     </form>}
     {aboutLayout && <AboutLayoutEditor layout={aboutLayout} copy={readSiteCopy({ [siteCopyKey('about', locale)]: current ?? undefined }, 'about', locale)} action={formUrl} />}
-    {images.filter(({slot}) => !(hasHeroImageEditor && slot === 'home')).map(({slot, label, image}) => {
+    {images.filter(({slot}) => slot !== 'factoryStock' && !(hasHeroImageEditor && slot === 'home')).map(({slot, label, image}) => {
       const bundled = factory && image == null ? slot === 'factory' ? '/teal/jersey-customization.webp'
         : supplyGallery.find(item => item.slot === slot)?.fallback : undefined;
       const preview = image ? mediaUrl(image, getConfig().images.baseUrl) : bundled;
