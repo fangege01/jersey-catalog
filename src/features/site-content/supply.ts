@@ -1,4 +1,14 @@
 export const supplyLayoutKey = 'supply_layout';
+export const orderProductionSteps = [
+  { id: 'production', title: 'productionTitle', text: 'productionText' },
+  { id: 'printing', title: 'productionCustomizationTitle', text: 'productionCustomizationText' },
+  { id: 'quality', title: 'productionQualityTitle', text: 'productionQualityText' },
+  { id: 'packing', title: 'productionShippingTitle', text: 'productionShippingText' },
+] as const;
+export const orderProductionFields = [
+  'orderProductionTitle', 'orderProductionIntro', ...orderProductionSteps.flatMap(({ title, text }) => [title, text]),
+] as const;
+
 export const supplyServices = [
   { id: 'overview', title: 'panelTitle', text: 'body' },
   { id: 'printing', title: 'customizationTitle', text: 'customizationText' },
