@@ -17,6 +17,8 @@
 	"name": "jersey-catalog",
 	"account_id": "1f7fda319f11e4b620008f39554d0279",
 	"main": "./src/worker.ts",
+	// Keep environment-specific dashboard variables such as CANONICAL_ORIGIN on deploy.
+	"keep_vars": true,
 	"compatibility_date": "2026-07-20",
 	"compatibility_flags": [
 		"nodejs_compat"

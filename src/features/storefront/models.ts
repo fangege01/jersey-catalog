@@ -138,7 +138,7 @@ export interface CatalogPageModel {
     image: StorefrontImage;
     slides?: StorefrontImage[];
     supply?: {
-      photos: StorefrontImage[];
+      photo: StorefrontImage | null;
       services: { id: string; title: string; text: string }[];
       href: string;
     };
