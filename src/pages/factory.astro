@@ -48,7 +48,7 @@ const steps = [
         </div>
       </div>
       {hero && <div class="hero-photo-frame">
-        <StoreImage image={hero} class="supply-photo" />
+        <StoreImage image={hero} class="hero-photo" />
       </div>}
     </section>
 
@@ -115,12 +115,16 @@ const steps = [
   .hero-panel, .stock-panel { display: grid; gap: clamp(1.3rem, 4vw, 3rem); align-items: center; padding: clamp(1.1rem, 4vw, 3rem); border-radius: 1.5rem; background: var(--color-surface); }
   .hero-panel {
     align-items: center;
-    padding: clamp(1.35rem, 4.5vw, 3.7rem);
+    gap: clamp(1.5rem, 3.6vw, 3rem);
+    padding: clamp(1.25rem, 3vw, 2.5rem);
     border: 1px solid var(--color-line);
-    background: linear-gradient(140deg, var(--color-surface), var(--color-paper));
+    background: var(--color-surface);
     color: var(--color-ink);
   }
-  .hero-photo-frame { min-width: 0; padding: .45rem; border: 1px solid var(--color-line); border-radius: 1.3rem; background: var(--color-paper); }
+  .hero-panel h1 { margin-block: .85rem .65rem; }
+  .hero-panel .lead { max-width: 37ch; }
+  .hero-photo-frame { min-width: 0; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 1rem; }
+  .hero-photo-frame :global(.hero-photo) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 55%; }
   .breadcrumb { display: flex; flex-wrap: wrap; gap: .55rem; font-size: .85rem; color: var(--color-muted); }
   .breadcrumb a { color: var(--color-brand); }
   .breadcrumb a:hover { text-decoration: underline; }
@@ -144,11 +148,10 @@ const steps = [
   .photo-grid figcaption { padding: .8rem 1rem; border-top: 1px solid var(--color-line); font-size: .9rem; color: var(--color-muted); }
   .supply :global(.supply-photo) { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 1rem; background: var(--color-surface); }
   .photo-grid :global(.supply-photo) { border-radius: 0; }
-  .hero-photo-frame :global(.supply-photo) { border-radius: .9rem; }
   .quote-panel { border-radius: 1.25rem; padding: clamp(1.25rem, 4vw, 2.75rem); background: linear-gradient(115deg, #0b2b2a, #0f766e); color: white; }
   .quote-panel p { color: #e0f5f2; }
   @media (min-width: 48rem) {
-    .hero-panel.has-supply-photo { grid-template-columns: minmax(0, .93fr) minmax(0, 1.07fr); }
+    .hero-panel.has-supply-photo { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
     .stock-panel.has-supply-photo, .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .stock-panel.has-supply-photo :global(.supply-photo) { grid-row: 1; grid-column: 1; }
     .stock-panel.has-supply-photo > div { grid-row: 1; grid-column: 2; }
