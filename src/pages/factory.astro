@@ -3,6 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import { getConfig } from '../config';
 import { localizedHref } from '../features/i18n/locale';
 import { readSiteCopy, siteImageKey } from '../features/site-content/copy';
+import { orderProductionSteps } from '../features/site-content/supply';
 import { whatsappInquiryUrl } from '../features/storefront/catalogMode';
 import StoreImage from '../features/storefront/controls/StoreImage.astro';
 import { buildStorefrontImage } from '../features/storefront/productCard';
@@ -26,11 +27,6 @@ const photo = (slot: 'factory' | 'factoryWarehouse', src: string, alt: string, p
 const hero = photo('factory', '/teal/jersey-customization.webp', copy.imageAlt, true);
 const warehouse = photo('factoryWarehouse', '/teal/supply-packing.webp', copy.warehouseAlt);
 const photos = [hero, warehouse].filter((image): image is StorefrontImage => image !== null);
-const steps = [
-  { id: 'production', title: copy.productionTitle, text: copy.productionText },
-  { id: 'printing', title: copy.customizationTitle, text: copy.customizationText },
-  { id: 'quality', title: copy.point2Title, text: copy.point2Text },
-];
 ---
 <Layout title={copy.seoTitle} exactTitle description={copy.seoDescription} image={photos[0]?.src} imageAlt={photos[0]?.alt}>
   <article class="supply">
@@ -43,8 +39,8 @@ const steps = [
         <h1 id="supply-title">{copy.title}</h1>
         <p class="lead">{copy.intro}</p>
         <div class="actions">
-          <a class="primary" href={quote}>{copy.quoteLabel}</a>
-          {whatsapp && <a class="secondary" href={whatsapp} data-whatsapp-inquiry>{copy.cta}</a>}
+          {whatsapp && <a href={whatsapp} data-whatsapp-inquiry>{copy.cta}</a>}
+          <a class="hero-quote" href={quote}>{copy.quoteLabel}</a>
         </div>
       </div>
       {hero && <div class="hero-photo-frame">
@@ -57,12 +53,22 @@ const steps = [
       <p>{copy.body}</p>
     </section>
 
-    <div class="process-grid">
-      {steps.map(step => <section id={step.id} class="process-panel">
-        <h2>{step.title}</h2>
-        <p>{step.text}</p>
-      </section>)}
-    </div>
+    <section id="order-production" class="production-panel" aria-labelledby="production-title">
+      <header>
+        <h2 id="production-title">{copy.orderProductionTitle}</h2>
+        <p>{copy.orderProductionIntro}</p>
+      </header>
+      <ol class="process-grid" role="list">
+        {orderProductionSteps.map(({ id, title, text }, index) => {
+          const number = `0${index + 1}.`;
+          const heading = copy[title];
+          return <li id={id}>
+            <h3><span aria-hidden="true">{number}</span>{' '}{heading.startsWith(number + ' ') ? heading.slice(number.length + 1) : heading}</h3>
+            <p>{copy[text]}</p>
+          </li>;
+        })}
+      </ol>
+    </section>
 
     <section id="warehouse" class:list={['stock-panel', warehouse && 'has-supply-photo']}>
       <div>
@@ -71,11 +77,6 @@ const steps = [
         <div class="actions"><a class="secondary" href={browse}>{copy.browseLabel}</a></div>
       </div>
       {warehouse && <StoreImage image={warehouse} class="supply-photo" />}
-    </section>
-
-    <section id="packing" class="intro-panel packing-panel">
-      <h2>{copy.point3Title}</h2>
-      <p>{copy.point3Text}</p>
     </section>
 
     {photos.length > 0 && <section id="factory-media" class="gallery">
@@ -109,7 +110,6 @@ const steps = [
   .supply { display: grid; gap: clamp(1.6rem, 5vw, 4rem); }
   .supply section { min-width: 0; scroll-margin-top: 6rem; }
   .supply h1, .supply h2 { font-weight: 780; letter-spacing: -.025em; line-height: 1.16; overflow-wrap: anywhere; }
-  .supply h1 { font-size: clamp(2rem, 4.4vw, 4rem); margin-block: 1rem; }
   .supply h2 { font-size: clamp(1.2rem, 2.3vw, 1.85rem); }
   .supply p { margin-top: .7rem; color: var(--color-muted); line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
   .hero-panel, .stock-panel { display: grid; gap: clamp(1.3rem, 4vw, 3rem); align-items: center; padding: clamp(1.1rem, 4vw, 3rem); border-radius: 1.5rem; background: var(--color-surface); }
@@ -121,29 +121,46 @@ const steps = [
     background: var(--color-surface);
     color: var(--color-ink);
   }
-  .hero-panel h1 { margin-block: .85rem .65rem; }
-  .hero-panel .lead { max-width: 37ch; }
+  .hero-panel h1 {
+    margin: 1.3rem 0 0;
+    font-family: var(--font-sans);
+    font-size: clamp(2.375rem, 3.85vw, 3.75rem);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -.015em;
+    color: var(--color-ink);
+  }
+  .hero-panel .lead { max-width: 35rem; margin-top: 1.1rem; font-size: clamp(1.0625rem, 1.42vw, 1.3125rem); line-height: 1.6; }
   .hero-photo-frame { min-width: 0; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 1rem; }
   .hero-photo-frame :global(.hero-photo) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 55%; }
-  .breadcrumb { display: flex; flex-wrap: wrap; gap: .55rem; font-size: .85rem; color: var(--color-muted); }
+  .breadcrumb { display: flex; flex-wrap: wrap; gap: .55rem; font-size: clamp(.8125rem, 1.2vw, .875rem); font-weight: 450; color: var(--color-muted); }
   .breadcrumb a { color: var(--color-brand); }
   .breadcrumb a:hover { text-decoration: underline; }
-  .lead { font-size: clamp(1rem, 1.6vw, 1.15rem); }
   .actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.2rem; }
   .actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .6rem 1rem; border-radius: .75rem; font-size: .9rem; font-weight: 700; }
-  .primary { background: var(--color-brand); color: var(--color-on-brand); }
-  .primary:hover { background: var(--color-brand-hover); }
+  .hero-panel .actions { gap: .8rem; margin-top: 1.65rem; }
+  .hero-panel .actions a { min-height: 3.125rem; border: 1px solid; border-radius: .6875rem; padding: .7rem 1.25rem; font-size: .9625rem; font-weight: 600; text-align: center; }
+  .hero-panel .actions .hero-quote { border-color: var(--color-brand); color: var(--color-ink); background: var(--color-paper); }
+  .hero-panel .actions .hero-quote:hover { background: var(--color-surface); }
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-panel .actions a { transition: background-color .2s, border-color .2s; }
+  }
   .secondary { color: var(--color-ink); background: var(--color-paper); border: 1px solid var(--color-line); }
   .secondary:hover { border-color: var(--color-brand); }
   .intro-panel { padding-block: 1.5rem; border-block: 1px solid var(--color-line); }
-  .packing-panel { padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--color-line); border-radius: 1.25rem; background: var(--color-surface); }
   .intro-panel p, .quote-panel p { max-width: 46rem; }
-  .process-grid, .photo-grid { display: grid; gap: 1rem; }
-  .process-panel { border: 1px solid var(--color-line); border-block-start: 3px solid var(--color-brand); border-radius: 1rem; padding: clamp(1.2rem, 3vw, 1.75rem); background: var(--color-paper); box-shadow: 0 10px 30px #0d39310b; }
-  .process-panel h2 { font-size: clamp(1.24rem, 2.1vw, 1.5rem); }
+  .production-panel { padding: clamp(1.25rem, 3.1vw, 2.65rem); border: 1px solid var(--color-line); border-radius: 1.25rem; background: var(--color-paper); }
+  .production-panel h2 { color: var(--color-ink); font-size: clamp(1.4375rem, 2.4vw, 1.875rem); font-weight: 700; line-height: 1.2; }
+  .production-panel p { font-size: clamp(.9rem, 1.22vw, 1rem); line-height: 1.65; }
+  .production-panel header p { max-width: 66ch; }
+  .process-grid { display: grid; gap: 1.4rem clamp(1.75rem, 5vw, 4.25rem); list-style: none; margin-top: 1.4rem; padding: 1.4rem 0 0; border-top: 1px solid var(--color-line); }
+  .process-grid li { min-width: 0; scroll-margin-top: 6rem; }
+  .process-grid h3 { font-size: clamp(1.05rem, 1.45vw, 1.2rem); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; color: var(--color-ink); }
+  .process-grid h3 span { margin-inline-end: .25em; color: var(--color-brand); font-variant-numeric: tabular-nums; }
+  .process-grid p { max-width: 52ch; margin-top: .45rem; }
   .stock-panel { border: 1px solid var(--color-line); }
   .stock-panel > div { max-width: 33rem; }
-  .photo-grid { margin-top: 1rem; }
+  .photo-grid { display: grid; gap: 1rem; margin-top: 1rem; }
   .photo-grid figure { margin: 0; min-width: 0; border: 1px solid var(--color-line); border-radius: 1rem; overflow: hidden; background: #fff; }
   .photo-grid figcaption { padding: .8rem 1rem; border-top: 1px solid var(--color-line); font-size: .9rem; color: var(--color-muted); }
   .supply :global(.supply-photo) { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 1rem; background: var(--color-surface); }
@@ -151,10 +168,12 @@ const steps = [
   .quote-panel { border-radius: 1.25rem; padding: clamp(1.25rem, 4vw, 2.75rem); background: linear-gradient(115deg, #0b2b2a, #0f766e); color: white; }
   .quote-panel p { color: #e0f5f2; }
   @media (min-width: 48rem) {
-    .hero-panel.has-supply-photo { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+    .hero-panel.has-supply-photo { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); }
+    .hero-panel h1 { font-size: clamp(2.75rem, 4.1vw, 3.75rem); }
+    .hero-panel .lead { font-size: clamp(1.125rem, 1.45vw, 1.3125rem); }
     .stock-panel.has-supply-photo, .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .stock-panel.has-supply-photo :global(.supply-photo) { grid-row: 1; grid-column: 1; }
     .stock-panel.has-supply-photo > div { grid-row: 1; grid-column: 2; }
-    .process-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .process-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>

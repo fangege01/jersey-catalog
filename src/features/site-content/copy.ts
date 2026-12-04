@@ -8,6 +8,10 @@ function aboutCardCopy(label: string, en: string, zh: string, max: number, legac
   return { label, en, zh, max, aboutCardsRevision: true, olderEn, legacyDefault: { en: legacyEn, 'zh-CN': legacyZh } };
 }
 
+function factoryCopy(label: string, en: string, zh: string, max: number, legacyEn: string, legacyZh = zh, olderEn?: string) {
+  return { label, en, zh, max, factoryContentRevision: true, olderEn, legacyDefault: { en: legacyEn, 'zh-CN': legacyZh } };
+}
+
 export const siteSections = {
   global: {
     label: "菜单与页脚", url: "/",
@@ -118,12 +122,20 @@ export const siteSections = {
     label: "供应与质量", url: "/factory", image: "供应与质量首图",
     fields: {
       title: { label: "页面标题", en: "Supply & Quality", zh: "供应与质量", max: 120 },
-      intro: revisedCopy("详情页副标题", "From product preparation and customization to order checks and international shipping.", "从商品准备和定制，到订单检查和国际发运。", 600, "Discuss product specifications, sourcing, and quality-check requirements before you order.", "下单前与我们确认商品规格、供应和品质检查要求。"),
+      intro: factoryCopy("详情页副标题", "Reliable sportswear supply, covering product preparation, customization, quality checks and international delivery.", "提供可靠的运动服装供应，涵盖产品准备、定制、质量检查及国际配送。", 600, "Reliable sportswear supply, from product preparation and customization to quality checks and international delivery.", "从商品准备和定制，到订单检查和国际发运。", "From product preparation and customization to order checks and international shipping."),
       body: revisedCopy("灵活采购 · 介绍", "Share your preferred products, sizes, quantities and delivery destination. We will help confirm the available options for your order.", "告诉我们所需商品、尺码、数量和收货地区，我们会协助确认适用的采购选项。", 600, "Share the styles and quantities you need, so we can verify availability and discuss how your order will be prepared.", "告诉我们你需要的款式和数量，方便核对供应情况并沟通备货安排。"),
       imageAlt: { label: "首图替代文字", en: "Football jersey printing, embroidery, labels and packaging options", zh: "足球球衣的印花、刺绣、标签及包装选项", max: 120 },
       panelTitle: revisedCopy("灵活采购 · 标题", "Flexible Order Options", "灵活的采购选项", 120, "Supply Overview", "供应概览"),
       productionTitle: { label: "生产流程标题", en: "Production Process", zh: "生产流程", max: 120 },
-      productionText: { label: "生产流程说明", en: "We confirm specifications, prepare fabric, print and cut, sew, then check and pack the order. The sequence depends on the approved design.", zh: "确认规格并准备面料后，按已确认的设计安排印制、裁剪、缝制、检查和打包。实际流程以确认的设计为准。", max: 600 },
+      productionText: factoryCopy("生产流程说明", "We arrange material preparation, printing, cutting and sewing according to confirmed product and design requirements.", "根据已确认的产品和设计要求，安排备料、印花、裁剪及缝制。", 600, "We confirm specifications, prepare fabric, print and cut, sew, then check and pack the order. The sequence depends on the approved design.", "确认规格并准备面料后，按已确认的设计安排印制、裁剪、缝制、检查和打包。实际流程以确认的设计为准。"),
+      orderProductionTitle: { label: "模块主标题", en: "Order Production & Quality Control", zh: "订单生产与质量管理", max: 120 },
+      orderProductionIntro: { label: "模块介绍", en: "From product preparation and customization to order checks and international delivery, we coordinate the key stages of your order.", zh: "从产品准备和定制到订单检查及国际配送，我们协调订单的各个关键环节。", max: 600 },
+      productionCustomizationTitle: { label: "定制服务标题", en: "Customization Options", zh: "定制服务", max: 120 },
+      productionCustomizationText: { label: "定制服务介绍", en: "We support personalized details such as names, numbers, team logos and other design requirements.", zh: "支持姓名、号码、队徽等个性化细节及其他设计要求。", max: 600 },
+      productionQualityTitle: { label: "发货前检查标题", en: "Pre-Dispatch Quality Checks", zh: "发货前质量检查", max: 120 },
+      productionQualityText: { label: "发货前检查介绍", en: "We check orders against confirmed product specifications, sizes, quantities and customization requirements before dispatch.", zh: "发货前，我们按已确认的产品规格、尺码、数量和定制要求核对订单。", max: 600 },
+      productionShippingTitle: { label: "包装与运输标题", en: "Packaging & Shipping", zh: "包装与运输", max: 120 },
+      productionShippingText: { label: "包装与运输介绍", en: "We arrange international shipping for individual, team and wholesale orders. Methods, costs and estimated delivery times depend on order quantities and destination.", zh: "我们为个人、球队及批发订单安排国际配送。运输方式、费用和预计时效取决于订单数量和收货地区。", max: 600 },
       customizationTitle: { label: "定制选项标题", en: "Customization Options", zh: "定制选项", max: 120 },
       customizationText: revisedCopy("定制选项 · 介绍", "Discuss your design requirements, reference images and customization details with our team to explore available options.", "与我们沟通设计要求、参考图片和定制细节，了解可选方案。", 600, "Share your artwork, reference images or requirements to discuss printing and customization options.", "提供设计稿、参考图片或具体要求，方便沟通印制和定制选项。"),
       point1Title: { label: "备货区标题", en: "Stock Preparation", zh: "备货安排", max: 120 },
@@ -308,6 +320,7 @@ export function readSiteCopy<T extends SiteSection>(
     const legacyKey = key === 'retailCardTitle' ? 'retailTitle' : key === 'wholesaleCardTitle' ? 'wholesaleTitle' : key;
     const value = saved[key] ?? saved[legacyKey];
     const hasUpdatedField = 'aboutCardsRevision' in field ? (locale === 'en' ? saved.aboutCardsVersion === 1 : hasUpdatedDefaults)
+      : 'factoryContentRevision' in field ? saved.factoryContentVersion === 1
       : 'supplyTeamRevision' in field ? saved.supplyTeamVersion === '1'
       : section === 'home' && /^(options|retail|wholesale|teamCallout|teamTag)/.test(key)
       ? hasOrderingPaths
