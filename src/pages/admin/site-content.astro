@@ -323,8 +323,8 @@ const descriptions: Record<SiteSection, string> = {
     </form>}
     {supplyLayout && <form id="factory-layout" method="POST" data-admin-mutation action={formUrl} class="space-y-4 rounded-xl border border-line bg-surface p-5">
       <input type="hidden" name="_action" value="supply-layout" />
-      <h2 class="font-semibold">首页服务和图片显示顺序</h2>
-      <p class="text-sm text-muted">数字越小越靠前。首页使用供应首图和已选择的画廊配图。</p>
+      <h2 class="font-semibold">首页供应服务显示与排序</h2>
+      <p class="text-sm text-muted">数字越小越靠前。首页只显示供应首图，配图和替代文字在本页管理。</p>
       <fieldset class="space-y-2">
         <legend class="mb-2 text-sm font-bold">四项服务</legend>
         {supplyLayout.services.map(({ id, enabled }, index) => {
@@ -337,7 +337,7 @@ const descriptions: Record<SiteSection, string> = {
         })}
       </fieldset>
       <fieldset class="space-y-2">
-        <legend class="mb-2 text-sm font-bold">主图下方的画廊</legend>
+        <legend class="mb-2 text-sm font-bold">已保存的画廊顺序（首页不显示）</legend>
         {supplyLayout.gallery.map((slot, index) => <label class="flex items-center justify-between gap-2 rounded-md border border-line p-2 text-sm">
           {supplyGallery.find(item => item.slot === slot)?.label} · 顺序
           <input class="w-16 rounded-md border border-line p-1" type="number" name={'gallery-order-' + slot}

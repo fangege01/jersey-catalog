@@ -27,6 +27,12 @@ const steps = [
   [copy.step3Title, copy.step3Text],
   [copy.step4Title, copy.step4Text],
 ];
+const supplyIcons: Record<string, string> = {
+  overview: 'M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4v4m6 2v4m-8 2v4',
+  printing: 'M9 3a3 3 0 0 0 6 0l4 2 2 5-4 2v9H7v-9l-4-2 2-5 4-2Z',
+  quality: 'M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 14l2 2 4-4M9 3h6v4H9z',
+  packing: 'M3 8l9-5 9 5v9l-9 5-9-5V8Zm0 0 9 5 9-5m-9 5v9M7.5 5.5l9 5',
+};
 ---
 <section class:list={['hero', zh && 'hero-zh']} data-wide-catalog>
   <div class="frame hero-layout">
@@ -148,27 +154,25 @@ const steps = [
 </section>
 
 {supply && <section id="supply-quality" class="section supply-feature" aria-labelledby="supply-quality-title">
-  <div class="frame">
+  <div class:list={['frame', 'supply-feature-inner', supply.photo && 'supply-with-photo']}>
     <header class="supply-heading">
+      <p class="supply-kicker" aria-hidden="true">{t('Supply & Quality', '供应与质量')}</p>
       <h2 id="supply-quality-title">{copy.supplyTitle}</h2>
-      <p>{copy.supplyText}</p>
+      <p class="supply-intro">{copy.supplyText}</p>
     </header>
-    <div class:list={['supply-feature-inner', supply.photos.length > 0 && 'supply-with-photos']}>
-      {supply.photos.length > 0 && <div class="supply-photos">
-        <StoreImage image={supply.photos[0]} class="supply-main-photo" />
-        {supply.photos.length > 1 && <ul class="supply-thumbnails" role="list">
-          {supply.photos.slice(1).map(photo => <li><StoreImage image={photo} /></li>)}
-        </ul>}
-      </div>}
-      <div class="supply-details">
-        {supply.services.length > 0 && <div class="supply-services">
-          {supply.services.map(service => <div>
-            <h3>{service.title}</h3>
-            <p>{service.text}</p>
-          </div>)}
-        </div>}
-        <a class="supply-link" href={supply.href}>{copy.supplyLink} <span aria-hidden="true">→</span></a>
-      </div>
+    {supply.photo && <div class="supply-photo">
+      <StoreImage image={supply.photo} class="supply-main-photo" />
+    </div>}
+    <div class="supply-details">
+      {supply.services.length > 0 && <ul class="supply-services" role="list">
+        {supply.services.map(service => <li>
+          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d={supplyIcons[service.id]} /></svg>
+          <h3>{service.title}</h3>
+          <p>{service.text}</p>
+        </li>)}
+      </ul>}
+      <a class="supply-link" href={supply.href}>{copy.supplyLink} <span aria-hidden="true">→</span></a>
     </div>
   </div>
 </section>}
@@ -323,27 +327,43 @@ const steps = [
 .hero-slide-controls button:hover { background: #ffffff25; }
 .hero-slide-controls button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .hero-slide-stack img { transition: none; } }
-.supply-heading { max-width: 47rem; margin: 0 auto clamp(1.5rem, 3vw, 2rem); text-align: center; overflow-wrap: anywhere; }
-.supply-heading h2 { color: #0e1b2c; }
-.supply-heading p { margin-top: .65rem; color: var(--color-muted); line-height: 1.7; }
+.supply-feature { background: var(--color-surface); }
 .supply-feature-inner {
-  display: grid; align-items: center; gap: clamp(1.3rem, 3vw, 2.5rem); overflow-wrap: anywhere;
+  display: grid; grid-template-areas: 'heading' 'details'; gap: 1.35rem; overflow-wrap: anywhere;
 }
-.supply-photos { min-width: 0; }
-.supply-photos :global(img) {
-  display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain;
-  border-radius: var(--radius-md); background: var(--color-surface);
+.supply-with-photo { grid-template-areas: 'heading' 'photo' 'details'; }
+.supply-heading { grid-area: heading; align-self: end; }
+.supply-kicker { color: var(--color-brand-hover); font-size: .75rem; font-weight: 750; letter-spacing: .095em; text-transform: uppercase; }
+.supply-feature .supply-heading h2 {
+  margin-top: .4rem; color: var(--color-ink); font-size: clamp(1.875rem, 3vw, 2.25rem); font-weight: 700;
 }
-.supply-photos :global(.supply-main-photo) { border-radius: var(--radius-lg); }
-.supply-thumbnails { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin-top: .6rem; }
-.supply-services { display: grid; gap: clamp(1.15rem, 2.3vw, 1.85rem); }
-.supply-services h3 { color: #0e1b2c; font-size: 1.125rem; font-weight: 750; line-height: 1.3; }
-.supply-services p { margin-top: .45rem; color: var(--color-muted); font-size: .9375rem; line-height: 1.65; }
-.supply-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; margin-top: .85rem; color: var(--color-brand-hover); font-weight: 750; }
-.supply-link:hover { text-decoration: underline; }
+.supply-intro { max-width: 42ch; margin-top: .55rem; color: var(--color-muted); font-size: 1rem; line-height: 1.65; }
+.supply-photo { grid-area: photo; min-width: 0; align-self: center; }
+.supply-photo :global(.supply-main-photo) {
+  display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-lg);
+}
+.supply-details { grid-area: details; align-self: start; }
+.supply-services { display: grid; gap: 1.2rem clamp(1rem, 2.2vw, 1.7rem); }
+.supply-services li { min-width: 0; padding-top: .85rem; border-top: 1px solid var(--color-line); }
+.supply-services svg { display: block; margin-bottom: .42rem; color: var(--color-brand); }
+.supply-services h3 { color: var(--color-ink); font-size: 1.0625rem; font-weight: 700; line-height: 1.3; }
+.supply-services p { margin-top: .38rem; color: var(--color-muted); font-size: .9375rem; line-height: 1.68; }
+.supply-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; margin-top: .65rem; color: var(--color-brand-hover); font-weight: 650; }
+.supply-link:hover { color: var(--color-teal-deep); text-decoration: underline; text-underline-offset: .2em; }
 .supply-link:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; }
-@media (min-width: 36rem) { .supply-services { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 48rem) { .supply-with-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: no-preference) {
+  .supply-link span { transition: transform .18s ease; }
+  .supply-link:hover span { transform: translateX(.2rem); }
+}
+@media (min-width: 48rem) { .supply-services { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (48rem <= width < 75rem) { .supply-photo { width: min(100%, 42rem); justify-self: center; } }
+@media (min-width: 75rem) {
+  .supply-with-photo {
+    grid-template-areas: 'photo heading' 'photo details';
+    grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
+    column-gap: clamp(2rem, 4vw, 3.5rem);
+  }
+}
 .section{scroll-margin-top:84px;padding-block:clamp(2.5rem,5.3vw,5rem);}
 .section h2{font-size:clamp(1.75rem,3.5vw,2.7rem);font-weight:800;line-height:1.18;}
 .order-path-heading { max-width: 52rem; margin: 0 auto clamp(1.4rem, 3vw, 2.25rem); text-align: center; }

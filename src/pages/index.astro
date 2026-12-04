@@ -11,7 +11,7 @@ import { buildStorefrontImage } from '../features/storefront/productCard';
 import { whatsappInquiryUrl } from '../features/storefront/catalogMode';
 import { getConfig } from '../config';
 import { homeHeroSources } from '../features/site-content/homeImage';
-import { readSupplyLayout, supplyGallery, supplyServices } from '../features/site-content/supply';
+import { readSupplyLayout, supplyServices } from '../features/site-content/supply';
 import type { StorefrontImage } from '../features/storefront/models';
 
 // A store can point `/` at a page or a single product instead of the catalog.
@@ -55,20 +55,15 @@ const aboutImage = settings?.siteImages?.[siteImageKey('about')];
 const supplyPhoto = (key: string, alt: string, sizes: string) => buildStorefrontImage(key, alt, {
   baseUrl: getConfig().images.baseUrl, delivery: settings?.imageDelivery, sizes,
 });
-const supplySizes = '(min-width: 80rem) 570px, (min-width: 48rem) 48vw, 94vw';
-const supplyPhotos: StorefrontImage[] = [];
+const supplySizes = '(min-width: 75rem) 550px, (min-width: 48rem) 672px, 94vw';
+let supplyMainPhoto: StorefrontImage | null = null;
 if (landing && factoryImage !== '') {
-  if (factoryImage) supplyPhotos.push(supplyPhoto(factoryImage, supplyCopy.imageAlt, supplySizes));
-  else if (aboutImage) supplyPhotos.push(supplyPhoto(aboutImage, aboutCopy.imageAlt, supplySizes));
-  else supplyPhotos.push({ src: '/teal/jersey-customization.webp', alt: supplyCopy.imageAlt, priority: false });
+  if (factoryImage) supplyMainPhoto = supplyPhoto(factoryImage, supplyCopy.imageAlt, supplySizes);
+  else if (aboutImage) supplyMainPhoto = supplyPhoto(aboutImage, aboutCopy.imageAlt, supplySizes);
+  else supplyMainPhoto = { src: '/teal/jersey-customization.webp', alt: supplyCopy.imageAlt, priority: false };
 }
-const gallery = landing ? supplyLayout.gallery.flatMap(slot => {
-  const key = settings?.siteImages?.[siteImageKey(slot)];
-  const item = supplyGallery.find(entry => entry.slot === slot)!;
-  return key ? [supplyPhoto(key, supplyCopy[item.alt], supplyPhotos.length ? '(min-width: 48rem) 16vw, 32vw' : supplySizes)] : [];
-}) : [];
 const supply = {
-  photos: [...supplyPhotos, ...gallery].filter((photo, index, photos) => photos.findIndex(item => item.src === photo.src) === index),
+  photo: supplyMainPhoto,
   services: supplyLayout.services.filter(item => item.enabled).map(item => {
     const service = supplyServices.find(entry => entry.id === item.id)!;
     return { id: service.id, title: supplyCopy[service.title], text: supplyCopy[service.text] };
