@@ -4,7 +4,7 @@ import type { CategoryOption } from '../categories/db';
 import { getConfig, toMajorUnits, currencyDecimals } from '../../config';
 import { formatWeightValue, type WeightUnit } from '../shipping/weight';
 import { attachmentActive, productAttachmentsEnabled } from '../digitalDelivery/rollout.ts';
-import { readWholesalePrices, wholesaleFields, wholesaleRanges } from './wholesale';
+import { isWholesalePrice, readWholesalePrices, wholesaleFields, wholesaleRanges } from './wholesale';
 import { DETAIL_SECTION_LIMIT, defaultProductDetailCopy, detailSectionFields, detailSectionKeys, readProductDetailSections } from './detailSections';
 import { MIN_RELEASE_YEAR, MAX_RELEASE_YEAR, releaseYearFromTitle } from './releaseYear';
 import { defaultProductMeta, importedProductSeo } from './seo';
@@ -60,6 +60,7 @@ const catalogOnly = getConfig().features.catalogOnly;
 // New products default to the store currency; edits keep their own.
 const defaultCurrency = product?.currency ?? getConfig().currency;
 const priceDecimals = currencyDecimals(defaultCurrency);
+const hasBasePrice = isWholesalePrice(product?.price_cents);
 const price = product && (!catalogOnly || product.price_cents > 0)
   ? toMajorUnits(product.price_cents, product.currency).toFixed(currencyDecimals(product.currency))
   : priceDefaults[0] ?? '';
@@ -117,11 +118,16 @@ const inputClass =
     <fieldset class="min-w-0 rounded-lg border border-line p-4">
       <legend class="px-1 text-sm font-semibold">阶梯报价（{defaultCurrency.toUpperCase()} / 件）</legend>
       <p class="mb-3 text-xs text-muted">未定价的档位留空，前台显示「询价」。</p>
+      <p id="wholesale-offer-help" class:list={['mb-3 text-xs', product && !hasBasePrice ? 'font-medium text-amber-900' : 'text-muted']}>
+        {product && !hasBasePrice
+          ? '当前未保存有效的 1–9 件单价，前台不会输出商品报价结构化数据。'
+          : '保存有效的 1–9 件单价后，系统会自动生成商品报价结构化数据。'}
+      </p>
       {priceDefaults.some(value => value !== undefined) &&
         <p class="mb-3 text-xs text-muted">已从来源页预填同档单价。请核对或调整后保存。</p>}
       <div class:list={['grid grid-cols-2 gap-3', wide && 'lg:grid-cols-4']}>
         <label class="block text-sm" for="price">{wholesaleRanges[0]} 件
-          <input id="price" name="price" type="number" inputmode="decimal" step={priceStep} min="0" value={price} class={inputClass} />
+          <input id="price" name="price" type="number" inputmode="decimal" step={priceStep} min="0" value={price} aria-describedby="wholesale-offer-help" class={inputClass} />
         </label>
         {wholesaleFields.map((field, index) => (
           <label class="block text-sm" for={field}>{wholesaleRanges[index + 1]} 件

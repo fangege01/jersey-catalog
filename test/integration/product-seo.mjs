@@ -123,12 +123,26 @@ try {
   const initialQuote = html.match(/data-wholesale-pricing[^>]*>[\s\S]*?<\/table>/)?.[0] ?? '';
   assert.match(initialQuote, /\(USD \/ pc\)/);
   assert.doesNotMatch(initialQuote, /US\$/);
-  const schema = JSON.parse(html.match(/<script[^>]*type="application\/ld\+json"[^>]*>(\{"@context":"https:\/\/schema.org","@type":"Product".*?\})<\/script>/s)[1]);
+  const schemas = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>(.*?)<\/script>/gs)]
+    .map(([, json]) => JSON.parse(json));
+  const [schema] = schemas.filter(entry => entry['@type'] === 'Product');
+  assert.equal(schemas.filter(entry => entry['@type'] === 'Product').length, 1);
+  const breadcrumbs = schemas.filter(entry => entry['@type'] === 'BreadcrumbList');
+  assert.equal(breadcrumbs.length, 1);
+  assert.equal(breadcrumbs[0].itemListElement.at(-1).item, site + detail);
   assert.equal(schema.name, fields.name);
   assert.equal(schema.description, 'A sky-blue soccer jersey.');
   assert.equal(schema.url, site + detail);
   assert.deepEqual(schema.image, [site + '/images/' + primary.seo_alias]);
-  for (const key of ['offers', 'brand', 'sku', 'review', 'aggregateRating', 'gtin', 'mpn']) assert.ok(!(key in schema));
+  assert.deepEqual(schema.offers, {
+    '@type': 'Offer',
+    price: '14.00',
+    priceCurrency: 'USD',
+    eligibleQuantity: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 9, unitText: 'piece' },
+    description: 'Unit price for orders of 1–9 pieces. Wholesale pricing is based on total order quantity.',
+  });
+  assert.match(initialQuote, /1–9 pcs<\/th>\s*<td[^>]*>\$14\.00<\/td>/);
+  for (const key of ['brand', 'sku', 'review', 'aggregateRating', 'gtin', 'mpn']) assert.ok(!(key in schema));
   assert.equal((await read('/images/' + row.image_key)).status, 200);
   const oldImage = '/images/' + primary.seo_alias;
   assert.deepEqual(await (await read(oldImage)).arrayBuffer(), await (await read('/images/' + row.image_key)).arrayBuffer());
@@ -504,6 +518,20 @@ try {
     assert.match(html, /Revised fabric notes\./);
     assert.doesNotMatch(html, /Add player names and numbers|AAA-grade fan replica|Worldwide DHL \/ FedEx/);
   }
+  const missingPrice = form({ name: 'Quote Only Fixture', slug: 'quote-only-fixture', price: '', wholesale_10: '12' });
+  saved(await post('/api/admin/products', missingPrice, cookie));
+  const quoteOnly = await db.prepare("SELECT public_id, price_cents FROM products WHERE slug='quote-only-fixture'").first();
+  assert.equal(quoteOnly.price_cents, 0);
+  assert.match(await (await read('/admin/products/' + quoteOnly.public_id + '/edit', { cookie })).text(),
+    /当前未保存有效的 1–9 件单价/);
+  const quoteOnlyHtml = await (await read('/products/quote-only-fixture')).text();
+  const quoteOnlySchemas = [...quoteOnlyHtml.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>(.*?)<\/script>/gs)]
+    .map(([, json]) => JSON.parse(json));
+  const [quoteOnlySchema] = quoteOnlySchemas.filter(entry => entry['@type'] === 'Product');
+  assert.equal(quoteOnlySchemas.filter(entry => entry['@type'] === 'Product').length, 1);
+  assert.equal(quoteOnlySchemas.filter(entry => entry['@type'] === 'BreadcrumbList').length, 1);
+  assert.equal(Object.hasOwn(quoteOnlySchema, 'offers'), false);
+  assert.match(quoteOnlyHtml, /1–9 pcs<\/th>\s*<td[^>]*>On request<\/td>/);
   console.log('Product SEO integration passed: legacy migration, admin forms, D1 writes, metadata, image, schema, slug conflicts, 301 and sitemap.');
 } finally {
   await mf.dispose();

@@ -21,7 +21,7 @@ import { translatedPath, type StoreLocale } from '../i18n/locale';
 import { buildProductCard } from './productCard';
 import { readSiteCopy } from '../site-content/copy';
 import { validContactEmail } from '../site-content/inquiry';
-import { wholesaleTiers } from '../products/wholesale';
+import { isWholesalePrice, wholesaleBaseQuantity, wholesaleTiers } from '../products/wholesale';
 import { withoutWholesaleDescription } from '../ai-products/pricingCopy';
 import { readProductDetailSections } from '../products/detailSections';
 import { releaseYearFromTitle } from '../products/releaseYear';
@@ -253,6 +253,9 @@ export async function loadProductDetail(
   const manualDescription = zh ? undefined : product.meta_description?.trim();
   const title = manualTitle || options.reviewedCopy?.name || importedSeo?.title || product.name;
   const description = manualDescription || importedSeo?.metaDescription || defaultProductMeta(detailDescription);
+  const wholesale = options.catalogOnly ? wholesaleTiers(product.price_cents, product.wholesale_prices) : null;
+  const baseTier = wholesale?.[0];
+  const wholesaleCurrency = product.currency.toUpperCase();
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -262,6 +265,18 @@ export async function loadProductDetail(
     ...(detailDescription && productMarkdownSource(detailDescription) ? { description: productMarkdownExcerpt(detailDescription, 5000) } : {}),
     url: inquiryProduct.url,
     ...(imageUrls.length > 0 && { image: imageUrls }),
+    ...(baseTier && isWholesalePrice(baseTier.price) && { offers: {
+      '@type': 'Offer',
+      price: toMajorUnits(baseTier.price, wholesaleCurrency).toFixed(currencyDecimals(wholesaleCurrency)),
+      priceCurrency: wholesaleCurrency,
+      eligibleQuantity: {
+        '@type': 'QuantitativeValue',
+        minValue: wholesaleBaseQuantity.min,
+        maxValue: wholesaleBaseQuantity.max,
+        unitText: 'piece',
+      },
+      description: `Unit price for orders of ${baseTier.range} pieces. Wholesale pricing is based on total order quantity.`,
+    } }),
     ...(!options.catalogOnly && (!importedSeo || displayPriceCents > 0) && { offers: {
       '@type': 'Offer',
       // The SAME currency the page displays. These previously disagreed: the
@@ -303,13 +318,13 @@ export async function loadProductDetail(
       priceCents: product.price_cents,
       currency: options.currency,
       priceVaries,
-      ...(options.catalogOnly && {
+      ...(wholesale && {
         catalogBadges: { category: badgeCategory ? categoryLink(badgeCategory) : null, year },
         quoteNoteHtml: quoteNoteHtml.trim() || undefined,
         detailSections,
         wholesale: {
-          currency: product.currency.toUpperCase(),
-          tiers: wholesaleTiers(product.price_cents, product.wholesale_prices).map(({ range, price }) =>
+          currency: wholesaleCurrency,
+          tiers: wholesale.map(({ range, price }) =>
             ({ range, price: price !== null ? formatMoney(price, product.currency) : null })),
         },
       }),

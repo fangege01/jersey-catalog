@@ -6,6 +6,7 @@ import { loadProductDetail } from '../../features/storefront/productDetail';
 import { getConfig } from '../../config';
 import { display, isIndexableStorefrontLocale, localizedHref } from '../../features/i18n/locale';
 import Breadcrumb from '../../features/categories/Breadcrumb.astro';
+import { isWholesalePrice } from '../../features/products/wholesale';
 import { publicOrigin } from '../../features/http/origin';
 import { addCacheTags, productCacheTags } from '../../features/cache/tags';
 import { localizedImages, pilotLocale, pilotPrefix, productPaths, publishedProductTranslation, redirectedProductTranslation, type ProductTranslationCopy } from '../../features/i18n/productPublication';
@@ -64,6 +65,10 @@ if (loaded.status === 'not_found') {
 
 const { model, purchase, seo } = loaded;
 const locale = Astro.locals.storeLocale ?? 'en';
+const indexable = isIndexableStorefrontLocale(locale);
+if (indexable && model.wholesale && !isWholesalePrice(model.priceCents)) {
+  console.warn({ event: 'product_offer_missing_base_price', productId: model.id, slug });
+}
 const crumbs = [
   { text: display(locale, 'Home', '首页'), href: '/' },
   { text: display(locale, 'Products', '商品'), href: '/products' },
@@ -84,7 +89,7 @@ if (loaded.backfillRelated) {
   </div>
   <ProductDetail model={model} purchase={purchase} />
 
-  {isIndexableStorefrontLocale(Astro.locals.storeLocale ?? 'en') && <script is:inline type="application/ld+json" set:html={seo.jsonLd} />}
+  {indexable && <script is:inline type="application/ld+json" set:html={seo.jsonLd} />}
 
   {/* Live price + hero image: reflect the chosen variant + checked add-ons. No-JS
       still works — the server computes the real price in cart/checkout, and the
