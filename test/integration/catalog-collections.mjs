@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Miniflare } from 'miniflare';
 import { unstable_splitSqlQuery } from 'wrangler';
 import { hashPassword } from '../../src/features/auth/password.ts';
+import { archivedPages } from '../../src/features/http/legacy-paths.ts';
 
 const path = (name) => fileURLToPath(new URL('../../' + name, import.meta.url));
 const dist = process.env.CATALOG_TEST_DIST || path('dist');
@@ -396,6 +397,12 @@ try {
   const page2 = await html('/collections/argentina/?page=2');
   assert.match(page2, /26 products/);
   assert.match(page2, /canonical[^>]+\/collections\/argentina\/\?page=2/);
+  for (const [alias, destination] of archivedPages) {
+    if (destination !== '/') continue;
+    for (const query of ['?page=2&ref=a%2Bb&ref=c', '?sort=price&dir=asc&utm_source=archive', '?dir=asc']) {
+      await expectLegacy(alias + query, '/products' + query);
+    }
+  }
   await html('/collections/argentina/?page=3', 404);
   await db.prepare("INSERT INTO storefront_translations (locale,entity,public_id,title,body) VALUES ('zh-CN','category',?,?,?)")
     .bind(root.public_id, '国家队球衣', '国家队系列介绍。').run();
@@ -416,11 +423,17 @@ try {
   assert.doesNotMatch(editedCollection, /<strong>National soccer jerseys<\/strong>/);
   assert.equal(await edit(root, { ...rootFields, slug: 'national-jerseys' }), '/admin/categories');
   assert.equal(await edit(root, { ...rootFields, slug: 'national-kits' }), '/admin/categories');
-  const oldCategoryQuery = '?sort=price&dir=asc&team=Argentina&page=2&utm_campaign=test&ref=a%2Bb&ref=c';
+  const oldCategoryQuery = '?sort=price&dir=asc&team=Paging+Team&page=2&utm_campaign=test&ref=a%2Bb&ref=c';
   assert.deepEqual(await old('/categories/national-teams' + oldCategoryQuery),
     [301, '/collections/national-kits/' + oldCategoryQuery]);
   await expectLegacy('/products/category/national-teams', '/collections/national-kits/');
   await expectLegacy('/category/national-teams?page=2&team=Paging+Team&ref=a%2Bb&ref=c', '/collections/national-kits/?page=2&team=Paging+Team&ref=a%2Bb&ref=c');
+  const noMatches = '?page=1&team=No+Matching+Team';
+  await expectLegacy('/category/national-teams' + noMatches, '/collections/national-kits/' + noMatches);
+  await expectLegacy('/category/national-teams?page=2&team=No+Matching+Team');
+  await expectLegacy('/categories/national-teams?page=99&team=Paging+Team');
+  await expectLegacy('/collections/national-jerseys/?page=99');
+  await expectLegacy('/products/category/national-teams?page=99');
   assert.deepEqual(await old('/collections/national-jerseys/'), [301, '/collections/national-kits/']);
   assert.match(await html('/sitemap.xml'), /collections\/national-kits\//);
   assert.doesNotMatch(await html('/sitemap.xml'), /collections\/national-teams\/|\/zh\/collections\//);
@@ -523,6 +536,8 @@ try {
   assert.equal(await edit(national, { name_zh: '国家队', slug: 'national-teams' }), '/admin/categories');
   assert.equal((await collection('national-teams')).id, national.id);
   assert.deepEqual(await old('/collections/category/?team=Argentina'), [301, '/collections/national-teams/?team=Argentina']);
+  await expectLegacy('/category/category?page=99');
+  await expectLegacy('/products/category/category?page=99');
   assert.match(await html('/admin/categories'), /国家队<\/span>\s*<span[^>]*>National Teams/);
 
   assert.equal(await resultLocation('/api/admin/categories', { name_zh: '俱乐部球队' }), '/admin/categories');

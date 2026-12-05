@@ -34,7 +34,7 @@ export function archivedCatalogPath(path: string): string | undefined {
   return current?.startsWith('/products/category/') ? current : current?.replace('/products/', '/product/');
 }
 
-// Keep the Cloudflare Single Redirect exclusion in sync with these paths.
+// The Cloudflare expression consistency test uses these path families.
 export const legacyRedirectPrefixes = [
   '/product/', '/products/', '/category/', '/categories/', '/collections/',
   '/zh/products/', '/zh-cn/products/',
@@ -48,9 +48,13 @@ export const legacyRedirectExactPaths = [
   ...archivedPages.keys(),
 ];
 
+export function hasLegacyCatalogQuery(params: URLSearchParams): boolean {
+  return ['page', 'sort', 'dir'].some((key) => params.has(key));
+}
+
 export function canResolveLegacyRedirect(url: URL): boolean {
   // The storefront home already redirects old catalog paging/sort query URLs.
-  if (url.pathname === '/') return ['page', 'sort', 'dir'].some((key) => url.searchParams.has(key));
+  if (url.pathname === '/') return hasLegacyCatalogQuery(url.searchParams);
   return legacyRedirectExactPaths.includes(url.pathname) ||
     legacyRedirectPrefixes.some((prefix) => url.pathname.startsWith(prefix));
 }

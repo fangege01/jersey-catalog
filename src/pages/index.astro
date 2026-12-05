@@ -12,6 +12,7 @@ import { whatsappInquiryUrl } from '../features/storefront/catalogMode';
 import { getConfig } from '../config';
 import { homeHeroSources } from '../features/site-content/homeImage';
 import { readSupplyLayout, supplyServices } from '../features/site-content/supply';
+import { hasLegacyCatalogQuery } from '../features/http/legacy-paths';
 import type { StorefrontImage } from '../features/storefront/models';
 
 // A store can point `/` at a page or a single product instead of the catalog.
@@ -25,7 +26,7 @@ if (homePath) return Astro.rewrite(homePath);
 const landing = import.meta.env.MINSHOP_THEME === 'teal';
 const locale = Astro.locals.storeLocale ?? 'en';
 const { search, searchParams } = Astro.url;
-if (landing && ['page', 'sort', 'dir'].some(key => searchParams.has(key))) {
+if (landing && hasLegacyCatalogQuery(searchParams)) {
   return Astro.redirect(localizedHref('/products' + search, locale), 301);
 }
 const settings = Astro.locals.settings;

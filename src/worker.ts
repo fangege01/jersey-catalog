@@ -10,7 +10,7 @@ import { processMediaRemovals } from './features/media/removals';
 import { dispatchAiWork, drainAiProductQueue } from './features/ai-products/workflow';
 import { scheduleCategoryTranslations } from './features/categories/translation';
 import { canonicalHostRedirect, publicOrigin } from './features/http/origin';
-import { archivedCatalogPath, archivedPages, canResolveLegacyRedirect } from './features/http/legacy-paths';
+import { archivedCatalogPath, archivedPages, canResolveLegacyRedirect, hasLegacyCatalogQuery } from './features/http/legacy-paths';
 import { getPublishedPageBySlug } from './features/pages/db';
 
 /**
@@ -82,17 +82,19 @@ export default {
     if (request.method === 'GET' || request.method === 'HEAD') {
       const source = new URL(request.url);
       const archivedPage = archivedPages.get(source.pathname);
-      if (archivedPage) {
+      const archivedHomeQuery = archivedPage === '/' && hasLegacyCatalogQuery(source.searchParams);
+      if (archivedPage && !archivedHomeQuery) {
         const origin = target ? publicOrigin(source.origin, env.CANONICAL_ORIGIN) : source.origin;
         if (archivedPage !== '/custom') return Response.redirect(origin + archivedPage + source.search, 301);
         if (!(await getPublishedPageBySlug(env.DB, 'custom'))) return new Response('Not found', { status: 404 });
         return Response.redirect(origin + '/pages/custom' + source.search, 301);
       }
       const archivedCatalog = archivedCatalogPath(source.pathname);
-      if (archivedCatalog || (target && canResolveLegacyRedirect(source))) {
+      if (archivedHomeQuery || archivedCatalog || (target && canResolveLegacyRedirect(source))) {
         // Resolve on the canonical host within this Worker before emitting a public redirect.
         const routed = new URL(target ?? source.href);
-        if (archivedCatalog) routed.pathname = archivedCatalog;
+        if (archivedHomeQuery) routed.pathname = '/';
+        else if (archivedCatalog) routed.pathname = archivedCatalog;
         const response = await handle(new Request(routed, request), bindings, context);
         if (response.status === 404 || response.status === 410 || response.status >= 500) return response;
         const location = response.status === 301 ? response.headers.get('location') : null;
@@ -105,6 +107,7 @@ export default {
         }
         if (archivedCatalog) return response;
         await response.body?.cancel();
+        if (archivedHomeQuery) return Response.redirect(routed.href, 301);
       }
     }
     return target ? Response.redirect(target, 301) : handle(request, bindings, context);
