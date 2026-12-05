@@ -1,5 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import { productMarkdownExcerpt, renderProductDetailText, renderProductMarkdown, renderTitledProductDetailText, restoreProductTranslation } from './productMarkdown';
+
+describe('automatic product links', () => {
+  const product = 'https://www.fxfsource.com/products/slate-jersey';
+  const collection = 'https://www.fxfsource.com/collections/national-teams/';
+  const options = {
+    contextualLinks: [
+      { href: product, phrases: ['2026 Slate Jersey', 'Slate (Goalkeeper) Jersey'] },
+      { href: collection, phrases: ['national team collection'] },
+      { href: 'https://www.fxfsource.com/products/match-shirt', phrases: ['Match Shirt'] },
+    ],
+  };
+
+  it('links two prose paragraphs without changing wording, formatting or the WhatsApp link', () => {
+    const source = '# 2026 Slate Jersey\n\nCompare the **2026 Slate Jersey** and 2026 Slate Jersey.\n\n' +
+      'Explore the national team collection.\n\nSee the Match Shirt.\n\n[Ask on WhatsApp](https://wa.me/12025550123).';
+    const html = renderProductMarkdown(source, options);
+    expect(html).toContain('<h2>2026 Slate Jersey</h2>');
+    expect(html).toContain('<strong><a href="' + product + '">2026 Slate Jersey</a></strong> and 2026 Slate Jersey.');
+    expect(html).toContain('<a href="' + collection + '">national team collection</a>');
+    expect(html).not.toContain('/products/match-shirt');
+    expect(html).toContain('<a href="https://wa.me/12025550123">Ask on WhatsApp</a>');
+  });
+
+  it('deduplicates manual same-site links and avoids code and existing anchor text', () => {
+    const source = '[Existing](https://fxfsource.com/products/slate-jersey?ref=test).\n\n' +
+      '2026 Slate Jersey and `national team collection`.\n\n[Match Shirt](https://example.test/shirt).\n\n' +
+      'Browse our NATIONAL TEAM COLLECTION.';
+    const html = renderProductMarkdown(source, options);
+    expect(html).not.toContain('href="' + product + '"');
+    expect(html).toContain('<code>national team collection</code>');
+    expect(html).not.toContain('/products/match-shirt');
+    expect(html).toContain('<a href="' + collection + '">NATIONAL TEAM COLLECTION</a>');
+  });
+
+  it('treats a title containing regular expression punctuation literally', () => {
+    const html = renderProductMarkdown('Compare Slate Goalkeeper Jersey with Slate (Goalkeeper) Jersey.', options);
+    expect(html).toContain('Compare Slate Goalkeeper Jersey with <a href="' + product + '">Slate (Goalkeeper) Jersey</a>.');
+  });
+});
 import { richProductValue, safeProductLink } from './richFormat';
 import { pastedMarkdown } from './richPaste';
 
