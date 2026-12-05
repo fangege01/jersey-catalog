@@ -9,23 +9,26 @@ import Breadcrumb from '../../features/categories/Breadcrumb.astro';
 import { publicOrigin } from '../../features/http/origin';
 import { addCacheTags, productCacheTags } from '../../features/cache/tags';
 import { localizedImages, pilotLocale, pilotPrefix, productPaths, publishedProductTranslation, redirectedProductTranslation, type ProductTranslationCopy } from '../../features/i18n/productPublication';
+import { activeProductSlug, productDetailPath, redirectedProductSlug } from '../../features/products/slug';
 
 const slug = Astro.params.slug ?? '';
 const localized = Astro.originPathname.startsWith(pilotPrefix + '/products/');
 const legacyLocalized = Astro.originPathname.startsWith('/zh/products/');
-const translation = slug ? await publishedProductTranslation(env.DB, slug, localized ? 'localized' : 'english') : null;
 const redirectTo = (path: string) => new Response(null, { status: 301, headers: {
   location: path + Astro.url.search, 'cache-control': 'no-store',
 } });
+if (legacyLocalized) {
+  const englishSlug = await activeProductSlug(env.DB, slug);
+  if (!englishSlug) return new Response('Not found', { status: 404 });
+  const reviewed = await publishedProductTranslation(env.DB, englishSlug, 'english');
+  return redirectTo(reviewed ? productPaths(englishSlug, reviewed.slug)[pilotLocale]! : productDetailPath(englishSlug));
+}
+const translation = slug ? await publishedProductTranslation(env.DB, slug, localized ? 'localized' : 'english') : null;
 if (localized && !translation) {
   const previous = await redirectedProductTranslation(env.DB, slug);
   return previous ? redirectTo(productPaths(previous.english_slug, previous.slug)[pilotLocale]!) :
     new Response('该商品暂无可用的简体中文版本。', { status: 404 });
 }
-if (legacyLocalized && translation) return redirectTo(productPaths(translation.english_slug, translation.slug)[pilotLocale]!);
-if (legacyLocalized) return new Response(null, { status: 302, headers: {
-  location: '/products/' + encodeURIComponent(slug) + Astro.url.search, 'cache-control': 'no-store',
-} });
 const paths = productPaths(translation?.english_slug ?? slug, translation?.slug);
 const reviewed = localized && translation ? JSON.parse(translation.publication_json).copy as ProductTranslationCopy : undefined;
 const sku = translation?.sku ?? (await env.DB.prepare(`
@@ -54,9 +57,8 @@ const loaded = await loadProductDetail(env.DB, {
 // Status, metadata, JSON-LD, and cache tagging stay with the route: none of
 // them is a presentation decision, and all of them are easy to break silently.
 if (loaded.status === 'not_found') {
-  const redirect = await env.DB.prepare('SELECT p.slug FROM product_slug_redirects r JOIN products p ON p.id = r.product_id WHERE r.old_slug = ? AND p.active = 1 AND p.slug <> r.old_slug')
-    .bind(Astro.params.slug ?? '').first<{ slug: string }>().catch(() => null);
-  if (redirect) return redirectTo('/products/' + encodeURIComponent(redirect.slug));
+  const redirect = await redirectedProductSlug(env.DB, slug);
+  if (redirect) return redirectTo(productDetailPath(redirect));
   return new Response('Not found', { status: 404 });
 }
 

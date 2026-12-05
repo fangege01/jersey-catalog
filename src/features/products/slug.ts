@@ -2,6 +2,23 @@ import type { D1Database } from '@cloudflare/workers-types';
 
 const DIACRITICS = /[̀-ͯ]/g;
 
+/** Historical records reference product IDs, so repeated renames go straight to the active slug. */
+export async function redirectedProductSlug(db: D1Database, slug: string): Promise<string | undefined> {
+  const target = await db.prepare(`
+    SELECT p.slug FROM product_slug_redirects r JOIN products p ON p.id = r.product_id
+    WHERE r.old_slug = ? AND p.active = 1 AND p.slug <> r.old_slug
+  `).bind(slug).first<{ slug: string }>();
+  return target?.slug;
+}
+
+export async function activeProductSlug(db: D1Database, slug: string): Promise<string | undefined> {
+  const current = await db.prepare('SELECT slug FROM products WHERE slug = ? AND active = 1')
+    .bind(slug).first<{ slug: string }>();
+  return current?.slug ?? redirectedProductSlug(db, slug);
+}
+
+export const productDetailPath = (slug: string) => '/products/' + encodeURIComponent(slug);
+
 /** Turn arbitrary text into a URL-safe slug. */
 export function slugify(input: string, fallback = 'product'): string {
   return normalizeSlug(input) || fallback;
