@@ -1,7 +1,12 @@
 import { currencyDecimals, formatMoney, toMinorUnits } from '../../money';
 
-export const wholesaleRanges = ['1–9', '10–49', '50–199', '200+'] as const;
+export const wholesaleBaseQuantity = { min: 1, max: 9 } as const;
+export const wholesaleRanges = [`${wholesaleBaseQuantity.min}–${wholesaleBaseQuantity.max}`, '10–49', '50–199', '200+'] as const;
 export const wholesaleFields = ['wholesale_10', 'wholesale_50', 'wholesale_200'] as const;
+
+export function isWholesalePrice(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
 
 export function readWholesalePrices(raw: string | null | undefined): Array<number | null> {
   let values: unknown;

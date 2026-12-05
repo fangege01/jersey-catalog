@@ -17,6 +17,24 @@ const front=caption('front','blue','geometric','blue chest panel','Front view of
 const back=caption('back','blue','plain','plain upper back','Back view of blue football jersey');
 const unrelated=caption('sleeve','white','plain','black cuff','Close-up of white sleeve and black cuff');
 const secret='fixture-secret-only-not-production';
+function verifyPublishedSchema(html, { slug, name, price }) {
+  const schemas = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>(.*?)<\/script>/gs)]
+    .map(([, json]) => JSON.parse(json));
+  const products = schemas.filter(entry => entry['@type'] === 'Product');
+  const breadcrumbs = schemas.filter(entry => entry['@type'] === 'BreadcrumbList');
+  assert.equal(products.length, 1);
+  assert.equal(breadcrumbs.length, 1);
+  assert.equal(products[0].name, name);
+  assert.equal(new URL(products[0].url).pathname, '/products/' + slug);
+  assert.equal(breadcrumbs[0].itemListElement.at(-1).item, products[0].url);
+  assert.deepEqual(products[0].offers, {
+    '@type': 'Offer', price, priceCurrency: 'USD',
+    eligibleQuantity: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 9, unitText: 'piece' },
+    description: 'Unit price for orders of 1–9 pieces. Wholesale pricing is based on total order quantity.',
+  });
+  assert.ok(!('review' in products[0]) && !('aggregateRating' in products[0]));
+  return products[0];
+}
 const swatches=Object.fromEntries([...readFileSync('src/features/ai-products/modelProbe.ts','utf8').matchAll(/\['(\w+)', '(iVBOR[^']+)'\]/g)].map(([,name,png])=>[png,name]));
 const mock=async request=>{
   const url=new URL(request.url);
@@ -251,7 +269,7 @@ try{
   assert.equal((await request('/products/'+draft.slug)).status,404);
   assert.equal((await jobs()).length,4);
 
-  const parent=await db.prepare("INSERT INTO categories(name,slug,public_id) VALUES ('Teams','teams','cat_bbbbbbbbbb') RETURNING id").first();
+  const parent=await db.prepare("INSERT INTO categories(name,slug,public_id) VALUES ('Teams','teams','cat_bbbbbbbbbb') RETURNING id,public_id").first();
   const imagePath='/api/admin/products/'+draft.public_id+'/images';
   const invalid=new FormData();invalid.set('_action','add');
   invalid.append('images',new File([Uint8Array.from([1,2,3])],'fake.webp',{type:'image/webp'}));
@@ -325,6 +343,7 @@ try{
   const liveQuote=publicHtml.match(/data-wholesale-pricing[^>]*>[\s\S]*?<\/table>/)?.[0]??'';
   assert.match(liveQuote,/\(USD \/ pc\)/);
   assert.deepEqual([...liveQuote.matchAll(/<td[^>]*>\s*(\$[\d.]+)\s*<\/td>/g)].map(match=>match[1]),['$13.00','$10.00','$9.00','$7.00']);
+  verifyPublishedSchema(publicHtml, { slug: draft.slug, name: form.name, price: '13.00' });
   assert.match(publicHtml,/Front view of blue geometric football jersey/);
   assert.match(publicHtml,/Close-up of white sleeve and black cuff/);
   assert.doesNotMatch(publicHtml,/catalog-fixtures\.com/);
@@ -502,6 +521,105 @@ try{
   assert.ok(remaining.includes(failedLink));
   assert.ok(remaining.includes(packageJob.id));
   assert.equal(await db.prepare('SELECT source_json FROM ai_product_jobs WHERE id=?').bind(detachedPackage.id).first('source_json'),detachedPackage.source_json);
+  assert.match(remaining, /提交商品数据包/);
+  await db.prepare("INSERT INTO settings (key,value) VALUES ('whatsapp_number','12025550123') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+  const zipCases = [
+    { key: 'standard', productType: 'Football Jersey', sleeveType: 'Short Sleeve', amounts: [14, 12, 10, 9] },
+    { key: 'long-sleeve', productType: 'Football Jersey', sleeveType: 'Long Sleeve', amounts: [20, 18, 17, 16] },
+    { key: 'windbreaker', productType: 'Windbreaker', sleeveType: 'Long Sleeve', amounts: [27, 25, 25, 25] },
+    { key: 'special-quote', productType: 'Football Jersey', sleeveType: 'Short Sleeve', amounts: [31.25, 28.50, 25.75, 23] },
+    { key: 'missing-base', productType: 'Football Jersey', sleeveType: 'Short Sleeve', amounts: [null, 18, 16, 14] },
+  ];
+  for (const { key, productType, sleeveType, amounts } of zipCases) {
+    const slug = 'schema-zip-' + key;
+    const name = 'Schema ZIP Product ' + key;
+    const seoTitle = name + ' Wholesale Football Teamwear';
+    const metaDescription = 'Review the football teamwear and published wholesale pricing for the ' + key + ' fixture.';
+    const altPrefix = 'Football teamwear front view ';
+    const zip = zipProductPackage(packageContents({
+      id: slug, source: 'https://example.com/jerseys/' + slug, name, slug, category: 'teams',
+      seoTitle, metaDescription, altPrefix, altCount: 1, productType, sleeveType,
+      prices: amounts.map(amount => amount === null ? null : '$' + amount.toFixed(2)),
+    }));
+    const preview = await packRequest('preview', zip);
+    assert.equal(preview.status, 200, await preview.clone().text());
+    const proposed = await preview.json();
+    const minorUnits = amounts.map(amount => amount === null ? null : Math.round(amount * 100));
+    assert.deepEqual(proposed.amounts, minorUnits);
+    assert.deepEqual([proposed.name, proposed.seoTitle, proposed.metaDescription, proposed.slug], [name, seoTitle, metaDescription, slug]);
+    const formPrices = amounts.map(amount => amount === null ? '' : amount.toFixed(2));
+    const draftResponse = await packRequest('confirm', zip, { checksum: proposed.checksum, amounts: formPrices });
+    assert.equal(draftResponse.status, 201, await draftResponse.clone().text());
+    const saved = () => db.prepare('SELECT * FROM products WHERE slug=?').bind(slug).first();
+    const draft = await saved();
+    assert.equal(draft.active, 0);
+    assert.equal(draft.price_cents, minorUnits[0] ?? 0);
+    assert.deepEqual(JSON.parse(draft.wholesale_prices), minorUnits.slice(1));
+    assert.equal(draft.currency, 'usd');
+    assert.equal(draft.product_type, productType);
+    assert.equal(draft.sleeve_type.toLowerCase(), sleeveType.toLowerCase());
+    assert.equal(draft.seo_title, seoTitle);
+    assert.equal(draft.meta_description, metaDescription);
+    assert.equal((await request('/products/' + slug)).status, 404);
+    const editor = await (await get('/admin/products/' + draft.public_id + '/edit')).text();
+    assert.match(editor, /阶梯报价（USD \/ 件）/);
+    for (const [index, field] of ['price', 'wholesale_10', 'wholesale_50', 'wholesale_200'].entries()) {
+      const input = editor.match(new RegExp('<input[^>]*name="' + field + '"[^>]*>'))?.[0];
+      assert.ok(input, field);
+      assert.equal(input.match(/\bvalue="([^"]*)"/)?.[1] ?? '', formPrices[index], field);
+    }
+    const api = '/api/admin/products/' + draft.public_id;
+    const images = new FormData();
+    images.set('_action', 'add');
+    images.append('images', new File([jpgLike], '1.webp', { type: 'image/webp' }));
+    const uploaded = await post(api + '/images', images);
+    assert.equal(uploaded.status, 303);
+    assert.doesNotMatch(uploaded.headers.get('location'), /error=/);
+    assert.equal(await db.prepare('SELECT alt FROM product_images WHERE product_id=?').bind(draft.id).first('alt'), altPrefix + '1');
+    const editedDescription = draft.description + '\n\nReviewed teamwear description.';
+    const fields = {
+      name, slug, description: editedDescription, seo_title: seoTitle, meta_description: metaDescription,
+      primary_category: parent.public_id, product_type: productType, sleeve_type: sleeveType, currency: 'usd',
+      price: formPrices[0], wholesale_10: formPrices[1], wholesale_50: formPrices[2], wholesale_200: formPrices[3],
+    };
+    const edited = await post(api, fields);
+    assert.doesNotMatch(edited.headers.get('location'), /error=/);
+    assert.equal((await saved()).active, 0);
+    assert.match((await saved()).description, /Reviewed teamwear description/);
+    const reviewed = await post(api, { ...fields, active: 'on', approve_ai_publish: '1' });
+    const publicPage = await request('/products/' + slug);
+    if (amounts[0] === null) {
+      assert.match(decodeURIComponent(reviewed.headers.get('location')), /填写实际报价/);
+      assert.match(editor, /当前未保存有效的 1–9 件单价/);
+      assert.equal((await saved()).active, 0);
+      assert.equal(publicPage.status, 404);
+      continue;
+    }
+    assert.equal(reviewed.headers.get('location'), '/admin/products');
+    assert.equal(publicPage.status, 200);
+    const published = await saved();
+    assert.equal(published.active, 1);
+    assert.equal(published.price_cents, minorUnits[0]);
+    assert.deepEqual(JSON.parse(published.wholesale_prices), minorUnits.slice(1));
+    assert.equal(published.currency, 'usd');
+    assert.equal(published.product_type, productType);
+    assert.equal(published.sleeve_type.toLowerCase(), sleeveType.toLowerCase());
+    const html = await publicPage.text();
+    assert.ok(html.includes('<title>' + seoTitle + '</title>'));
+    assert.ok(html.includes('name="description" content="' + metaDescription + '"'));
+    assert.ok(html.includes('alt="' + altPrefix + '1"'));
+    const table = html.match(/data-wholesale-pricing[^>]*>[\s\S]*?<\/table>/)?.[0] ?? '';
+    assert.match(table, /\(USD \/ pc\)/);
+    assert.deepEqual([...table.matchAll(/<td[^>]*>\s*\$([\d.]+)\s*<\/td>/g)].map(([, value]) => value), formPrices);
+    const schema = verifyPublishedSchema(html, { name, slug, price: formPrices[0] });
+    assert.ok(html.includes('rel="canonical" href="' + schema.url + '"'));
+    const chats = [...html.matchAll(/href="(https:\/\/wa\.me\/12025550123\?[^"]+)"/g)].map(([, href]) => new URL(href));
+    assert.ok(chats.some(chat => {
+      const inquiry = chat.searchParams.get('text') ?? '';
+      return inquiry.includes(name) && inquiry.includes(schema.url);
+    }));
+  }
+  console.log('ZIP Schema end-to-end passed: standard, long-sleeve, windbreaker, special quote, and missing base price.');
   console.log('AI workflow passed: link jobs, package preview, duplicate rejection, price mapping, and eleven automatically saved ALTs.');
 }finally{
   await mf.dispose();
