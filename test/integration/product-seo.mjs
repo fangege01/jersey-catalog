@@ -120,7 +120,9 @@ try {
   assert.match(quoteLinks, /href="mailto:sales@example\.test[^"]*"[^]*?Email for a quote/);
   assert.match(quoteLinks, /quote-icon-whatsapp[\s\S]*quote-icon-email/);
   assert.doesNotMatch(html, /Ask about quantities, available sizes, or delivery\./);
-  for (const price of ['$14.00', '$12.00', '$10.00', '$9.00']) assert.ok(html.includes(price), price);
+  const initialQuote = html.match(/data-wholesale-pricing[^>]*>[\s\S]*?<\/table>/)?.[0] ?? '';
+  assert.match(initialQuote, /\(USD \/ pc\)/);
+  assert.doesNotMatch(initialQuote, /\$/);
   const schema = JSON.parse(html.match(/<script[^>]*type="application\/ld\+json"[^>]*>(\{"@context":"https:\/\/schema.org","@type":"Product".*?\})<\/script>/s)[1]);
   assert.equal(schema.name, fields.name);
   assert.equal(schema.description, 'A sky-blue soccer jersey.');
