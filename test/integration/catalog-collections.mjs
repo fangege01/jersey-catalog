@@ -204,6 +204,28 @@ try {
   assert.equal(links.length, 3);
   assert.doesNotMatch(await html('/admin/products?categoryReview=1'), /Argentina Fixture Jersey/);
   const productHtml = await html('/products/argentina-fixture');
+  const productPath = '/products/argentina-fixture?q=one%2Btwo&ref=seo';
+  for (const [alias, path, method] of [
+    ['https://fxfsource.com', '/', 'GET'],
+    ['https://fxfsource.com', productPath, 'GET'],
+    ['https://fxfsource.com', '/robots.txt', 'OPTIONS'],
+    ['http://www.fxfsource.com', productPath, 'HEAD'],
+  ]) {
+    const redirected = await mf.dispatchFetch(alias + path, { method, redirect: 'manual' });
+    assert.equal(redirected.status, 301, alias + path);
+    assert.equal(redirected.headers.get('location'), site + path);
+  }
+  const canonicalProduct = await mf.dispatchFetch(site + productPath, { redirect: 'manual' });
+  assert.equal(canonicalProduct.status, 200);
+  const productTag = 'rel="canonical" href="' + site + '/products/argentina-fixture"';
+  assert.equal((await canonicalProduct.text()).split(productTag).length - 1, 1);
+  const chinesePath = '/zh/collections/national-teams/';
+  const chinesePage = await read(chinesePath);
+  assert.equal(chinesePage.status, 200);
+  assert.equal(chinesePage.headers.get('x-robots-tag'), 'noindex');
+  const chineseHtml = await chinesePage.text();
+  assert.equal((chineseHtml.match(/rel="canonical"/g) ?? []).length, 1);
+  assert.ok(chineseHtml.includes('rel="canonical" href="' + site + chinesePath + '"'));
   assert.match(productHtml, /BreadcrumbList/);
   assert.match(productHtml, /National Team Jerseys.+Argentina.+Argentina Fixture Jersey/s);
   assert.match(productHtml, /"@type":"Product"/);

@@ -122,7 +122,10 @@ const descriptionText = description ?? `Shop ${storeName}.`;
 const desc = exactDescription ? descriptionText : descriptionText.slice(0, 160);
 const origin = publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
 const canonicalBase = canonicalOverride ? new URL(canonicalOverride) : new URL(Astro.url.pathname, origin);
-const canonical = new URL((productLanguagePaths?.[locale] ?? translatedPath(canonicalBase.pathname, locale)) + canonicalBase.search, canonicalBase.origin).href;
+const canonicalUrl = new URL(origin);
+canonicalUrl.pathname = productLanguagePaths?.[locale] ?? translatedPath(canonicalBase.pathname, locale);
+canonicalUrl.search = canonicalBase.search;
+const canonical = canonicalUrl.href;
 const alternates: Record<string, string | undefined> = productLanguagePaths
   ? { ...productLanguagePaths, 'x-default': productLanguagePaths.en }
   : Object.fromEntries([...Object.keys(languages).map(code => [code, translatedPath(canonicalBase.pathname, code === 'zh-CN' ? 'zh-CN' : 'en')]),
@@ -218,6 +221,7 @@ const shell = {
       {ogImage && imageAlt && <meta name="twitter:image:alt" content={imageAlt} />}
     </> : <>
       <meta name="robots" content={robots?.includes('nofollow') ? 'noindex, nofollow' : 'noindex'} />
+      {Astro.response.status === 200 && <link rel="canonical" href={canonical} />}
       {showNonIndexableDescription && <meta name="description" content={desc} />}
     </>}
 

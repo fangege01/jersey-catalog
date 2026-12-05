@@ -25,3 +25,19 @@ export function publicOrigin(
   }
   return url.origin;
 }
+
+/** Redirect the configured WWW hostname's apex partner and insecure ingress. */
+export function canonicalHostRedirect(requestUrl: string, configuredOrigin: string | undefined): string | null {
+  if (configuredOrigin === undefined) return null;
+  const request = new URL(requestUrl);
+  if (request.protocol === 'https:' && request.origin === configuredOrigin) return null;
+  const canonical = new URL(publicOrigin(request.origin, configuredOrigin));
+  const isInsecureCanonical = request.hostname === canonical.hostname && request.protocol === 'http:';
+  const isApexAlias = canonical.hostname.startsWith('www.') && request.hostname === canonical.hostname.slice(4);
+  if (!isInsecureCanonical && !isApexAlias) return null;
+
+  // Change the authority directly so a double-slash path remains on this host.
+  request.protocol = canonical.protocol;
+  request.host = canonical.host;
+  return request.href;
+}
