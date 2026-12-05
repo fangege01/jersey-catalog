@@ -208,7 +208,8 @@ try {
   assert.match(productHtml, /National Team Jerseys.+Argentina.+Argentina Fixture Jersey/s);
   assert.match(productHtml, /"@type":"Product"/);
   assert.match(productHtml, /Argentina jersey front/);
-  assert.match(productHtml, /\$9\.00/);
+  assert.match(productHtml, /\(USD \/ pc\)/);
+  assert.match(productHtml, /200\+ pcs<\/th>\s*<td[^>]*>\s*9\.00\s*<\/td>/);
   assert.match(productHtml, /https:\/\/wa\.me\/12025550123/);
   const landing = await html('/collections/national-teams/');
   assert.match(landing, /<title>National Team Jerseys \| FXF<\/title>/);
