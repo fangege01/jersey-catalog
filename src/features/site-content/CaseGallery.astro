@@ -1,213 +1,180 @@
 ---
 import { mediaUrl } from '../media/url';
+import { buildStorefrontImage } from '../storefront/productCard';
+import type { ImageDelivery } from '../products/image';
 import type { readCaseOptions, ShowcaseItem } from './showcase';
 
 interface Props {
   items: ShowcaseItem[];
   options: ReturnType<typeof readCaseOptions>;
   imageBase: string;
+  delivery?: ImageDelivery;
   zh: boolean;
 }
-const { items, options, imageBase, zh } = Astro.props;
+const { items, options, imageBase, delivery, zh } = Astro.props;
 const copy = options.copy[zh ? 'zh-CN' : 'en'];
-const carousel = items.length > 1;
-const slides = items.map(item => {
+const multiple = items.length > 1;
+const projects = items.map(item => {
   const title = zh ? item.title_zh : item.title_en;
+  const alt = zh ? item.alt_zh : item.alt_en;
   return {
-    src: mediaUrl(item.imageKey, imageBase),
-    alt: zh ? item.alt_zh : item.alt_en,
-    width: item.width,
-    height: item.height,
     title: /^(?:客户案例|customer case)\s*\d*$/iu.test(title.trim()) ? '' : title,
     body: zh ? item.body_zh : item.body_en,
+    image: buildStorefrontImage(item.imageKey, alt, {
+      baseUrl: imageBase,
+      delivery,
+      sizes: '(min-width: 78rem) 384px, (min-width: 64rem) 31vw, (min-width: 40rem) 47vw, 92vw',
+    }),
+    original: mediaUrl(item.imageKey, imageBase),
+    width: item.width,
+    height: item.height,
   };
 });
 ---
-<section id="customer-cases" class="gallery" aria-labelledby="customer-cases-title"
-  data-case-carousel={carousel ? '' : undefined} data-interval={carousel && options.autoplay ? options.interval : undefined}>
-  <div class="case-heading">
+
+<section id="customer-cases" class="gallery" aria-labelledby="customer-cases-title" data-teamwear-gallery
+  data-interval={multiple && options.autoplay ? options.interval : undefined}>
+  <header class="case-heading">
     {copy.label && <p class="gallery-label">{copy.label}</p>}
     <h2 id="customer-cases-title">{copy.title}</h2>
     {copy.description && <p class="gallery-intro">{copy.description}</p>}
+  </header>
+  <div class="project-grid" data-project-grid>
+    {projects.map(({ title, body, image, original, width, height }, index) => (
+      <figure class="project-card">
+        <a class="project-image" href={original} data-project-open={index} aria-describedby={title ? 'teamwear-project-' + index : undefined}>
+          <img src={image.src} srcset={image.srcset} sizes={image.sizes} alt={image.alt}
+            width={width ?? undefined} height={height ?? undefined} loading="lazy" decoding="async" />
+        </a>
+        {(title || body) && <figcaption>
+          {title && <h3 id={'teamwear-project-' + index}>{title}</h3>}
+          {body && <p>{body}</p>}
+        </figcaption>}
+      </figure>
+    ))}
   </div>
-  <div class="gallery-stage">
-    <div class:list={['gallery-track', carousel && 'gallery-scroll']} data-case-track
-      tabindex={carousel ? 0 : undefined} role={carousel ? 'region' : undefined}
-      aria-label={carousel ? (zh ? '案例相册' : 'Case gallery') : undefined}>
-      {slides.map(slide => (
-        <figure class="gallery-card">
-          <div class="gallery-image">
-            <img src={slide.src} alt={slide.alt} draggable="false"
-              width={slide.width ?? undefined} height={slide.height ?? undefined} loading="lazy" decoding="async" />
-          </div>
-          {(slide.title || slide.body) && <figcaption>
-            {slide.title && <h3>{slide.title}</h3>}
-            {slide.body && <p>{slide.body}</p>}
-          </figcaption>}
-        </figure>
-      ))}
+  <p class="gallery-note">{zh ? '图片用于展示队服风格与搭配。' : 'Showcase images illustrate teamwear styles and combinations.'}</p>
+
+  <dialog class="project-preview" data-project-preview aria-labelledby="teamwear-preview-title">
+    <div class="preview-header">
+      <h3 id="teamwear-preview-title" data-preview-title></h3>
+      <form method="dialog">
+        <button class="preview-control" type="submit" autofocus>{zh ? '关闭' : 'Close'}</button>
+      </form>
     </div>
-  </div>
-  {carousel && (options.arrows || options.dots || options.autoplay) && (
-    <div data-case-controls hidden>
-      <div class="gallery-toolbar">
-        {options.dots && <div class="gallery-thumbnails">
-          {slides.map((slide, index) => (
-            <button type="button" data-case-index={index} aria-current={index === 0 ? 'true' : 'false'}
-              aria-label={zh ? `查看案例 ${index + 1}` : `View case ${index + 1}`}>
-              <img src={slide.src} loading="lazy" decoding="async" alt="" draggable="false" />
-            </button>
-          ))}
-        </div>}
-        {(options.arrows || options.autoplay) && <div class="gallery-actions">
-          {options.arrows && <>
-            <button type="button" class="gallery-control" data-case-step="-1" aria-label={zh ? '上一个案例' : 'Previous case'}>←</button>
-            <button type="button" class="gallery-control" data-case-step="1" aria-label={zh ? '下一个案例' : 'Next case'}>→</button>
-          </>}
-          {options.autoplay && <button type="button" class="gallery-control" data-case-pause aria-pressed="false" aria-label={zh ? '暂停轮播' : 'Pause slideshow'}>
-            <span class="pause-mark" aria-hidden="true">Ⅱ</span><span class="play-mark" aria-hidden="true">▶</span>
-          </button>}
-        </div>}
+    <img class="preview-image" data-preview-photo alt="" decoding="async" />
+    {multiple && (options.arrows || options.dots || options.autoplay) && <div class="preview-toolbar">
+      {options.dots && <div class="preview-thumbnails">
+        {projects.map(({ image, title }, index) => (
+          <button type="button" class="preview-thumb" data-preview-index={index} aria-current="false"
+            aria-label={title || (zh ? '查看图片 ' : 'View image ') + (index + 1)}>
+            <img src={image.src} alt="" loading="lazy" decoding="async" />
+          </button>
+        ))}
+      </div>}
+      <div class="preview-actions">
+        {options.arrows && <>
+          <button class="preview-control" type="button" data-preview-step="-1" aria-label={zh ? '上一张' : 'Previous image'}>←</button>
+          <button class="preview-control" type="button" data-preview-step="1" aria-label={zh ? '下一张' : 'Next image'}>→</button>
+        </>}
+        {options.autoplay && <button class="preview-control" type="button" data-preview-pause aria-pressed="false"
+          aria-label={zh ? '暂停自动轮播' : 'Pause autoplay'}>Ⅱ</button>}
       </div>
-    </div>
-  )}
+    </div>}
+  </dialog>
 </section>
 
 <style>
-  .gallery { width: min(calc(100% - 3rem), 60rem); min-width: 0; margin-inline: auto; padding-block: clamp(2.75rem, 6vw, 5rem); scroll-margin-block-start: 5rem; }
-  .case-heading { display: grid; gap: .55rem; margin-bottom: clamp(1rem, 2vw, 1.5rem); }
-  .case-heading h2 { margin: 0; font-size: clamp(1.8rem, 3.2vw, 2.5rem); font-weight: 750; color: var(--color-ink); line-height: 1.16; }
-  .gallery-label { margin: 0; color: var(--color-brand); font-size: .8rem; font-weight: 750; letter-spacing: .06em; }
-  .gallery-intro { max-width: 41rem; margin: 0; color: var(--color-muted); line-height: 1.65; white-space: pre-line; overflow-wrap: anywhere; }
-  .gallery-track { position: relative; }
-  .gallery-scroll {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 100%;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
+  .gallery { width: min(calc(100% - 3rem), 75rem); min-width: 0; margin-inline: auto; padding-block: clamp(1.75rem, 3vw, 2.75rem); scroll-margin-block-start: 5rem; }
+  .case-heading { display: grid; gap: .45rem; margin-bottom: 1.2rem; }
+  .case-heading h2 { margin: 0; color: var(--color-ink); font-size: clamp(1.625rem, 3.2vw, 2.4rem); font-weight: 750; line-height: 1.16; overflow-wrap: anywhere; }
+  .gallery-label { margin: 0; color: var(--color-brand); font-size: .78rem; font-weight: 750; letter-spacing: .065em; }
+  .gallery-intro { max-width: 54rem; margin: 0; color: var(--color-muted); line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+  .project-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(.9rem, 1.6vw, 1.25rem); }
+  @media (min-width: 40rem) { .project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 64rem) { .project-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 47rem) { .gallery { width: calc(100% - 2rem); } }
+  .project-card { min-width: 0; margin: 0; overflow: hidden; border: 1px solid var(--color-line); border-radius: .85rem; background: var(--color-paper); }
+  .project-image { display: block; aspect-ratio: 16 / 10; background: var(--color-surface); }
+  .project-image img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .project-card figcaption { padding: .9rem 1rem 1rem; }
+  .project-card h3 { margin: 0; color: var(--color-ink); font-size: 1.04rem; font-weight: 750; line-height: 1.28; overflow-wrap: anywhere; }
+  .project-card p { margin: 0; color: var(--color-muted); font-size: .9rem; line-height: 1.46; overflow-wrap: anywhere; white-space: pre-line; }
+  .project-card h3 + p { margin-top: .36rem; }
+  .gallery-note { margin: .8rem 0 0; color: var(--color-muted); font-size: .78rem; }
+  .project-image:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -4px; }
+  .project-image:hover { background: var(--color-line); }
+  .project-preview {
+    position: fixed; inset: 0; margin: auto; width: min(calc(100% - 1.5rem), 62rem); max-height: calc(100dvh - 1.5rem);
+    padding: 1rem; border: 1px solid var(--color-line); border-radius: .85rem; background: var(--color-paper); color: var(--color-ink);
   }
-  .gallery-scroll::-webkit-scrollbar { display: none; }
-  .gallery-scroll[data-drag-ready] { cursor: grab; }
-  .gallery-scroll[data-dragging] { cursor: grabbing; scroll-snap-type: none; user-select: none; }
-  .gallery-card {
-    min-width: 0;
-    margin: 0;
-    scroll-snap-align: start;
-  }
-  .gallery-image {
-    width: 100%;
-    overflow: hidden;
-    border: 1px solid var(--color-line);
-    border-radius: 10px;
-    background: var(--color-paper);
-  }
-  .gallery-image img { display: block; width: 100%; max-width: none; height: auto; }
-  .gallery-card figcaption { max-width: 44rem; padding-top: .85rem; }
-  .gallery-card h3 { margin: 0; color: var(--color-ink); font-size: 1.05rem; line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; }
-  .gallery-card p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; color: var(--color-muted); font-size: .925rem; line-height: 1.6; }
-  .gallery-card h3 + p { margin-top: .25rem; }
-  .gallery-toolbar {
-    display: flex; justify-content: space-between; align-items: center; gap: .75rem;
-    margin-top: .85rem; padding-top: .65rem; border-top: 1px solid var(--color-line);
-  }
-  .gallery-actions { display: flex; flex: none; gap: .4rem; margin-inline-start: auto; }
-  .gallery-control {
-    display: grid; flex: none; width: 2.75rem; height: 2.75rem; place-items: center; border: 1px solid var(--color-line);
-    border-radius: 50%; background: var(--color-paper); color: var(--color-brand); font-size: 1.1rem;
-  }
-  .gallery-control:hover { background: var(--color-surface); border-color: var(--color-brand); }
-  .gallery-control .play-mark, .gallery-control[aria-pressed="true"] .pause-mark { display: none; }
-  .gallery-control[aria-pressed="true"] .play-mark { display: inline; }
-  .gallery-thumbnails { display: flex; min-width: 0; max-width: 25rem; gap: .4rem; overflow-x: auto; padding: .25rem; margin-inline-start: -.25rem; scrollbar-width: thin; }
-  .gallery-thumbnails button {
-    flex: none; width: 4rem; height: 2.9rem; padding: 2px; border: 2px solid transparent;
-    border-radius: .6rem; background: var(--color-surface);
-  }
-  .gallery-thumbnails button:hover { border-color: var(--color-line); }
-  .gallery-thumbnails button[aria-current="true"] { border-color: var(--color-brand); }
-  .gallery-thumbnails img { display: block; width: 100%; height: 100%; border-radius: .3rem; object-fit: cover; }
-  .gallery :is(button, [tabindex]):focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; }
-  @media (max-width: 47rem) {
-    .gallery { width: calc(100% - 2rem); }
-    .gallery-toolbar, .gallery-actions { gap: .35rem; }
-    .gallery-control { width: 2.5rem; height: 2.5rem; }
-    .gallery-thumbnails button { width: 2.75rem; height: 2.5rem; }
-  }
+  .project-preview::backdrop { background: #092b2bba; }
+  .preview-header, .preview-toolbar, .preview-actions, .preview-thumbnails { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+  .preview-header, .preview-toolbar { justify-content: space-between; }
+  .preview-header h3 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+  .preview-image { display: block; width: 100%; max-height: 68dvh; aspect-ratio: 16 / 9; object-fit: contain; margin-block: .7rem; }
+  .preview-control { min-width: 2.75rem; min-height: 2.75rem; padding-inline: .55rem; border: 1px solid var(--color-line); border-radius: .55rem; color: var(--color-brand); font-size: .88rem; }
+  .preview-thumb { width: 3.4rem; height: 2.6rem; border: 2px solid transparent; border-radius: .4rem; padding: .12rem; }
+  .preview-thumb[aria-current='true'], .preview-control:hover { border-color: var(--color-brand); }
+  .preview-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
 </style>
 
 <script>
-  for (const gallery of document.querySelectorAll<HTMLElement>('[data-case-carousel]')) {
-    const track = gallery.querySelector<HTMLElement>('[data-case-track]');
-    if (!track) continue;
-    const slides = Array.from(track.querySelectorAll<HTMLElement>('.gallery-card'));
-    const thumbnails = Array.from(gallery.querySelectorAll<HTMLButtonElement>('[data-case-index]'));
+  for (const gallery of document.querySelectorAll<HTMLElement>('[data-teamwear-gallery]')) {
+    const dialog = gallery.querySelector('dialog');
+    const photo = dialog?.querySelector<HTMLImageElement>('[data-preview-photo]');
+    const heading = dialog?.querySelector('[data-preview-title]');
+    const projects = [...gallery.querySelectorAll<HTMLAnchorElement>('[data-project-open]')];
+    const thumbnails = [...gallery.querySelectorAll<HTMLButtonElement>('[data-preview-index]')];
+    if (!dialog || !photo || !heading || !projects.length || !('showModal' in dialog)) continue;
+    projects.forEach(project => project.setAttribute('aria-haspopup', 'dialog'));
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const interval = Number(gallery.dataset.interval);
     let current = 0;
     let paused = false;
-    let frame = 0;
-    let drag: { pointer: number; x: number; left: number } | undefined;
-    const nearestIndex = () => Math.max(0, Math.min(slides.length - 1, Math.round(track.scrollLeft / Math.max(1, track.clientWidth))));
-    const position = (slide: HTMLElement) => Math.min(slide.offsetLeft, track.scrollWidth - track.clientWidth);
     const show = (index: number) => {
-      const target = slides[(index + slides.length) % slides.length];
-      track.scrollTo({ left: position(target), behavior: motion.matches ? 'instant' : 'smooth' });
+      current = (index + projects.length) % projects.length;
+      const link = projects[current];
+      const labelId = link.getAttribute('aria-describedby');
+      photo.alt = link.querySelector('img')?.alt ?? '';
+      photo.src = link.href;
+      heading.textContent = (labelId && document.getElementById(labelId)?.textContent) || photo.alt;
+      thumbnails.forEach((button, i) => button.setAttribute('aria-current', String(i === current)));
     };
-
-    gallery.querySelectorAll<HTMLElement>('[data-case-controls]').forEach(control => { control.hidden = false; });
-    track.setAttribute('data-drag-ready', '');
-    track.addEventListener('scroll', () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        current = nearestIndex();
-        thumbnails.forEach((thumbnail, index) => thumbnail.setAttribute('aria-current', String(index === current)));
-      });
-    }, { passive: true });
-    track.addEventListener('keydown', event => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    gallery.addEventListener('click', event => {
+      if (!(event.target instanceof Element)) return;
+      const project = event.target.closest<HTMLAnchorElement>('[data-project-open]');
+      if (project && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        show(Number(project.dataset.projectOpen));
+        dialog.showModal();
+        return;
+      }
+      const button = event.target.closest<HTMLButtonElement>('button');
+      if (button?.dataset.previewIndex !== undefined) show(Number(button.dataset.previewIndex));
+      else if (button?.dataset.previewStep !== undefined) show(current + Number(button.dataset.previewStep));
+      else if (button?.hasAttribute('data-preview-pause')) {
+        paused = !paused;
+        button.setAttribute('aria-pressed', String(paused));
+        button.textContent = paused ? '▶' : 'Ⅱ';
+      }
+    });
+    dialog.addEventListener('keydown', event => {
+      if (projects.length < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
       event.preventDefault();
       show(current + (event.key === 'ArrowLeft' ? -1 : 1));
     });
-    track.addEventListener('pointerdown', event => {
-      if (event.pointerType !== 'mouse' || event.button !== 0) return;
-      drag = { pointer: event.pointerId, x: event.clientX, left: track.scrollLeft };
-      track.setPointerCapture(event.pointerId);
-    });
-    track.addEventListener('pointermove', event => {
-      if (!drag || event.pointerId !== drag.pointer || !event.buttons) return;
-      if (Math.abs(drag.x - event.clientX) < 4 && !track.hasAttribute('data-dragging')) return;
-      track.setAttribute('data-dragging', '');
-      track.scrollLeft = drag.left + drag.x - event.clientX;
-      event.preventDefault();
-    });
-    track.addEventListener('lostpointercapture', () => {
-      const dragged = track.hasAttribute('data-dragging');
-      const index = nearestIndex();
-      drag = undefined;
-      track.removeAttribute('data-dragging');
-      if (dragged) show(index);
-    });
-
-    gallery.addEventListener('click', event => {
-      const button = (event.target as Element).closest<HTMLButtonElement>('button');
-      if (!button) return;
-      if (button.hasAttribute('data-case-pause')) {
-        paused = !paused;
-        button.setAttribute('aria-pressed', String(paused));
-      } else if (button.dataset.caseIndex !== undefined) {
-        show(Number(button.dataset.caseIndex));
-      } else if (button.dataset.caseStep !== undefined) {
-        show(current + Number(button.dataset.caseStep));
-      }
-    });
+    const interval = Number(gallery.dataset.interval);
     if (interval >= 2000 && interval <= 30000) {
-      window.setInterval(() => {
-        if (!paused && !drag && !motion.matches && !document.hidden && !gallery.matches(':hover, :focus-within')) show(current + 1);
-      }, interval);
+      let timer: number;
+      const stop = () => window.clearInterval(timer);
+      gallery.addEventListener('click', () => {
+        if (!dialog.open) return;
+        stop();
+        timer = window.setInterval(() => {
+          if (!paused && !motion.matches && !document.hidden) show(current + 1);
+        }, interval);
+      });
+      dialog.addEventListener('close', stop);
     }
   }
 </script>

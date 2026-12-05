@@ -160,6 +160,7 @@ const optionsDraft = submittedForm?.get('action') === 'toggle' ? submittedForm :
       <h2 class="text-lg font-semibold">模块设置</h2>
       <label class="block"><input type="checkbox" name="enabled" value="1" checked={enabled} /> 启用模块</label>
       {cases && <>
+        <p class="text-sm text-muted">首页按顺序显示项目卡片。以下轮播设置用于点击图片后打开的大图预览。</p>
         <div class="flex flex-wrap gap-4 text-sm">
           <label><input type="checkbox" name="autoplay" value="1" checked={caseOptions.autoplay} /> 自动轮播</label>
           <label><input type="checkbox" name="arrows" value="1" checked={caseOptions.arrows} /> 显示切换箭头</label>

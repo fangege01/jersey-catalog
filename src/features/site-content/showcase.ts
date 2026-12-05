@@ -1,4 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types';
+import { legacyTeamwearHeading, refreshTeamwearCopy, teamwearHeading } from './teamwearCopy';
 
 export const factorySlots = { factory: '工厂环境', documents: '资料展示', customize: '定制展示' } as const;
 export type ShowcaseSection = 'cases' | 'factory';
@@ -30,12 +31,12 @@ export async function listShowcase(db: D1Database, section: ShowcaseSection, pub
   `).bind(section).all<ShowcaseItem>();
   return section === 'cases' ? result.results.map((item, index) => ({
     ...item,
-    title_en: cleanCaseText(item.title_en) || `Customer Case ${index + 1}`,
-    title_zh: cleanCaseText(item.title_zh) || `客户案例 ${index + 1}`,
-    body_en: cleanCaseText(item.body_en),
-    body_zh: cleanCaseText(item.body_zh),
-    alt_en: cleanCaseText(item.alt_en) || 'Customer case photos',
-    alt_zh: cleanCaseText(item.alt_zh) || '客户案例照片',
+    title_en: refreshTeamwearCopy(item.imageKey, 'title', cleanCaseText(item.title_en), 'en') || `Teamwear Project ${index + 1}`,
+    title_zh: refreshTeamwearCopy(item.imageKey, 'title', cleanCaseText(item.title_zh), 'zh-CN') || `队服展示 ${index + 1}`,
+    body_en: refreshTeamwearCopy(item.imageKey, 'body', cleanCaseText(item.body_en), 'en'),
+    body_zh: refreshTeamwearCopy(item.imageKey, 'body', cleanCaseText(item.body_zh), 'zh-CN'),
+    alt_en: refreshTeamwearCopy(item.imageKey, 'alt', cleanCaseText(item.alt_en), 'en') || 'Football teamwear showcase image',
+    alt_zh: refreshTeamwearCopy(item.imageKey, 'alt', cleanCaseText(item.alt_zh), 'zh-CN') || '足球队服展示图片',
   })) : result.results;
 }
 
@@ -51,10 +52,7 @@ type CaseCopy = Record<keyof typeof caseCopyLimits, string>;
 
 const caseDefaults = {
   autoplay: false, interval: 5000, arrows: true, dots: true,
-  copy: {
-    en: { label: '', title: 'Customer Cases', description: '' },
-    'zh-CN': { label: '', title: '客户案例', description: '' },
-  },
+  copy: teamwearHeading,
 };
 
 export function readCaseOptions(raw: string | null) {
@@ -64,10 +62,14 @@ export function readCaseOptions(raw: string | null) {
     const clean = (locale: keyof typeof caseDefaults.copy) => {
       const defaults = caseDefaults.copy[locale];
       const copy = options?.copy?.[locale];
+      const field = (key: keyof CaseCopy) => {
+        const value = copy?.[key];
+        return typeof value === 'string' && cleanCaseText(value) !== legacyTeamwearHeading[key] ? cleanCaseText(value) : defaults[key];
+      };
       return {
-        label: cleanCaseText(typeof copy?.label === 'string' ? copy.label : defaults.label),
-        title: cleanCaseText(typeof copy?.title === 'string' ? copy.title : defaults.title) || defaults.title,
-        description: cleanCaseText(typeof copy?.description === 'string' ? copy.description : defaults.description),
+        label: field('label'),
+        title: field('title') || defaults.title,
+        description: field('description'),
       };
     };
     return { ...caseDefaults, ...options, copy: { en: clean('en'), 'zh-CN': clean('zh-CN') } };
@@ -83,7 +85,7 @@ export function readCaseOptionsForm(form: FormData) {
   for (const key of caseCopyFields) {
     const raw = form.get(key);
     if (typeof raw !== 'string' || raw.trim().length > caseCopyLimits[key]) return null;
-    copy[key] = cleanCaseText(raw) || caseDefaults.copy['zh-CN'][key];
+    copy[key] = cleanCaseText(raw) || (key === 'title' ? caseDefaults.copy['zh-CN'].title : '');
   }
   return {
     copy, interval: Number(seconds) * 1000, autoplay: form.get('autoplay') === '1',
