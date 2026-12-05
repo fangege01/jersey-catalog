@@ -5,6 +5,7 @@ type Suggestion = { root: string; child: string; label: string };
 type PackagePreview = {
   name: string; description: string; checksum: string; amounts: (number | null)[];
   tiers: { min: number; max: number | null; original: string }[];
+  productType: string; productTypeNeedsReview: boolean;
   mappingRequired: boolean; missingCategory: boolean; suggestion: Suggestion | null; score: number;
 };
 type Entry = {
@@ -82,7 +83,8 @@ function showPreview(entry: Entry, result: Awaited<ReturnType<typeof sendPackage
   categoryConfirmation(entry);
   form.hidden = false;
   note(entry, '待确认 · ' + result.name + ' · 四档 USD：' + result.amounts.map(amount => amount == null ? '留空' : amount / 100).join(' / ') +
-    (result.score < 90 ? ' · SEO 评分低于 90' : '') + (result.mappingRequired ? ' · 需核对数量区间' : ''));
+    (result.score < 90 ? ' · SEO 评分低于 90' : '') + (result.mappingRequired ? ' · 需核对数量区间' : '') +
+    (result.productTypeNeedsReview ? ' · 商品类型未收录：' + result.productType + '，请在草稿中人工核对' : ''));
 }
 
 function confirmOptions(entry: Entry): ConfirmOptions | undefined {

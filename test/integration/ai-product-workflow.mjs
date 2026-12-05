@@ -347,7 +347,7 @@ try{
   assert.match(publicHtml,/Front view of blue geometric football jersey/);
   assert.match(publicHtml,/Close-up of white sleeve and black cuff/);
   assert.doesNotMatch(publicHtml,/catalog-fixtures\.com/);
-  const pack=zipProductPackage(packageContents({category:'teams',altCount:11,name:'Example 2026 Football Jersey AAA 1:1',
+  const pack=zipProductPackage(packageContents({category:'teams',altCount:11,name:'Example 2026 Football Jersey AAA 1:1',productType:'Home Jersey',
     seoTitle:'Example 2026 Football Jersey AAA 1:1',altPrefix:'AAA 1:1 football jersey detail '}));
   const filesBucket=await mf.getR2Bucket('FILES','shop');
   const imagesBucket=await mf.getR2Bucket('BUCKET','shop');
@@ -364,6 +364,8 @@ try{
   assert.match(proposed.name,/AAA 1:1/);
   assert.deepEqual(proposed.amounts,[1600,1400,1200,1000]);
   assert.equal(proposed.altCount,11);
+  assert.equal(proposed.productType,'Home Jersey');
+  assert.equal(proposed.productTypeNeedsReview,false);
   const packOptions={checksum:proposed.checksum,amounts:['16','14','12','10']};
   const racing=await Promise.all([packRequest('confirm',pack,packOptions),packRequest('confirm',pack,packOptions)]);
   assert.deepEqual(racing.map(r=>r.status).sort(),[201,409],await racing.find(r=>r.status!==409)?.clone().text());
@@ -371,6 +373,7 @@ try{
   assert.deepEqual(await objectKeys(imagesBucket),imagesBefore);
   const packageDraft=await db.prepare('SELECT * FROM products WHERE slug=?').bind(proposed.slug).first();
   assert.equal(packageDraft.active,0);
+  assert.equal(packageDraft.product_type,'Home Jersey');
   assert.equal(packageDraft.price_cents,1600);
   assert.deepEqual(JSON.parse(packageDraft.wholesale_prices),[1400,1200,1000]);
   assert.match(packageDraft.description,/blue panels/);
@@ -428,13 +431,17 @@ try{
     source:'https://example.com/jerseys/2',prices:['$20+','$18+',null,'$14+'],ranges:[[1,5],[10,49],[50,199],[200,null]]}));
   const rangePreview=await (await packRequest('preview',unusual)).json();
   assert.equal(rangePreview.mappingRequired,true);
+  assert.equal(rangePreview.productType,'Football Jersey');
+  assert.equal(rangePreview.productTypeNeedsReview,true);
   assert.deepEqual(rangePreview.suggestion,{root:'cat_bbbbbbbbbb',child:'',label:'Teams'});
   const manual={checksum:rangePreview.checksum,amounts:['20','18','','14']};
   assert.equal((await packRequest('confirm',unusual,manual)).status,400);
   assert.equal((await packRequest('confirm',unusual,{...manual,map:true,categoryChoice:{root:'cat_0000000000'}})).status,400);
   assert.equal((await packRequest('confirm',unusual,{...manual,map:true,categoryChoice:rangePreview.suggestion})).status,201);
-  const rangeDraft=await db.prepare('SELECT name,description,meta_description,active,price_cents,wholesale_prices,catalog_category_id FROM products WHERE slug=?').bind(rangePreview.slug).first();
+  const rangeDraft=await db.prepare('SELECT name,description,meta_description,active,price_cents,wholesale_prices,catalog_category_id,product_type,public_id FROM products WHERE slug=?').bind(rangePreview.slug).first();
   assert.equal(rangeDraft.active,0);
+  assert.equal(rangeDraft.product_type,'Football Jersey');
+  assert.match(await (await get('/admin/products/'+rangeDraft.public_id+'/edit')).text(),/原商品类型未收录/);
   assert.match(rangeDraft.name,/复刻/);
   assert.match(rangeDraft.description,/复刻款/);
   assert.match(rangeDraft.meta_description,/复刻款/);
