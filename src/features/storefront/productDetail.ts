@@ -17,7 +17,7 @@ import { formatMoney, toMajorUnits, currencyDecimals } from '../../money';
 import { requirePublicId } from '../catalog/serialize';
 import { managedWhatsAppHref, whatsappInquiryUrl } from './catalogMode';
 import { localizedProduct, translations } from '../i18n/db';
-import { translatedPath, type StoreLocale } from '../i18n/locale';
+import { isIndexableStorefrontLocale, translatedPath, type StoreLocale } from '../i18n/locale';
 import { buildProductCard } from './productCard';
 import { readSiteCopy } from '../site-content/copy';
 import { validContactEmail } from '../site-content/inquiry';
@@ -26,6 +26,8 @@ import { withoutWholesaleDescription } from '../ai-products/pricingCopy';
 import { readProductDetailSections } from '../products/detailSections';
 import { releaseYearFromTitle } from '../products/releaseYear';
 import type { ProductTranslationCopy } from '../i18n/productPublication';
+import { contextualProductLinks, indexableLinkCategory, loadProductInternalLinks } from './productInternalLinks';
+import { productDetailPath } from '../products/slug';
 import type {
   ProductDetailModel,
   ProductPurchaseModel,
@@ -114,37 +116,46 @@ export async function loadProductDetail(
   let product = options.draftPreview ?? (options.slug ? await getProductBySlug(db, options.slug) : null);
   if (!product||(!product.active&&!options.draftPreview)) return { status: 'not_found' };
 
+  const automaticLinks = options.catalogOnly && options.separateCatalog && !options.draftPreview;
+  const indexableLocale = isIndexableStorefrontLocale(options.locale ?? 'en');
   // Independent once the product is known. Run together so an uncached render
   // pays one concurrent wait instead of a serial chain.
-  const [categories, storedRelated, variants, extras, gallery] = await Promise.all([
+  const [categories, storedRelated, variants, extras, gallery, internalLinks] = await Promise.all([
     visibleProductCategories(db, product.id),
-    getRelatedStored(product, RELATED_TARGET),
+    automaticLinks ? [] : getRelatedStored(product, RELATED_TARGET),
     listVariants(db, product.id),
     listExtras(db, product.id),
     listProductImages(db, product.id),
+    automaticLinks ? loadProductInternalLinks(db, product.id, options.origin) : null,
   ]);
 
   const semantic = storedRelated ?? [];
-  let related = semantic;
-  if (related.length < RELATED_TARGET) {
+  let related: Product[] = internalLinks ? internalLinks.products.filter(candidate => candidate.position <= RELATED_TARGET) : semantic;
+  if (!automaticLinks && related.length < RELATED_TARGET) {
     const seen = new Set(related.map((p) => p.id));
     const byCategory = await relatedProducts(db, product.id, RELATED_TARGET + semantic.length);
     related = [...related, ...byCategory.filter((p) => !seen.has(p.id))].slice(0, RELATED_TARGET);
   }
 
   const primary = categories.find((category) => category.id === product!.catalog_category_id);
-  const lineage = primary ? await ancestors(db, primary.id) : [];
+  const categoryAncestors = primary ? await ancestors(db, primary.id) : [];
+  const lineage = automaticLinks && indexableLocale ? categoryAncestors.filter(indexableLinkCategory) : categoryAncestors;
   const [productText, categoryText] = await Promise.all([
     translations(db, options.locale, 'product', [product.public_id, ...related.map((p) => p.public_id)]),
     translations(db, options.locale, 'category', [...categories, ...lineage].map((c) => c.public_id)),
   ]);
   const year = product.release_year ?? releaseYearFromTitle(product.name);
-  const categoryLink = (category: typeof categories[number]) => ({
-    text: categoryText.get(category.public_id ?? '')?.title || category.name,
-    href: collectionPath(category.slug),
-  });
-  const parentIds = new Set(categories.map(category => category.parent_id));
-  const badgeCategory = primary ?? categories.find(category => !parentIds.has(category.id));
+  const categoryLink = (category: typeof categories[number]) => {
+    const path = collectionPath(category.slug);
+    return {
+      text: categoryText.get(category.public_id ?? '')?.title || category.name,
+      href: automaticLinks && indexableLocale ? new URL(path, options.origin).href : path,
+    };
+  };
+  const linkedCategories = automaticLinks && indexableLocale ? categories.filter(indexableLinkCategory) : categories;
+  const parentIds = new Set(linkedCategories.map(category => category.parent_id));
+  const badgeCategory = primary && linkedCategories.includes(primary) ? primary
+    : linkedCategories.find(category => !parentIds.has(category.id));
   product = localizedProduct(product, productText.get(product.public_id ?? ''));
   const hasVariants = variants.length > 0;
   const state = stockState(product.stock);
@@ -247,7 +258,11 @@ export async function loadProductDetail(
     : [visibleCopy?.intro, visibleCopy?.description].filter(Boolean).join('\n\n') || product.description;
   const detailDescription = options.catalogOnly && options.separateCatalog && descriptionSource
     ? withoutWholesaleDescription(descriptionSource) : descriptionSource;
-  const descriptionHtml = detailDescription ? renderProductMarkdown(detailDescription, markdownOptions) : null;
+  const descriptionHtml = detailDescription ? renderProductMarkdown(detailDescription, {
+    ...markdownOptions,
+    contextualLinks: internalLinks && indexableLocale
+      ? contextualProductLinks(internalLinks, [...linkedCategories, ...lineage], options.origin) : undefined,
+  }) : null;
   const visibleName = visibleCopy?.h1 || product.name;
   const manualTitle = zh ? undefined : product.seo_title?.trim();
   const manualDescription = zh ? undefined : product.meta_description?.trim();
@@ -333,21 +348,23 @@ export async function loadProductDetail(
       // count means nothing when the variant is the inventory unit.
       lowStock: !options.catalogOnly && !hasVariants && state === 'low',
       digitalDelivery: !options.catalogOnly && Boolean(product.file_key),
-      categories: categories.map(categoryLink),
+      categories: linkedCategories.map(categoryLink),
       categoryTrail: lineage.map(categoryLink),
       attributes: [product.team, product.product_type, product.sleeve_type, ...readProductTags(product.product_tags)]
         .filter((value): value is string => !!value),
       images,
       heroImage: images[gallery.findIndex(image => image.image_key === product.image_key)]?.hero ?? heroImage(product, options),
-      related: related.map((candidate) =>
-        buildProductCard(localizedProduct(candidate, productText.get(candidate.public_id ?? '')), {
+      related: related.map((candidate) => {
+        const card = buildProductCard(localizedProduct(candidate, productText.get(candidate.public_id ?? '')), {
           baseUrl: options.imageBaseUrl,
           delivery: options.delivery,
           currency: options.currency,
           catalogOnly: options.catalogOnly,
           sizes: RELATED_CARD_SIZES,
-        }),
-      ),
+        });
+        if (automaticLinks) card.href = new URL(productDetailPath(candidate.slug), options.origin).href;
+        return card;
+      }),
       backHref: options.separateCatalog ? '/products' : catalogPath(options.settings?.homePage),
       error: options.searchParams.get('error'),
     },

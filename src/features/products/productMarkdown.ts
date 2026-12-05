@@ -4,6 +4,7 @@ import sanitize from 'sanitize-html';
 import { renderMarkdown, type RenderOptions } from '../pages/markdown.ts';
 import { checklistPrefixLength, hasRichProductFormat, productMarkdownSource, richProductValue, safeProductLink } from './richFormat.ts';
 import { configureProductMarkdown, productChecklist } from './productMarkdownRules.ts';
+import { addProductContextualLinks, type ContextualProductLink } from './contextualLinks';
 
 const h2 = () => ({ tagName: 'h2', attribs: {} });
 const h3 = () => ({ tagName: 'h3', attribs: {} });
@@ -39,9 +40,14 @@ function safeCellSpan(tagName: string, attrs: Record<string, string>) {
   return { tagName, attribs };
 }
 
-export function renderProductMarkdown(value: string, options: RenderOptions & { breaks?: boolean } = {}): string {
-  return sanitize(renderMarkdown(productMarkdownSource(value), options, md =>
-    configureProductMarkdown(md, { html: true, breaks: !!options.breaks })), safeHtml);
+export function renderProductMarkdown(
+  value: string,
+  options: RenderOptions & { breaks?: boolean; contextualLinks?: ContextualProductLink[] } = {},
+): string {
+  return sanitize(renderMarkdown(productMarkdownSource(value), options, md => {
+    configureProductMarkdown(md, { html: true, breaks: !!options.breaks });
+    if (options.contextualLinks) addProductContextualLinks(md, options.contextualLinks);
+  }), safeHtml);
 }
 
 export function renderProductDetailText(value: string, options: RenderOptions & { checklist?: boolean } = {}) {

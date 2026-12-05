@@ -620,6 +620,100 @@ try{
     }));
   }
   console.log('ZIP Schema end-to-end passed: standard, long-sleeve, windbreaker, special quote, and missing base price.');
+  const linkingSlug = 'zip-emerald-goalkeeper-2026';
+  const linkingName = '2026 Argentina Emerald Goalkeeper Jersey';
+  const oldSlug = 'zip-slate-goalkeeper-2026';
+  const oldName = '2026 Argentina Slate Goalkeeper Jersey';
+  const categoryName = 'Fixture National Collection';
+  const category = await db.prepare("INSERT INTO categories(name,slug,public_id) VALUES (?,'fixture-national-collection','cat_abcde12345') RETURNING id,public_id").bind(categoryName).first();
+  const oldBody = 'See the ' + linkingName + ' for another goalkeeper design.\n\nBrowse the ' + categoryName + ' for more options.';
+  const insertRelated = (name, slug, id, active, categoryId, team, year, type, body = null) => db.prepare(
+    "INSERT INTO products(name,slug,public_id,active,catalog_category_id,team,release_year,product_type,description,price_cents) VALUES (?,?,?,?,?,?,?,?,?,1400)",
+  ).bind(name, slug, id, active, categoryId, team, year, type, body).run();
+  await insertRelated(oldName, oldSlug, 'prod_abcdx12345', 1, category.id, 'Argentina', 2026, 'Goalkeeper Jersey', oldBody);
+  await insertRelated('Unrelated Rig', 'unrelated-rig', 'prod_abcdy12345', 1, category.id, 'Argentina', 2026, 'Outerwear');
+  await insertRelated('Draft Goalkeeper Jersey', 'draft-goalkeeper', 'prod_abcdz12345', 0, category.id, 'Argentina', 2026, 'Goalkeeper Jersey');
+  const detailHtml = async (slug, status = 200) => {
+    const response = await request('/products/' + slug);
+    assert.equal(response.status, status);
+    if (status === 200) assert.match(response.headers.get('cache-tag') ?? '', /(?:^|,)catalog(?:,|$)/);
+    return response.text();
+  };
+  const bodyHtml = html => html.match(/product-description-copy[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+  const cards = html => [...html.matchAll(/href="([^"]+)" class="card-link"/g)].map(([, href]) => new URL(href, origin).pathname);
+  const beforeLinking = await detailHtml(oldSlug);
+  assert.deepEqual(cards(beforeLinking), []);
+  assert.match(bodyHtml(beforeLinking), />Fixture National Collection<\/a>/);
+  assert.doesNotMatch(bodyHtml(beforeLinking), /href="[^"]*zip-emerald-goalkeeper/);
+  const zipLink = (anchor, href) => ({ target_category: categoryName, anchor_text: anchor, suggested_url: href, link_type: 'product' });
+  const linkingZip = zipProductPackage(packageContents({
+    id: linkingSlug, slug: linkingSlug, name: linkingName, team: 'Argentina', productType: 'Goalkeeper Jersey',
+    category: categoryName, source: 'https://example.com/jerseys/' + linkingSlug, altCount: 1,
+    seoTitle: linkingName, metaDescription: 'An emerald Argentina goalkeeper jersey for team collections.',
+    description: 'Compare the ' + oldName + ' with this design.\n\nBrowse the ' + categoryName +
+      '.\n\nDraft Goalkeeper Jersey and Unknown Goalkeeper Jersey are editorial reference terms.',
+    links: [zipLink(oldName, '/products/' + oldSlug + '/'), zipLink(oldName, '/products/' + oldSlug),
+      zipLink('Draft Goalkeeper Jersey', '/products/draft-goalkeeper'), zipLink('Unknown Goalkeeper Jersey', '/products/unknown-goalkeeper'),
+      zipLink(categoryName, '/collections/fixture-national-collection/'), zipLink(linkingName, '/products/' + linkingSlug)],
+  }));
+  const linkPreview = await packRequest('preview', linkingZip);
+  assert.equal(linkPreview.status, 200);
+  const linkData = await linkPreview.json();
+  assert.equal((await packRequest('confirm', linkingZip, { checksum: linkData.checksum, amounts: ['16','14','12','10'] })).status, 201);
+  await detailHtml(linkingSlug, 404);
+  assert.deepEqual(cards(await detailHtml(oldSlug)), []);
+  const linkingDraft = await db.prepare('SELECT * FROM products WHERE slug=?').bind(linkingSlug).first();
+  assert.deepEqual([linkingDraft.team, linkingDraft.release_year, linkingDraft.product_type, linkingDraft.catalog_category_id],
+    ['Argentina', 2026, 'Goalkeeper Jersey', category.id]);
+  const linkingApi = '/api/admin/products/' + linkingDraft.public_id;
+  const picture = new FormData();
+  picture.set('_action','add');
+  picture.append('images',new File([jpgLike],'1.webp',{type:'image/webp'}));
+  assert.doesNotMatch((await post(linkingApi + '/images',picture)).headers.get('location'),/error=/);
+  const linkingFields = { name: linkingName, slug: linkingSlug, description: linkingDraft.description, seo_title: linkData.seoTitle,
+    meta_description: linkData.metaDescription, primary_category: category.public_id, team: 'Argentina', release_year: '2026',
+    product_type: 'Goalkeeper Jersey', sleeve_type: 'Short Sleeve', currency: 'usd',
+    price: '16', wholesale_10: '14', wholesale_50: '12', wholesale_200: '10', active: 'on', approve_ai_publish: '1' };
+  assert.equal((await post(linkingApi,linkingFields)).headers.get('location'),'/admin/products');
+  const newPublic = await detailHtml(linkingSlug);
+  const oldPublic = await detailHtml(oldSlug);
+  const schema = verifyPublishedSchema(newPublic,{slug:linkingSlug,name:linkingName,price:'16.00'});
+  assert.deepEqual(cards(newPublic), ['/products/' + oldSlug]);
+  assert.deepEqual(cards(oldPublic), ['/products/' + linkingSlug]);
+  assert.ok(bodyHtml(newPublic).includes('href="' + new URL('/products/' + oldSlug, schema.url).href + '"'));
+  assert.ok(bodyHtml(oldPublic).includes('href="' + schema.url + '"'));
+  assert.equal((bodyHtml(newPublic).match(/<a\b/g)??[]).length,2);
+  assert.doesNotMatch(bodyHtml(newPublic),/href="[^"]*(?:draft-goalkeeper|unknown-goalkeeper|zip-emerald-goalkeeper)/);
+  assert.equal(await db.prepare('SELECT description FROM products WHERE slug=?').bind(oldSlug).first('description'),oldBody);
+  assert.equal((await request('/products/' + linkingSlug,{method:'HEAD'})).status,200);
+  const preflight=await request('/api/products/' + linkingSlug,{method:'OPTIONS',headers:{Origin:'https://example.com','Access-Control-Request-Method':'GET'}});
+  assert.equal(preflight.status,204);
+  assert.ok((await (await request('/sitemap.xml')).text()).includes(schema.url));
+  const renamed = oldSlug + '-updated';
+  await db.prepare('UPDATE products SET slug=? WHERE slug=?').bind(renamed,oldSlug).run();
+  const oldPath = await request('/products/' + oldSlug);
+  assert.equal(oldPath.status,301);
+  assert.equal(oldPath.headers.get('location'),'/products/' + renamed);
+  const afterRename = await detailHtml(linkingSlug);
+  assert.deepEqual(cards(afterRename), ['/products/' + renamed]);
+  assert.ok(bodyHtml(afterRename).includes('href="' + new URL('/products/' + renamed, schema.url).href + '"'));
+  assert.doesNotMatch(bodyHtml(afterRename), /href="[^"]*\/zip-slate-goalkeeper-2026"/);
+
+  const unrelatedCategory=await db.prepare("INSERT INTO categories(name,slug,public_id) VALUES ('Winter Gear','winter-gear','cat_abcdw12345') RETURNING id,public_id").first();
+  assert.equal((await post(linkingApi,{...linkingFields,primary_category:unrelatedCategory.public_id,team:'Brazil',product_type:'Outerwear'})).headers.get('location'),'/admin/products');
+  assert.deepEqual(cards(await detailHtml(renamed)),[]);
+  const { active: _active, ...unpublishFields } = linkingFields;
+  assert.equal((await post(linkingApi,unpublishFields)).headers.get('location'),'/admin/products');
+  await detailHtml(linkingSlug,404);
+  assert.doesNotMatch(bodyHtml(await detailHtml(renamed)),/href="[^"]*zip-emerald-goalkeeper/);
+  await db.prepare('UPDATE categories SET robots_index=0 WHERE id=?').bind(category.id).run();
+  assert.doesNotMatch(bodyHtml(await detailHtml(renamed)),/href="[^"]*fixture-national-collection/);
+  assert.deepEqual(cards(await detailHtml('legacy')),[]);
+  await insertRelated('Related Fixture for Removal','fixture-for-removal','prod_abcdf12345',1,category.id,'Argentina',2026,'Goalkeeper Jersey');
+  assert.deepEqual(cards(await detailHtml(renamed)),['/products/fixture-for-removal']);
+  await db.prepare('DELETE FROM products WHERE slug=?').bind('fixture-for-removal').run();
+  assert.deepEqual(cards(await detailHtml(renamed)),[]);
+  console.log('SEO links ZIP passed: draft, canonical hints, reciprocal links, taxonomy edit, rename, noindex, unpublish and removal.');
   console.log('AI workflow passed: link jobs, package preview, duplicate rejection, price mapping, and eleven automatically saved ALTs.');
 }finally{
   await mf.dispose();

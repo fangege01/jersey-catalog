@@ -195,13 +195,13 @@ export async function descendantIds(db: D1Database, id: number): Promise<number[
 export async function ancestors(db: D1Database, id: number): Promise<Category[]> {
   const { results } = await db
     .prepare(
-      `WITH RECURSIVE up(id, name, slug, parent_id, public_id, created_at, depth) AS (
-         SELECT id, name, slug, parent_id, public_id, created_at, 0 FROM categories WHERE id = ?1
+      `WITH RECURSIVE up(id, parent_id, depth) AS (
+         SELECT id, parent_id, 0 FROM categories WHERE id = ?1
          UNION ALL
-         SELECT c.id, c.name, c.slug, c.parent_id, c.public_id, c.created_at, up.depth + 1
+         SELECT c.id, c.parent_id, up.depth + 1
          FROM categories c JOIN up ON c.id = up.parent_id WHERE up.depth < 30
        )
-       SELECT id, name, slug, parent_id, public_id, created_at FROM up ORDER BY depth DESC`,
+       SELECT c.* FROM up JOIN categories c ON c.id=up.id ORDER BY up.depth DESC`,
     )
     .bind(id)
     .all<Category>();

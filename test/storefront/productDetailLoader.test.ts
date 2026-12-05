@@ -42,7 +42,8 @@ vi.mock('../../src/features/products/variants', () => ({
   listVariants: vi.fn(async () => rows.variants),
   listExtras: vi.fn(async () => rows.extras),
 }));
-vi.mock('../../src/features/categories/db', () => ({
+vi.mock('../../src/features/categories/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/features/categories/db')>()),
   visibleProductCategories: vi.fn(async () => []),
   ancestors: vi.fn(async () => []),
   collectionPath: (slug: string) => `/collections/${slug}/`,
