@@ -51,7 +51,7 @@ export interface ProductCardModel {
    *  never posted back from a template as authority. */
   formattedPrice: string;
   /** Lowest quoted rate and its exact quantity band. Null means quote on request. */
-  wholesalePrice?: { range: string; amount: string } | null;
+  wholesalePrice?: { range: string; amount: string; currency: string } | null;
   /** Availability as a boolean, deliberately not a quantity: exact stock counts
    *  stay private, and bucket-level changes avoid cache invalidation. */
   inStock: boolean;
@@ -245,7 +245,7 @@ export interface ProductDetailModel {
   currency: string;
   /** True when variants disagree on price, so the header reads "from …". */
   priceVaries: boolean;
-  wholesale?: { tiers: Array<{ range: string; price: string | null }> };
+  wholesale?: { currency: string; tiers: Array<{ range: string; price: string | null }> };
   catalogBadges?: { category: StorefrontLink | null; year: number | null };
   quoteNoteHtml?: string;
   detailSections?: Array<{ title: string; html: string }>;

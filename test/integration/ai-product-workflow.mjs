@@ -460,8 +460,10 @@ try{
   const packageHtml=await (await request('/products/'+proposed.slug)).text();
   const quoteTable=packageHtml.match(/data-wholesale-pricing[^>]*>[\s\S]*?<\/table>/)?.[0];
   assert.ok(quoteTable,'Expected a single live wholesale table');
-  assert.match(quoteTable,/1–9 pcs[\s\S]*?US\$16\.00[\s\S]*?\/ pc/);
-  assert.match(quoteTable,/200\+ pcs[\s\S]*?US\$10\.00[\s\S]*?\/ pc/);
+  assert.match(quoteTable,/Unit price[\s\S]*?\(USD \/ pc\)/);
+  assert.match(quoteTable,/1–9 pcs<\/th>\s*<td[^>]*>\s*16\.00\s*<\/td>/);
+  assert.match(quoteTable,/200\+ pcs<\/th>\s*<td[^>]*>\s*10\.00\s*<\/td>/);
+  assert.doesNotMatch(quoteTable,/\$/);
   assert.match(packageHtml,/Wholesale pricing is based on total order quantity\./);
   assert.doesNotMatch(packageHtml,/<h2>Wholesale Pricing<\/h2>|\$99\.00/);
   assert.equal((await request('/api/admin/ai-products',{method:'POST',headers:{origin},body:new URLSearchParams({action:'clear-published-history'})})).status,401);

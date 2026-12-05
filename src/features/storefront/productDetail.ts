@@ -13,7 +13,7 @@ import { imageAliasPath } from '../products/imageSeo.ts';
 import { productImageSources, productImageUrl, type ImageDelivery } from '../products/image';
 import { stockState } from '../products/stock';
 import { catalogPath } from '../settings/home';
-import { formatMoney, toMajorUnits, currencyDecimals } from '../../money';
+import { formatMoney, formatMoneyAmount, toMajorUnits, currencyDecimals } from '../../money';
 import { requirePublicId } from '../catalog/serialize';
 import { managedWhatsAppHref, whatsappInquiryUrl } from './catalogMode';
 import { localizedProduct, translations } from '../i18n/db';
@@ -21,7 +21,7 @@ import { translatedPath, type StoreLocale } from '../i18n/locale';
 import { buildProductCard } from './productCard';
 import { readSiteCopy } from '../site-content/copy';
 import { validContactEmail } from '../site-content/inquiry';
-import { formatWholesaleAmount, wholesaleTiers } from '../products/wholesale';
+import { wholesaleTiers } from '../products/wholesale';
 import { withoutWholesaleDescription } from '../ai-products/pricingCopy';
 import { readProductDetailSections } from '../products/detailSections';
 import { releaseYearFromTitle } from '../products/releaseYear';
@@ -308,8 +308,9 @@ export async function loadProductDetail(
         quoteNoteHtml: quoteNoteHtml.trim() || undefined,
         detailSections,
         wholesale: {
+          currency: product.currency.toUpperCase(),
           tiers: wholesaleTiers(product.price_cents, product.wholesale_prices).map(({ range, price }) =>
-            ({ range, price: price !== null ? formatWholesaleAmount(price, product.currency) : null })),
+            ({ range, price: price !== null ? formatMoneyAmount(price, product.currency) : null })),
         },
       }),
       soldOut,

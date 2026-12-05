@@ -90,7 +90,7 @@ const zh = model.locale === 'zh-CN';
             <tr>
               <th scope="col" class="px-3 py-3 text-left font-semibold sm:px-4">{zh ? '订购数量' : 'Order quantity'}</th>
               <th scope="col" class="px-3 py-3 text-right font-semibold sm:px-4">
-                {zh ? '每件参考价' : 'Unit price'}
+                {zh ? '单价' : 'Unit price'} <span class="whitespace-nowrap">({model.wholesale.currency} / {zh ? '件' : 'pc'})</span>
               </th>
             </tr>
           </thead>
@@ -99,7 +99,7 @@ const zh = model.locale === 'zh-CN';
               <tr class="even:bg-paper">
                 <th scope="row" class="px-3 py-3 text-left text-base leading-5 font-semibold sm:px-4">{tier.range} {zh ? '件' : 'pcs'}</th>
                 <td class:list={['px-3 py-3 text-right tabular-nums sm:px-4', tier.price ? 'text-base leading-5 font-bold text-brand sm:text-lg' : 'text-muted']}>
-                  {tier.price ? <>{tier.price} <span class="whitespace-nowrap text-xs font-semibold">/ {zh ? '件' : 'pc'}</span></> : (zh ? '询价' : 'On request')}
+                  {tier.price ?? (zh ? '询价' : 'On request')}
                 </td>
               </tr>
             ))}

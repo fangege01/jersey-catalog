@@ -72,9 +72,9 @@ try {
   assert.equal(row.meta_description, meta);
   assert.deepEqual(JSON.parse(row.wholesale_prices), [1200, 1000, 900]);
   const home = await (await read('/')).text();
-  assert.match(home.match(/href="\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /US\$9\.00[\s\S]*?\/ pc[\s\S]*?200\+ pcs/);
+  assert.match(home.match(/href="\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /9\.00[\s\S]*?USD \/ pc[\s\S]*?200\+ pcs/);
   const chineseHome = await (await read('/zh')).text();
-  assert.match(chineseHome.match(/href="\/zh\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /US\$9\.00[\s\S]*?\/ 件[\s\S]*?200\+ 件/);
+  assert.match(chineseHome.match(/href="\/zh\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /9\.00[\s\S]*?USD \/ 件[\s\S]*?200\+ 件/);
   const gallery = async () => (await db.prepare('SELECT * FROM product_images WHERE product_id=? ORDER BY position')
     .bind(row.id).all()).results;
   const [initial] = await gallery();
@@ -382,7 +382,12 @@ try {
   assert.match(completeHtml, /Customize with a name/);
   assert.match(completeHtml, /Breathable fabric/);
   assert.match(completeHtml, /Tracked delivery/);
-  assert.match(completeHtml, /\$9\.00/);
+  const quoteTable = completeHtml.match(/data-wholesale-pricing[^>]*>[\s\S]*?<\/table>/)?.[0] ?? '';
+  assert.match(quoteTable, /Unit price[\s\S]*?\(USD \/ pc\)/);
+  for (const [range, price] of [['1–9', '14.00'], ['10–49', '12.00'], ['50–199', '10.00'], ['200+', '9.00']]) {
+    const row = [...quoteTable.matchAll(/<tr[^>]*>[\s\S]*?<\/tr>/g)].find(([html]) => html.includes(range + ' pcs'));
+    assert.equal(row?.[0].match(/<td[^>]*>\s*([^<]+?)\s*<\/td>/)?.[1], price);
+  }
   assert.match(completeHtml, /Argentina/);
   const updated = form({
     name: current.name, slug: current.slug, description: 'Updated product copy.', price: '15',

@@ -15,7 +15,7 @@ const zh = locale === 'zh-CN';
       <Heading class="card-title">{card.name}</Heading>
       <div class="card-meta">
         {card.wholesalePrice ? <div class="card-quote">
-          <span class="card-price tabular-nums text-brand">{card.wholesalePrice.amount} <span class="card-unit">/ {zh ? '件' : 'pc'}</span></span>
+          <span class="card-price tabular-nums text-brand">{card.wholesalePrice.amount} <span class="card-unit">{card.wholesalePrice.currency} / {zh ? '件' : 'pc'}</span></span>
           <span class="card-quantity text-muted">{card.wholesalePrice.range} {zh ? '件' : 'pcs'}</span>
         </div> : <span class="card-price tabular-nums text-brand">
           {card.wholesalePrice === null ? (zh ? '询价' : 'On request') : card.formattedPrice}
@@ -32,10 +32,10 @@ const zh = locale === 'zh-CN';
 .card-content{display:flex;flex:1;flex-direction:column;gap:.75rem;padding:.9rem 1rem;}
 .card-title{font-size:.95rem;font-weight:650;line-height:1.38;overflow-wrap:anywhere;}
 .card-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.25rem .55rem;margin-top:auto;}
-.card-quote{display:grid;gap:.12rem;min-width:0;}
+.card-quote{display:flex;flex-wrap:wrap;align-items:baseline;gap:.12rem .45rem;min-width:0;}
 .card-price{font-size:1rem;font-weight:700;line-height:1.25;}
 .card-unit,.card-quantity{font-size:.75rem;line-height:1.35;}
-.card-unit{white-space:nowrap;}
+.card-unit,.card-quantity{white-space:nowrap;}
 .card-details{font-size:.8125rem;line-height:1.35;}
 @media(max-width:47rem){
   .card{border-radius:14px;box-shadow:0 5px 16px rgba(13,148,136,.09);}
