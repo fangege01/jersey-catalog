@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import reviewedExpression from '../../../docs/fxfsource-single-redirect.txt?raw';
 import { legacyRedirectExactPaths, legacyRedirectPrefixes } from './legacy-paths';
 
 it('keeps the reviewed Cloudflare Single Redirect expression in sync with the Worker', () => {
@@ -15,7 +15,6 @@ it('keeps the reviewed Cloudflare Single Redirect expression in sync with the Wo
     '  ' + exclusions.join('\n  or '),
     ')',
   ].join('\n');
-  const reviewed = readFileSync(new URL('../../../docs/fxfsource-single-redirect.txt', import.meta.url), 'utf8')
-    .replace(/\r\n/g, '\n').trimEnd();
+  const reviewed = reviewedExpression.replace(/\r\n/g, '\n').trimEnd();
   expect(reviewed, 'Cloudflare expression drifted. Review the changed path or predicate before updating the candidate.').toBe(expected);
 });
