@@ -9,14 +9,13 @@ import { getSetting } from './features/settings/db';
 import { processMediaRemovals } from './features/media/removals';
 import { dispatchAiWork, drainAiProductQueue } from './features/ai-products/workflow';
 import { scheduleCategoryTranslations } from './features/categories/translation';
+import { canonicalHostRedirect } from './features/http/origin';
 
 /**
  * Worker entrypoint.
  *
- * `fetch` is Astro's, unchanged — this file exists only so the Worker can also
- * export `scheduled`. (Astro's adapter generates the entry otherwise; the
- * wrangler `main` pointing here is what swaps it. See the Cloudflare adapter's
- * custom-entrypoint docs.)
+ * The custom entrypoint delegates requests on the storefront hostname to
+ * Astro and adds the scheduled and queue handlers.
  *
  * WHY a cron at all: every recurring job in minshop was previously driven by
  * incoming traffic — the notification sweep piggybacks on live settlements, and
@@ -75,7 +74,11 @@ async function runScheduledSweeps(): Promise<void> {
 }
 
 export default {
-  fetch: handle,
+  fetch(request, bindings, context) {
+    // Cover requests that reach the Worker without matching the edge rule.
+    const target = canonicalHostRedirect(request.url, env.CANONICAL_ORIGIN);
+    return target ? Response.redirect(target, 301) : handle(request, bindings, context);
+  },
   async queue(batch) {
     await drainAiProductQueue();
     batch.ackAll();
