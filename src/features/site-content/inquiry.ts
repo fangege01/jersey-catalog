@@ -1,4 +1,14 @@
+import { wholesaleRanges } from '../products/wholesale';
+
 type Labels = readonly [en: string, zh: string];
+
+const legacyQuantities: Record<string, Labels> = {
+  '1_19': ['1–19 pieces', '1–19 件'],
+  '20_49': ['20–49 pieces', '20–49 件'],
+  '50_99': ['50–99 pieces', '50–99 件'],
+  '100_499': ['100–499 pieces', '100–499 件'],
+  '500_plus': ['500+ pieces', '500 件及以上'],
+};
 
 export const inquiryOptions = {
   businessType: {
@@ -16,13 +26,8 @@ export const inquiryOptions = {
     wholesale_bulk: ['Wholesale / Bulk Purchase', '批发 / 批量采购'],
     customization: ['Customization Options', '个性化定制'],
   },
-  estimatedQuantity: {
-    '1_19': ['1–19 pieces', '1–19 件'],
-    '20_49': ['20–49 pieces', '20–49 件'],
-    '50_99': ['50–99 pieces', '50–99 件'],
-    '100_499': ['100–499 pieces', '100–499 件'],
-    '500_plus': ['500+ pieces', '500 件及以上'],
-  },
+  estimatedQuantity: Object.fromEntries(wholesaleRanges.map((range): [string, Labels] =>
+    [range.replace('–', '_').replace('+', '_plus'), [`${range} pcs`, `${range} 件`]])),
   orderType: {
     retail: ['Retail', '零售'], wholesale: ['Wholesale', '批发'], custom: ['Custom', '定制'],
   },
@@ -44,7 +49,8 @@ export function validContactEmail(email: string): boolean {
 
 export function inquiryLabel(field: keyof typeof inquiryOptions, value: string): string {
   const options: Record<string, Labels> = inquiryOptions[field];
-  return Object.hasOwn(options, value) ? options[value][1] : '未知';
+  if (Object.hasOwn(options, value)) return options[value][1];
+  return field === 'estimatedQuantity' && Object.hasOwn(legacyQuantities, value) ? legacyQuantities[value][1] : '未知';
 }
 
 export function readInquiry(params: URLSearchParams) {
@@ -68,8 +74,9 @@ export function readInquiry(params: URLSearchParams) {
   }
   if ((!email && !whatsapp) || (email && !validContactEmail(email))) return null;
   if (whatsapp && (!/^\+?[\d ().-]+$/.test(whatsapp) || !/^\d{7,15}$/.test(whatsapp.replace(/\D/g, '')))) return null;
+  const validQuantity = Object.hasOwn(inquiryOptions.estimatedQuantity, estimatedQuantity) || Object.hasOwn(legacyQuantities, estimatedQuantity);
   if (!Object.hasOwn(inquiryOptions.businessType, businessType) || !Object.hasOwn(inquiryOptions.interest, interest) ||
-      !Object.hasOwn(inquiryOptions.estimatedQuantity, estimatedQuantity) || !Object.hasOwn(inquiryOptions.orderType, orderType) ||
+      !validQuantity || !Object.hasOwn(inquiryOptions.orderType, orderType) ||
       message.length > MAX_INQUIRY_MESSAGE || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(message)) return null;
 
   return { name, company, email, whatsapp, country, businessType, interest, estimatedQuantity, orderType, message, locale };

@@ -72,9 +72,9 @@ try {
   assert.equal(row.meta_description, meta);
   assert.deepEqual(JSON.parse(row.wholesale_prices), [1200, 1000, 900]);
   const home = await (await read('/')).text();
-  assert.match(home.match(/href="\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /From \$9\.00/);
+  assert.match(home.match(/href="\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /US\$9\.00[\s\S]*?\/ pc[\s\S]*?200\+ pcs/);
   const chineseHome = await (await read('/zh')).text();
-  assert.match(chineseHome.match(/href="\/zh\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /\$9\.00 起/);
+  assert.match(chineseHome.match(/href="\/zh\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /US\$9\.00[\s\S]*?\/ 件[\s\S]*?200\+ 件/);
   const gallery = async () => (await db.prepare('SELECT * FROM product_images WHERE product_id=? ORDER BY position')
     .bind(row.id).all()).results;
   const [initial] = await gallery();

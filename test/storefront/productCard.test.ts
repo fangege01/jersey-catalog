@@ -44,15 +44,19 @@ const render = async (component: unknown, model: unknown) => {
 };
 
 describe('buildProductCard', () => {
-  it('uses the lowest quoted price only for cards that request a wholesale starting price', () => {
+  it('pairs each catalog quote with the quantity band that actually offers it', () => {
     const wholesale = product({ price_cents: 1400, wholesale_prices: '[1200,900,null]' });
-    const options = { showWholesaleStartingPrice: true };
-    expect(cardFor(wholesale, options)).toMatchObject({ formattedPrice: '$9.00', priceFrom: true });
+    const options = { catalogOnly: true };
+    expect(cardFor(wholesale, options).wholesalePrice).toEqual({ amount: 'US$9.00', range: '50–199' });
     expect(cardFor(wholesale)).toMatchObject({ formattedPrice: '$14.00' });
+    expect(cardFor(wholesale).wholesalePrice).toBeUndefined();
     expect(cardFor(product({ price_cents: 0, wholesale_prices: '[null,1200,900]' }), options))
-      .toMatchObject({ formattedPrice: '$9.00', priceFrom: true });
+      .toMatchObject({ wholesalePrice: { amount: 'US$9.00', range: '200+' } });
     expect(cardFor(product({ price_cents: 1400, wholesale_prices: 'invalid' }), options))
-      .toMatchObject({ formattedPrice: '$14.00' });
+      .toMatchObject({ wholesalePrice: { amount: 'US$14.00', range: '1–9' } });
+    expect(cardFor(product({ price_cents: 2700, wholesale_prices: '[2500,2500,2500]' }), options))
+      .toMatchObject({ wholesalePrice: { amount: 'US$25.00', range: '10–49' } });
+    expect(cardFor(product({ price_cents: 0 }), options).wholesalePrice).toBeNull();
   });
 
   it('exposes the public ID, never the row ID', () => {

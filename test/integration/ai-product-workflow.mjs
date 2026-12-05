@@ -312,12 +312,12 @@ try{
   assert.deepEqual(await db.prepare('SELECT active,price_cents,catalog_category_id FROM products WHERE id=?').bind(draft.id).first(),
     {active:1,price_cents:1200,catalog_category_id:parent.id});
   const description=await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description');
-  assert.match(description,/\*\*Starting unit price:\*\* \$8\.00 per piece for orders of 200\+ pieces\./);
+  assert.match(description,/\*\*Starting unit price:\*\* US\$8\.00 \/ pc \(200\+ pcs\)\./);
   assert.doesNotMatch(description,/\$12\.00|\$10\.00|\$1\.50|For 100\+ pieces/);
   assert.match(description,/Merchant wording\./);
   await post(product,{...form,description,price:'13',wholesale_200:'7'});
   const revised=await db.prepare('SELECT description FROM products WHERE id=?').bind(draft.id).first('description');
-  assert.match(revised,/\*\*Starting unit price:\*\* \$7\.00 per piece for orders of 200\+ pieces\./);
+  assert.match(revised,/\*\*Starting unit price:\*\* US\$7\.00 \/ pc \(200\+ pcs\)\./);
   assert.doesNotMatch(revised,/\$13\.00|\$8\.00/);
   assert.match(revised,/Merchant wording\./);
   assert.equal((await request('/products/'+draft.slug)).status,200);
@@ -458,11 +458,12 @@ try{
   assert.doesNotMatch(publishPackage.headers.get('location'),/error=/);
   assert.equal((await db.prepare('SELECT active FROM products WHERE id=?').bind(packageDraft.id).first()).active,1);
   const packageHtml=await (await request('/products/'+proposed.slug)).text();
-  const descriptionTable=packageHtml.match(/<h2>Wholesale Pricing<\/h2>\s*(<table>[\s\S]*?<\/table>)/)?.[1];
-  assert.ok(descriptionTable,'Expected the saved table in the product description');
-  assert.match(descriptionTable,/\$16\.00/);
-  assert.match(descriptionTable,/\$10\.00/);
-  assert.doesNotMatch(descriptionTable,/\$99\.00/);
+  const quoteTable=packageHtml.match(/data-wholesale-pricing[^>]*>[\s\S]*?<\/table>/)?.[0];
+  assert.ok(quoteTable,'Expected a single live wholesale table');
+  assert.match(quoteTable,/1–9 pcs[\s\S]*?US\$16\.00[\s\S]*?\/ pc/);
+  assert.match(quoteTable,/200\+ pcs[\s\S]*?US\$10\.00[\s\S]*?\/ pc/);
+  assert.match(packageHtml,/Wholesale pricing is based on total order quantity\./);
+  assert.doesNotMatch(packageHtml,/<h2>Wholesale Pricing<\/h2>|\$99\.00/);
   assert.equal((await request('/api/admin/ai-products',{method:'POST',headers:{origin},body:new URLSearchParams({action:'clear-published-history'})})).status,401);
   await successful(operation({action:'clear-published-history'}));
   const recent=await (await get('/admin/imports')).text();

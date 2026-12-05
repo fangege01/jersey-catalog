@@ -21,7 +21,8 @@ import { translatedPath, type StoreLocale } from '../i18n/locale';
 import { buildProductCard } from './productCard';
 import { readSiteCopy } from '../site-content/copy';
 import { validContactEmail } from '../site-content/inquiry';
-import { readWholesalePrices, wholesaleRanges } from '../products/wholesale';
+import { formatWholesaleAmount, wholesaleTiers } from '../products/wholesale';
+import { withoutWholesaleDescription } from '../ai-products/pricingCopy';
 import { readProductDetailSections } from '../products/detailSections';
 import { releaseYearFromTitle } from '../products/releaseYear';
 import type { ProductTranslationCopy } from '../i18n/productPublication';
@@ -215,7 +216,6 @@ export async function loadProductDetail(
       '?subject=' + encodeURIComponent((zh ? '商品询价：' : 'Quote request: ') + inquiryProduct.name.replace(/\s+/g, ' ').trim()) +
       '&body=' + encodeURIComponent(inquiryProduct.name + '\r\n' + inquiryProduct.url)
     : null;
-  const wholesalePrices = [product.price_cents, ...readWholesalePrices(product.wholesale_prices)];
   const details = readProductDetailSections(product.detail_sections);
   const detailCopy = options.reviewedCopy ?? (zh ? details.source : details.english);
   const markdownOptions = {
@@ -242,9 +242,11 @@ export async function loadProductDetail(
   const imageAlt = imageKeys[0] ? images.find((_, index) => gallery[index].image_key === imageKeys[0])?.hero.alt : undefined;
   const importedSeo = zh ? null : importedProductSeo(product);
   const visibleCopy = options.reviewedCopy ?? importedSeo;
-  const detailDescription = !options.reviewedCopy && hasRichProductFormat(product.description)
+  const descriptionSource = !options.reviewedCopy && hasRichProductFormat(product.description)
     ? product.description
     : [visibleCopy?.intro, visibleCopy?.description].filter(Boolean).join('\n\n') || product.description;
+  const detailDescription = options.catalogOnly && options.separateCatalog && descriptionSource
+    ? withoutWholesaleDescription(descriptionSource) : descriptionSource;
   const descriptionHtml = detailDescription ? renderProductMarkdown(detailDescription, markdownOptions) : null;
   const visibleName = visibleCopy?.h1 || product.name;
   const manualTitle = zh ? undefined : product.seo_title?.trim();
@@ -306,11 +308,8 @@ export async function loadProductDetail(
         quoteNoteHtml: quoteNoteHtml.trim() || undefined,
         detailSections,
         wholesale: {
-          currency: product.currency.toUpperCase(),
-          tiers: wholesaleRanges.map((range, index) => {
-            const price = wholesalePrices[index];
-            return { range, price: price && price > 0 ? formatMoney(price, product.currency) : null };
-          }),
+          tiers: wholesaleTiers(product.price_cents, product.wholesale_prices).map(({ range, price }) =>
+            ({ range, price: price !== null ? formatWholesaleAmount(price, product.currency) : null })),
         },
       }),
       soldOut,

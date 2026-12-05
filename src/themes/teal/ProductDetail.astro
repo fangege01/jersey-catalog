@@ -83,28 +83,31 @@ const zh = model.locale === 'zh-CN';
     </ul>}
     {model.digitalDelivery && <p class="mt-2 text-xs uppercase tracking-widest text-brand">{zh ? '数字下载' : 'Digital download'}</p>}
     {model.wholesale ? (
-      <div class="mt-4 overflow-hidden rounded-xl border border-line">
+      <div class="mt-4 overflow-hidden rounded-xl border border-line" data-wholesale-pricing>
         <table class="w-full border-collapse text-sm">
           <caption class="sr-only">{zh ? '阶梯报价' : 'Volume pricing'}</caption>
           <thead class="bg-brand text-on-brand">
             <tr>
-              <th scope="col" class="px-4 py-3 text-left font-semibold">{zh ? '订购数量' : 'Order quantity'}</th>
-              <th scope="col" class="px-4 py-3 text-right font-semibold">
-                {zh ? '每件参考价' : 'Unit price'} ({model.wholesale.currency})
+              <th scope="col" class="px-3 py-3 text-left font-semibold sm:px-4">{zh ? '订购数量' : 'Order quantity'}</th>
+              <th scope="col" class="px-3 py-3 text-right font-semibold sm:px-4">
+                {zh ? '每件参考价' : 'Unit price'}
               </th>
             </tr>
           </thead>
           <tbody class="divide-y divide-line bg-surface">
             {model.wholesale.tiers.map((tier) => (
               <tr class="even:bg-paper">
-                <th scope="row" class="px-4 py-3.5 text-left text-[16px] leading-5 font-semibold">{tier.range} {zh ? '件' : 'pcs'}</th>
-                <td class:list={['px-4 py-3.5 text-right tabular-nums', tier.price ? 'text-[18px] leading-5 font-bold text-brand' : 'text-muted']}>
-                  {tier.price ?? (zh ? '询价' : 'On request')}
+                <th scope="row" class="px-3 py-3 text-left text-base leading-5 font-semibold sm:px-4">{tier.range} {zh ? '件' : 'pcs'}</th>
+                <td class:list={['px-3 py-3 text-right tabular-nums sm:px-4', tier.price ? 'text-base leading-5 font-bold text-brand sm:text-lg' : 'text-muted']}>
+                  {tier.price ? <>{tier.price} <span class="whitespace-nowrap text-xs font-semibold">/ {zh ? '件' : 'pc'}</span></> : (zh ? '询价' : 'On request')}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        <p class="border-t border-line bg-surface px-3 py-2.5 text-xs leading-relaxed text-muted sm:px-4">
+          {zh ? '批发价格按订单总采购数量计算。' : 'Wholesale pricing is based on total order quantity.'}
+        </p>
       </div>
     ) : <p
       class="mt-4 text-2xl tabular-nums text-muted"
@@ -187,7 +190,7 @@ const zh = model.locale === 'zh-CN';
       <h2 class="mb-8 text-xs uppercase tracking-[0.25em] text-faint">{zh ? '猜你喜欢' : 'You may also like'}</h2>
       <ul class="grid grid-cols-2 gap-x-6 gap-y-12 lg:grid-cols-4">
         {model.related.map((card, i) => (
-          <ProductCard card={card} index={i} headingLevel="h3" />
+          <ProductCard card={card} index={i} headingLevel="h3" locale={model.locale} />
         ))}
       </ul>
     </section>
