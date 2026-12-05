@@ -47,15 +47,15 @@ describe('buildProductCard', () => {
   it('pairs each catalog quote with the quantity band that actually offers it', () => {
     const wholesale = product({ price_cents: 1400, wholesale_prices: '[1200,900,null]' });
     const options = { catalogOnly: true };
-    expect(cardFor(wholesale, options).wholesalePrice).toEqual({ amount: 'US$9.00', range: '50–199' });
+    expect(cardFor(wholesale, options).wholesalePrice).toEqual({ amount: '9.00', range: '50–199', currency: 'USD' });
     expect(cardFor(wholesale)).toMatchObject({ formattedPrice: '$14.00' });
     expect(cardFor(wholesale).wholesalePrice).toBeUndefined();
     expect(cardFor(product({ price_cents: 0, wholesale_prices: '[null,1200,900]' }), options))
-      .toMatchObject({ wholesalePrice: { amount: 'US$9.00', range: '200+' } });
+      .toMatchObject({ wholesalePrice: { amount: '9.00', range: '200+', currency: 'USD' } });
     expect(cardFor(product({ price_cents: 1400, wholesale_prices: 'invalid' }), options))
-      .toMatchObject({ wholesalePrice: { amount: 'US$14.00', range: '1–9' } });
+      .toMatchObject({ wholesalePrice: { amount: '14.00', range: '1–9', currency: 'USD' } });
     expect(cardFor(product({ price_cents: 2700, wholesale_prices: '[2500,2500,2500]' }), options))
-      .toMatchObject({ wholesalePrice: { amount: 'US$25.00', range: '10–49' } });
+      .toMatchObject({ wholesalePrice: { amount: '25.00', range: '10–49', currency: 'USD' } });
     expect(cardFor(product({ price_cents: 0 }), options).wholesalePrice).toBeNull();
   });
 

@@ -50,11 +50,21 @@ const priceFormatters = new Map<string, Intl.NumberFormat>();
  * currency from their caller instead, so they stay pure and unit-testable.
  */
 export function formatMoney(cents: number, currency: string): string {
+  return priceFormatter(currency).format(toMajorUnits(cents, currency));
+}
+
+/** Format the amount for a price column that already names the currency. */
+export function formatMoneyAmount(cents: number, currency: string): string {
+  return priceFormatter(currency).formatToParts(toMajorUnits(cents, currency))
+    .filter(part => part.type !== 'currency').map(part => part.value).join('').trim();
+}
+
+function priceFormatter(currency: string): Intl.NumberFormat {
   const code = currency.toUpperCase();
   let formatter = priceFormatters.get(code);
   if (!formatter) {
     formatter = new Intl.NumberFormat('en-US', { style: 'currency', currency: code });
     priceFormatters.set(code, formatter);
   }
-  return formatter.format(toMajorUnits(cents, currency));
+  return formatter;
 }

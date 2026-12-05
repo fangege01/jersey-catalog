@@ -2,8 +2,8 @@ import type { Product } from '../products/db';
 import { productImageSources, type ImageDelivery } from '../products/image';
 import { requirePublicId } from '../catalog/serialize';
 import { stockState } from '../products/stock';
-import { formatMoney } from '../../money';
-import { formatWholesaleAmount, lowestWholesaleTier, wholesaleTiers } from '../products/wholesale';
+import { formatMoney, formatMoneyAmount } from '../../money';
+import { lowestWholesaleTier, wholesaleTiers } from '../products/wholesale';
 import type { ProductCardModel, StorefrontImage } from './models';
 
 /**
@@ -86,7 +86,7 @@ export function buildProductCard(
     // currency, and the catalog has always displayed one consistent currency.
     formattedPrice: formatMoney(product.price_cents, options.currency),
     ...(options.catalogOnly && { wholesalePrice: lowest
-      ? { range: lowest.range, amount: formatWholesaleAmount(lowest.price, product.currency) }
+      ? { range: lowest.range, amount: formatMoneyAmount(lowest.price, product.currency), currency: product.currency.toUpperCase() }
       : null }),
     // Availability only — never the count. `stockState` is the authoritative
     // classification; re-deriving `stock > 0` here would fork that rule.
