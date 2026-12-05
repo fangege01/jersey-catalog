@@ -251,7 +251,7 @@ try {
   assert.match(rendered, /<td>94 cm<\/td>/);
   assert.match(rendered, /<ol>\s*<li>PayPal<\/li>/);
   assert.ok(rendered.includes('<title>Argentina Home Jersey | FXF</title>'));
-  assert.ok(rendered.includes('$12.00'));
+  assert.match(rendered, /10–49 pcs<\/th>\s*<td[^>]*>\s*12\.00\s*<\/td>/);
   assert.ok(rendered.includes('Argentina home jersey back view'));
   assert.ok(!rendered.includes('ProductRichEditor.astro'));
   const reopened = await (await read('/admin/products/' + row.public_id + '/edit', { cookie })).text();
