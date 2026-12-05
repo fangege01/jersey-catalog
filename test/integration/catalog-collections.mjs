@@ -208,12 +208,24 @@ try {
   for (const [alias, path, method] of [
     ['https://fxfsource.com', '/', 'GET'],
     ['https://fxfsource.com', productPath, 'GET'],
-    ['https://fxfsource.com', '/robots.txt', 'OPTIONS'],
     ['http://www.fxfsource.com', productPath, 'HEAD'],
   ]) {
     const redirected = await mf.dispatchFetch(alias + path, { method, redirect: 'manual' });
     assert.equal(redirected.status, 301, alias + path);
     assert.equal(redirected.headers.get('location'), site + path);
+  }
+  for (const base of [site, 'https://fxfsource.com']) {
+    for (const path of ['/api/products', '/api/products/argentina-fixture']) {
+      const preflight = await mf.dispatchFetch(base + path, {
+        method: 'OPTIONS',
+        redirect: 'manual',
+        headers: { Origin: 'https://buyer.example', 'Access-Control-Request-Method': 'GET' },
+      });
+      assert.equal(preflight.status, 204, base + path);
+      assert.equal(preflight.headers.get('location'), null);
+      assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
+      assert.equal(preflight.headers.get('access-control-allow-methods'), 'GET, OPTIONS');
+    }
   }
   const canonicalProduct = await mf.dispatchFetch(site + productPath, { redirect: 'manual' });
   assert.equal(canonicalProduct.status, 200);

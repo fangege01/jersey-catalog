@@ -75,8 +75,8 @@ async function runScheduledSweeps(): Promise<void> {
 
 export default {
   fetch(request, bindings, context) {
-    // Cover requests that reach the Worker without matching the edge rule.
-    const target = canonicalHostRedirect(request.url, env.CANONICAL_ORIGIN);
+    // Preflights need the route's own CORS response on the requested origin.
+    const target = request.method === 'OPTIONS' ? null : canonicalHostRedirect(request.url, env.CANONICAL_ORIGIN);
     return target ? Response.redirect(target, 301) : handle(request, bindings, context);
   },
   async queue(batch) {
