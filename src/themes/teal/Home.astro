@@ -217,8 +217,7 @@ const supplyIcons: Record<string, string> = {
   font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
-.frame,
-.order-workflow + :global(#customer-cases) {
+.frame {
   width: min(100% - 3rem, 75rem);
   margin-inline: auto;
 }
@@ -460,7 +459,6 @@ const supplyIcons: Record<string, string> = {
 .team-link:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; }
 .order-workflow{background:#f2f6f8;color:#0e1b2c;}
 :global(#how-to-order:has(+ #customer-cases)) { padding-block-end: clamp(2.25rem, 4.5vw, 4rem); }
-.order-workflow + :global(#customer-cases) { padding-block-start: clamp(2.25rem, 4.5vw, 4rem); }
 .order-heading { max-width: 46rem; margin-bottom: clamp(1.4rem, 3vw, 2.25rem); overflow-wrap: anywhere; }
 .order-kicker { color: var(--color-brand-hover); font-size: .8125rem; font-weight: 750; letter-spacing: .06em; }
 .order-heading h2 { margin: .45rem 0 .65rem; font-size: clamp(1.875rem, 3.2vw, 2.75rem); }
@@ -510,7 +508,7 @@ const supplyIcons: Record<string, string> = {
 .questions summary{font-weight:650;}.questions p{padding-top:.5rem;}
 @media(max-width:62rem){.grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media (max-width: 47rem) {
-  .frame, .order-workflow + :global(#customer-cases) { width: calc(100% - 2rem); }
+  .frame { width: calc(100% - 2rem); }
 }
 @media(max-width:47rem){
   .hero{border-radius:0 0 32px 32px;}

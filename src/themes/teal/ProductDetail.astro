@@ -96,7 +96,7 @@ const zh = model.locale === 'zh-CN';
           </thead>
           <tbody class="divide-y divide-line bg-surface">
             {model.wholesale.tiers.map((tier) => (
-              <tr class="even:bg-paper">
+              <tr class:list={['even:bg-paper', tier.price && tier === model.wholesale?.tiers.at(-1) && 'volume-tier']}>
                 <th scope="row" class="px-3 py-3 text-left text-base leading-5 font-semibold sm:px-4">{tier.range} {zh ? '件' : 'pcs'}</th>
                 <td class:list={['px-3 py-3 text-right tabular-nums sm:px-4', tier.price ? 'text-base leading-5 font-bold text-brand sm:text-lg' : 'text-muted']}>
                   {tier.price ?? (zh ? '询价' : 'On request')}
@@ -198,6 +198,9 @@ const zh = model.locale === 'zh-CN';
 }
 
 <style>
+  .volume-tier { background: color-mix(in srgb, var(--color-brand) 11%, var(--color-paper)); }
+  .volume-tier th { font-weight: 750; color: var(--color-brand-hover); }
+  .volume-tier td { color: var(--color-brand-hover); }
   .product-summary { container-type: inline-size; }
   .product-title {
     font-family: var(--font-sans, system-ui, sans-serif);

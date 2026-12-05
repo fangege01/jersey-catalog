@@ -324,7 +324,7 @@ try{
   const publicHtml=await(await request('/products/'+draft.slug)).text();
   const liveQuote=publicHtml.match(/data-wholesale-pricing[^>]*>[\s\S]*?<\/table>/)?.[0]??'';
   assert.match(liveQuote,/\(USD \/ pc\)/);
-  assert.deepEqual([...liveQuote.matchAll(/<td[^>]*>\s*([\d.]+)\s*<\/td>/g)].map(match=>match[1]),['13.00','10.00','9.00','7.00']);
+  assert.deepEqual([...liveQuote.matchAll(/<td[^>]*>\s*(\$[\d.]+)\s*<\/td>/g)].map(match=>match[1]),['$13.00','$10.00','$9.00','$7.00']);
   assert.match(publicHtml,/Front view of blue geometric football jersey/);
   assert.match(publicHtml,/Close-up of white sleeve and black cuff/);
   assert.doesNotMatch(publicHtml,/catalog-fixtures\.com/);
@@ -463,9 +463,9 @@ try{
   const quoteTable=packageHtml.match(/data-wholesale-pricing[^>]*>[\s\S]*?<\/table>/)?.[0];
   assert.ok(quoteTable,'Expected a single live wholesale table');
   assert.match(quoteTable,/Unit price[\s\S]*?\(USD \/ pc\)/);
-  assert.match(quoteTable,/1–9 pcs<\/th>\s*<td[^>]*>\s*16\.00\s*<\/td>/);
-  assert.match(quoteTable,/200\+ pcs<\/th>\s*<td[^>]*>\s*10\.00\s*<\/td>/);
-  assert.doesNotMatch(quoteTable,/\$/);
+  assert.match(quoteTable,/1–9 pcs<\/th>\s*<td[^>]*>\s*\$16\.00\s*<\/td>/);
+  assert.match(quoteTable,/200\+ pcs<\/th>\s*<td[^>]*>\s*\$10\.00\s*<\/td>/);
+  assert.doesNotMatch(quoteTable,/US\$/);
   assert.match(packageHtml,/Wholesale pricing is based on total order quantity\./);
   assert.doesNotMatch(packageHtml,/<h2>Wholesale Pricing<\/h2>|\$99\.00/);
   assert.equal((await request('/api/admin/ai-products',{method:'POST',headers:{origin},body:new URLSearchParams({action:'clear-published-history'})})).status,401);

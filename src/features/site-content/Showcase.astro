@@ -24,7 +24,7 @@ const items = enabled === false ? [] : await listShowcase(env.DB, section, true)
 const imageBase = getConfig().images.baseUrl;
 ---
 {items.length > 0 && (isCases ? (
-  <CaseGallery {items} options={readCaseOptions(rawOptions ?? null)} {imageBase} {zh} />
+  <CaseGallery {items} options={readCaseOptions(rawOptions ?? null)} {imageBase} delivery={settings?.imageDelivery} {zh} />
 ) : (
   <section id="factory-showcase" aria-labelledby="factory-showcase-title">
     <header>
