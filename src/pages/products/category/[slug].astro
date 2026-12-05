@@ -1,0 +1,6 @@
+---
+import { env } from 'cloudflare:workers';
+import { legacyCollection } from '../../../features/categories/collections';
+
+return legacyCollection(env.DB, Astro.params.slug ?? '', Astro.url.search, Astro.locals.storeLocale);
+---

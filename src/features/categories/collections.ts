@@ -79,11 +79,18 @@ export async function collectionTarget(db: D1Database, slug: string) {
     AND NOT EXISTS (SELECT 1 FROM trail WHERE enabled = 0) LIMIT 1`).bind(slug).first<Category>();
 }
 
-export async function legacyCollection(db: D1Database, slug: string, params: URLSearchParams, locale: StoreLocale = 'en', resolved?: Category) {
+export async function legacyCollection(db: D1Database, slug: string, search: string, locale: StoreLocale = 'en', resolved?: Category) {
   const category = resolved ?? await collectionTarget(db, slug);
   if (!category) return new Response('Not found', { status: 404 });
+  const query = collectionQuery(new URLSearchParams(search));
+  if (query.page > 1) {
+    const count = await collectionCount(db, scope(category.id, query.filters)).first<{ total: number }>();
+    if (query.page > collectionTotalPages(count?.total ?? 0)) {
+      return new Response('Not found', { status: 404 });
+    }
+  }
   return new Response(null, { status: 301, headers: {
-    location: collectionQuery(params).href(translatedPath(collectionPath(category.slug), locale)),
+    location: translatedPath(collectionPath(category.slug), locale) + search,
   } });
 }
 
@@ -113,13 +120,22 @@ function scope(categoryId: number | null, filters: Filters = {}) {
   return { prefix, where: clauses.join(' AND '), values };
 }
 
+function collectionCount(db: D1Database, { prefix, where, values }: ReturnType<typeof scope>) {
+  return db.prepare(`${prefix} SELECT COUNT(*) AS total FROM products p WHERE ${where}`).bind(...values);
+}
+
+function collectionTotalPages(total: number) {
+  return Math.max(1, Math.ceil(total / PUBLIC_PRODUCT_PAGE_SIZE));
+}
+
 export async function loadCollectionProducts(
   db: D1Database, categoryId: number | null, query: ReturnType<typeof collectionQuery>,
 ) {
   const limit = PUBLIC_PRODUCT_PAGE_SIZE;
-  const { prefix, where, values } = scope(categoryId, query.filters);
+  const selected = scope(categoryId, query.filters);
+  const { prefix, where, values } = selected;
   const choices = scope(categoryId);
-  const countStmt = db.prepare(`${prefix} SELECT COUNT(*) AS total FROM products p WHERE ${where}`).bind(...values);
+  const countStmt = collectionCount(db, selected);
   const optionStatements = visibleFacets.map((key) => {
     const value = facetExpression(key);
     const order = key === 'year' ? 'CAST(value AS INTEGER) DESC' : 'value COLLATE NOCASE';
@@ -129,7 +145,7 @@ export async function loadCollectionProducts(
   });
   const [counts, ...options] = await db.batch<{ total?: number; value?: string }>([countStmt, ...optionStatements]);
   const total = counts.results[0]?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const totalPages = collectionTotalPages(total);
   const offset = (query.page - 1) * limit;
   const order = orderByClause(query.sort, query.dir);
   const products = query.page > totalPages ? [] :

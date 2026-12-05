@@ -8,6 +8,11 @@ declare module '*.sql?raw' {
   export default content;
 }
 
+declare module '*.txt?raw' {
+  const content: string;
+  export default content;
+}
+
 // Cloudflare extends the browser CacheStorage surface with the colo-local
 // default cache. The DOM lib does not declare it, so merge only that property.
 interface CacheStorage {
