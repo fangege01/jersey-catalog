@@ -13,7 +13,7 @@ import { imageAliasPath } from '../products/imageSeo.ts';
 import { productImageSources, productImageUrl, type ImageDelivery } from '../products/image';
 import { stockState } from '../products/stock';
 import { catalogPath } from '../settings/home';
-import { formatMoney, formatMoneyAmount, toMajorUnits, currencyDecimals } from '../../money';
+import { formatMoney, toMajorUnits, currencyDecimals } from '../../money';
 import { requirePublicId } from '../catalog/serialize';
 import { managedWhatsAppHref, whatsappInquiryUrl } from './catalogMode';
 import { localizedProduct, translations } from '../i18n/db';
@@ -310,7 +310,7 @@ export async function loadProductDetail(
         wholesale: {
           currency: product.currency.toUpperCase(),
           tiers: wholesaleTiers(product.price_cents, product.wholesale_prices).map(({ range, price }) =>
-            ({ range, price: price !== null ? formatMoneyAmount(price, product.currency) : null })),
+            ({ range, price: price !== null ? formatMoney(price, product.currency) : null })),
         },
       }),
       soldOut,

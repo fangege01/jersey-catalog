@@ -122,7 +122,7 @@ try {
   assert.doesNotMatch(html, /Ask about quantities, available sizes, or delivery\./);
   const initialQuote = html.match(/data-wholesale-pricing[^>]*>[\s\S]*?<\/table>/)?.[0] ?? '';
   assert.match(initialQuote, /\(USD \/ pc\)/);
-  assert.doesNotMatch(initialQuote, /\$/);
+  assert.doesNotMatch(initialQuote, /US\$/);
   const schema = JSON.parse(html.match(/<script[^>]*type="application\/ld\+json"[^>]*>(\{"@context":"https:\/\/schema.org","@type":"Product".*?\})<\/script>/s)[1]);
   assert.equal(schema.name, fields.name);
   assert.equal(schema.description, 'A sky-blue soccer jersey.');
@@ -251,7 +251,7 @@ try {
   assert.match(rendered, /<td>94 cm<\/td>/);
   assert.match(rendered, /<ol>\s*<li>PayPal<\/li>/);
   assert.ok(rendered.includes('<title>Argentina Home Jersey | FXF</title>'));
-  assert.match(rendered, /10–49 pcs<\/th>\s*<td[^>]*>\s*12\.00\s*<\/td>/);
+  assert.match(rendered, /10–49 pcs<\/th>\s*<td[^>]*>\s*\$12\.00\s*<\/td>/);
   assert.ok(rendered.includes('Argentina home jersey back view'));
   assert.ok(!rendered.includes('ProductRichEditor.astro'));
   const reopened = await (await read('/admin/products/' + row.public_id + '/edit', { cookie })).text();
@@ -388,7 +388,8 @@ try {
   assert.match(quoteTable, /Unit price[\s\S]*?\(USD \/ pc\)/);
   for (const [range, price] of [['1–9', '14.00'], ['10–49', '12.00'], ['50–199', '10.00'], ['200+', '9.00']]) {
     const row = [...quoteTable.matchAll(/<tr[^>]*>[\s\S]*?<\/tr>/g)].find(([html]) => html.includes(range + ' pcs'));
-    assert.equal(row?.[0].match(/<td[^>]*>\s*([^<]+?)\s*<\/td>/)?.[1], price);
+    assert.equal(row?.[0].match(/<td[^>]*>\s*([^<]+?)\s*<\/td>/)?.[1], '$' + price);
+    assert.equal(row?.[0].includes('volume-tier'), range === '200+');
   }
   assert.match(completeHtml, /Argentina/);
   const updated = form({
