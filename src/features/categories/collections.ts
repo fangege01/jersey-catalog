@@ -79,11 +79,11 @@ export async function collectionTarget(db: D1Database, slug: string) {
     AND NOT EXISTS (SELECT 1 FROM trail WHERE enabled = 0) LIMIT 1`).bind(slug).first<Category>();
 }
 
-export async function legacyCollection(db: D1Database, slug: string, params: URLSearchParams, locale: StoreLocale = 'en', resolved?: Category) {
+export async function legacyCollection(db: D1Database, slug: string, search: string, locale: StoreLocale = 'en', resolved?: Category) {
   const category = resolved ?? await collectionTarget(db, slug);
   if (!category) return new Response('Not found', { status: 404 });
   return new Response(null, { status: 301, headers: {
-    location: collectionQuery(params).href(translatedPath(collectionPath(category.slug), locale)),
+    location: translatedPath(collectionPath(category.slug), locale) + search,
   } });
 }
 

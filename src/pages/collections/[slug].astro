@@ -22,7 +22,7 @@ if (!category) return new Response('Not found', { status: 404 });
 const path = collectionPath(category.slug);
 const query = collectionQuery(Astro.url.searchParams);
 if (category.slug !== slug || originalStorefrontPath(new URL(Astro.request.url).pathname) !== path) {
-  return legacyCollection(env.DB, slug, Astro.url.searchParams, locale, category);
+  return legacyCollection(env.DB, slug, Astro.url.search, locale, category);
 }
 const [cover, copy, catalog, categories] = await Promise.all([
   category.cover_media_id ? getMedia(env.DB, category.cover_media_id) : null,
