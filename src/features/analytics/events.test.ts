@@ -25,6 +25,7 @@ describe('traffic collection', () => {
     [{ referrer: 'chat.openai.com' }, 'ai', 'chat.openai.com'],
     [{ source: ' CHATGPT.COM ' }, 'ai', 'chatgpt.com'],
     [{ source: 'chatgpt' }, 'ai', 'chatgpt'],
+    [{ source: 'chatgpt', referrer: 'chat.openai.com' }, 'ai', 'chat.openai.com'],
     [{ source: 'newsletter', referrer: 'chatgpt.com' }, 'ai', 'chatgpt.com'],
     [{ source: 'chatgpt.com', referrer: 'claude.ai' }, 'ai', 'chatgpt.com'],
     [{ referrer: 'www.claude.ai' }, 'ai', 'www.claude.ai'],

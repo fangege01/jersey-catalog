@@ -41,8 +41,10 @@ export const aiSources = {
   Copilot: ['copilot.microsoft.com', 'copilot'],
 } as const;
 
-const aiTags = new Set<string>(Object.values(aiSources).flat());
-const aiHosts = new Set([...aiTags].filter(source => source.includes('.')));
+const aiTags = new Map<string, string>(Object.entries(aiSources).flatMap(([platform, sources]) =>
+  sources.map(source => [source, platform] as const),
+));
+const aiHosts = new Set([...aiTags.keys()].filter(source => source.includes('.')));
 const searchHosts: ReadonlyMap<string, string> = new Map([
   ['bing.com', 'bing.com'], ['www.bing.com', 'bing.com'],
   ['search.yahoo.com', 'yahoo.com'], ['www.yahoo.com', 'yahoo.com'], ['yahoo.com', 'yahoo.com'],
@@ -67,7 +69,11 @@ export function attribution(data: Record<string, unknown>): { channel: Channel; 
   if (/^(cpc|ppc|paid[-_ ]?(search|social)?|display|cpm)$/.test(medium) || data.adClick === true) {
     return { channel: 'paid', source: source || referrer || 'ad' };
   }
-  if (aiTags.has(tag)) return { channel: 'ai', source: tag };
+  const taggedPlatform = aiTags.get(tag);
+  if (taggedPlatform) {
+    const matchedHost = !aiHosts.has(tag) && aiHosts.has(referrer) && aiTags.get(referrer) === taggedPlatform;
+    return { channel: 'ai', source: matchedHost ? referrer : tag };
+  }
   if (aiHosts.has(referrer)) return { channel: 'ai', source: referrer };
   const search = searchSource(referrer);
   if (medium === 'organic' || search) return { channel: 'organic', source: search || source || referrer };
