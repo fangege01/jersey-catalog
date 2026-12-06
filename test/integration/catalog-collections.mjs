@@ -376,7 +376,14 @@ try {
   }
   assert.equal((await db.prepare("SELECT sleeve_type FROM products WHERE slug='facet-alias-training-jersey'").first()).sleeve_type, 'Short Sleeve');
   const reviewedEditor = await html('/admin/products/' + reviewedId + '/edit');
-  assert.match(reviewedEditor, /value="Special Edition Football Jersey" selected>\s*客场球衣（Away Jersey）/);
+  const selectedType = reviewedEditor.match(/<option\b[^>]*value="([^"]+)" selected>\s*客场球衣（Away Jersey）/);
+  assert.equal(selectedType?.[1], 'Away Jersey');
+  assert.equal(await resultLocation('/api/admin/products/' + reviewedId, {
+    ...data, name: 'Reviewed legacy product', slug: reviewedSlug, product_type: selectedType[1],
+  }), '/admin/products');
+  assert.equal(await db.prepare('SELECT product_type FROM products WHERE public_id=?').bind(reviewedId).first('product_type'), 'Away Jersey');
+  assert.match(await html('/admin/products/' + reviewedId + '/edit'), /value="Away Jersey" selected>\s*客场球衣（Away Jersey）/);
+  assert.match(await html('/products?type=away-jersey'), /reviewed-legacy-away-jersey/);
   assert.equal(await resultLocation('/api/admin/products/' + reviewedId, {
     ...data, name: 'Reviewed legacy product', slug: reviewedSlug, product_type: 'Home Jersey',
   }), '/admin/products');

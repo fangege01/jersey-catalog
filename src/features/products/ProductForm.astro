@@ -59,8 +59,9 @@ const primaryCategory = legacyCategory ? undefined : categoryOptions.find(item =
 const hasSubcategories = !!primaryCategory && categoryOptions.some(item => item.depth === 1 && item.parent_id === primaryCategory.id);
 const catalogOnly = getConfig().features.catalogOnly;
 const savedType = product?.product_type ?? '';
+const legacyTypeId = productTypeId(savedType);
 const savedTypeId = productTypeId(savedType, product?.public_id);
-// Keep the selected legacy value on ordinary edits because product details and related links also read it.
+const hasReviewedType = !!savedTypeId && savedTypeId !== legacyTypeId;
 const liveTypes = catalogOnly ? await env.DB.prepare(
   `SELECT DISTINCT ${productTypeFacetExpression} AS type FROM products p WHERE p.active = 1`,
 ).all<{ type: string | null }>() : null;
@@ -310,7 +311,7 @@ const inputClass =
               {typeGroups.map(group => (
                 <optgroup label={group.zh}>
                   {group.options.map(option => (
-                    <option value={option.id === savedTypeId ? savedType : option.label} selected={option.id === savedTypeId}>
+                    <option value={option.id === savedTypeId && !hasReviewedType ? savedType : option.label} selected={option.id === savedTypeId}>
                       {option.zh}（{option.label}）
                     </option>
                   ))}
@@ -319,6 +320,7 @@ const inputClass =
               {savedType && !savedTypeId && <option value={savedType} selected>{savedType}（原有值）</option>}
             </select>
           ) : <input name="product_type" value={savedType} maxlength="80" class={inputClass} />}
+          {catalogOnly && hasReviewedType && <span class="text-xs text-muted">已核对历史商品类型。保存时将写入当前所选的标准类型。</span>}
           {catalogOnly && savedType && !savedTypeId && <span class="text-xs text-muted">原商品类型未收录，请人工核对并选择标准类型。保存时可保留原值。</span>}
         </label>
         <label class="text-sm">袖型 / 款式
