@@ -44,12 +44,12 @@ export function renderProductMarkdown(
   value: string,
   options: RenderOptions & {
     breaks?: boolean; contextualLinks?: ContextualProductLink[];
-    productReferences?: ContextualProductLink[]; productComparison?: ProductComparison;
+    productReferences?: ContextualProductLink[]; productComparison?: ProductComparison; blockedProductReferences?: string[];
   } = {},
 ): string {
   return sanitize(renderMarkdown(productMarkdownSource(value), options, md => {
     configureProductMarkdown(md, { html: true, breaks: !!options.breaks });
-    addProductContextualLinks(md, options.contextualLinks ?? [], options.productReferences, options.productComparison);
+    addProductContextualLinks(md, options.contextualLinks ?? [], options.productReferences, options.productComparison, options.blockedProductReferences);
   }), safeHtml);
 }
 

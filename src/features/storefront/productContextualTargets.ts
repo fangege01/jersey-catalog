@@ -29,7 +29,7 @@ function identifyingPhrases(title: string, team: string, year: number) {
 }
 
 export async function loadContextualProductTargets(db: D1Database, source: Product, description: string, origin: string):
-  Promise<{ productReferences?: ContextualProductLink[]; productComparison?: ProductComparison }> {
+  Promise<{ productReferences?: ContextualProductLink[]; productComparison?: ProductComparison; blockedProductReferences?: string[] }> {
   if (!source.team?.trim() || !source.release_year) return {};
   const reviewed = source.public_id ? reviewedProductComparisons[source.public_id] : undefined;
   const editorial = reviewed && description.toLowerCase().includes(reviewed.when.toLowerCase()) ? reviewed : undefined;
@@ -56,20 +56,38 @@ export async function loadContextualProductTargets(db: D1Database, source: Produ
   } : undefined;
   if (!scan || results.length > shortlistLimit) return { productComparison };
 
-  const sourcePhrases = new Set(identifyingPhrases(source.name, key(team), source.release_year).map(key));
+  const ownNames = identifyingPhrases(source.name, key(team), source.release_year);
+  const sourcePhrases = new Set(ownNames.map(key));
   const named = candidates.map(item => ({ item, phrases: identifyingPhrases(item.name, key(team), item.release_year!) }));
-  const counts = new Map<string, number>();
-  for (const { phrases } of named) for (const phrase of new Set(phrases.map(key))) {
-    counts.set(phrase, (counts.get(phrase) ?? 0) + 1);
+  const ownership = new Map<string, Array<{ item: Candidate; full: boolean }>>();
+  for (const { item, phrases } of named) for (const phrase of phrases) {
+    const normalized = key(phrase);
+    const owners = ownership.get(normalized) ?? [];
+    owners.push({ item, full: phrase === item.name.trim() });
+    ownership.set(normalized, owners);
   }
   const sourceKind = garment(source);
+  const blocked = new Set(ownNames);
+  const eligibleOwners = new Map<string, Candidate>();
+  for (const [phrase, owners] of ownership) {
+    const full = owners.filter(owner => owner.full);
+    const preferred = new Set((full.length ? full : owners).map(owner => owner.item));
+    const [item] = preferred;
+    if (preferred.size === 1 && sourceKind && garment(item) === sourceKind && !sourcePhrases.has(phrase)) {
+      eligibleOwners.set(phrase, item);
+    }
+  }
   const productReferences = named
-    .filter(({ item }) => sourceKind && garment(item) === sourceKind)
     .sort((a, b) => Math.abs(a.item.release_year! - source.release_year!) - Math.abs(b.item.release_year! - source.release_year!) ||
       Number(b.item.product_type === source.product_type) - Number(a.item.product_type === source.product_type))
     .flatMap(({ item, phrases }) => {
-      const unique = phrases.filter(phrase => counts.get(key(phrase)) === 1 && !sourcePhrases.has(key(phrase)));
-      return unique.length ? [{ href: new URL(productDetailPath(item.slug), origin).href, phrases: unique }] : [];
+      const unique = phrases.filter(phrase => {
+        const owner = eligibleOwners.get(key(phrase));
+        if (!owner) blocked.add(phrase);
+        return owner === item;
+      });
+      return unique.length ? [{ href: new URL(productDetailPath(item.slug), origin).href,
+        phrases: unique, titles: [item.name.trim()] }] : [];
     });
-  return { productComparison, productReferences };
+  return { productComparison, productReferences, blockedProductReferences: [...blocked] };
 }

@@ -201,7 +201,11 @@ export function contextualProductLinks(
   origin: string,
 ): ContextualProductLink[] {
   const options = new Map<string, string[]>();
+  const titles = new Map<string, string[]>();
   for (const product of data.products) options.set(productDetailPath(product.slug), productPhrases(product));
+  for (const product of data.products) {
+    if (product.contextual_title) titles.set(productDetailPath(product.slug), [product.contextual_title.trim()]);
+  }
   for (const category of categories.filter(indexableLinkCategory)) {
     options.set(collectionPath(category.slug), collectionPhrases(category));
   }
@@ -224,5 +228,6 @@ export function contextualProductLinks(
   return [...links].map(([path, phrases]) => ({
     href: new URL(path, origin).href,
     phrases: phrases.filter(phrase => phraseKey(phrase) && owners.get(phraseKey(phrase))?.size === 1),
+    titles: titles.get(path),
   })).filter(link => link.phrases.length > 0);
 }

@@ -47,6 +47,76 @@ describe('automatic product links', () => {
     expect(html).toContain('Compare the <a href="' + product + '">2026 Slate Jersey</a>');
   });
 
+  const youth = 'https://www.fxfsource.com/products/slate-youth-jersey';
+  const plain = '2026 Slate Jersey';
+  const youthTitle = plain + ' Youth Edition';
+  const shorter = { href: product, phrases: [plain] };
+  const youthReference = { href: youth, phrases: [youthTitle], titles: [youthTitle] };
+
+  it('keeps the longest unique name even when a shorter legacy product is ranked first', () => {
+    const html = renderProductMarkdown('Compare the ' + youthTitle + '.', {
+      contextualLinks: [shorter], productReferences: [shorter, youthReference],
+    });
+    expect(html).toContain('<a href="' + youth + '">' + youthTitle + '</a>');
+    expect(html).not.toContain(product);
+  });
+
+  it('prefers a real title over another product’s equal-length alias', () => {
+    const html = renderProductMarkdown('Compare the ' + plain + '.', {
+      contextualLinks: [shorter], productReferences: [shorter, { href: youth, phrases: [plain], titles: [plain] }],
+    });
+    expect(html).toContain('<a href="' + youth + '">' + plain + '</a>');
+    expect(html).not.toContain(product);
+  });
+
+  it('still links a standalone, unambiguous alias', () => {
+    expect(renderProductMarkdown('Compare the ' + plain + ' for an alternative.', {
+      productReferences: [shorter, youthReference],
+    })).toContain('<a href="' + product + '">' + plain + '</a>');
+  });
+
+  it('checks qualifiers across emphasis boundaries without breaking the formatting', () => {
+    const options = { productReferences: [shorter, youthReference] };
+    expect(renderProductMarkdown('Compare the **' + plain + '** Youth Edition.', options)).not.toContain('<a ');
+    expect(renderProductMarkdown('Compare the **' + youthTitle + '**.', options))
+      .toContain('<strong><a href="' + youth + '">' + youthTitle + '</a></strong>');
+  });
+
+  it.each([
+    plain + ' Youth Edition', plain + ' – Women’s Edition', plain + ' (Long-Sleeve)',
+    'Women’s ' + plain, 'Long Sleeve ' + plain, '2026 Unknown Jersey',
+  ])('does not guess a shorter or unrelated product from %s', phrase => {
+    expect(renderProductMarkdown('Compare the ' + phrase + '.', {
+      contextualLinks: [shorter], productReferences: [shorter],
+    })).not.toContain('<a ');
+  });
+
+  it('skips competing names and blocks a shorter match inside an unavailable unique name', () => {
+    const source = 'Compare the ' + youthTitle + '.';
+    const competing = { href: product, phrases: [youthTitle], titles: [youthTitle] };
+    expect(renderProductMarkdown(source, { productReferences: [shorter, youthReference, competing] })).not.toContain('<a ');
+    expect(renderProductMarkdown(source, { productReferences: [shorter], blockedProductReferences: [youthTitle] }))
+      .not.toContain('<a ');
+  });
+
+  it.each([1, 2, 3, 4, 5, 6])('treats Markdown and HTML h%s as the same commercial boundary', level => {
+    const references = { contextualLinks: [shorter], productReferences: [shorter] };
+    const compare = 'Compare the ' + plain + '.';
+    const html = '#'.repeat(level) + ' Wholesale **Pricing**\n\n';
+    const rich = '<h' + level + ' class="title"><em>Wholesale</em>&nbsp;Pricing</h' + level + '>\n\n';
+    for (const heading of [html, rich]) {
+      expect(renderProductMarkdown(heading + compare, references)).not.toContain('<a ');
+      expect(renderProductMarkdown(compare + '\n\n' + heading + compare, references).match(/<a /g)).toHaveLength(1);
+    }
+  });
+
+  it('emits one terminal period even if the comparison suffix already contains punctuation', () => {
+    const productComparison = { href: product, when: 'pale collar', prefix: 'The ', anchor: 'slate jersey', suffix: ' has a navy collar.. ' };
+    const html = renderProductMarkdown('This shirt has a pale collar.', { productComparison });
+    expect(html).toContain('>slate jersey</a> has a navy collar.</p>');
+    expect(html).not.toContain('..');
+  });
+
   it('appends a reviewed comparison only inside the matching description paragraph', () => {
     const productComparison = { href: product, when: 'pale collar', prefix: 'For another option, see the ', anchor: 'dark-collar jersey' };
     expect(renderProductMarkdown('This shirt has a pale collar.', { productComparison }))

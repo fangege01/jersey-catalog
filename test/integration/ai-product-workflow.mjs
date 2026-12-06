@@ -752,6 +752,30 @@ try{
   assert.ok(!cards(comparisonPage).includes('/products/fixture-indigo'));
   assert.match(bodyHtml(comparisonPage), /href="[^"]+\/products\/fixture-indigo">2025 Argentina Indigo Goalkeeper Jersey<\/a>/);
   assert.doesNotMatch(bodyHtml(comparisonPage), /href="[^"]*(?:fixture-scarlet|zip-comparison-mint-goalkeeper)/);
+  const youthTitle = '2025 Argentina Indigo Goalkeeper Jersey Youth Edition';
+  const youthSlug = 'fixture-indigo-youth';
+  await insertRelated(youthTitle, youthSlug, 'prod_ctxyouthy', 1, category.id, 'Argentina', 2025, 'Goalkeeper Jersey');
+  const editComparison = async (description) => {
+    assert.equal((await post(comparisonApi, { ...linkingFields, name: compareName, slug: compareSlug, description,
+      seo_title: compareName, meta_description: comparisonPreview.metaDescription,
+    })).headers.get('location'), '/admin/products');
+    return bodyHtml(await detailHtml(compareSlug));
+  };
+  const youthCompare = 'Compare the ' + youthTitle + ' for a youth option.';
+  const youthBody = await editComparison(youthCompare);
+  assert.match(youthBody, /href="[^"]+\/products\/fixture-indigo-youth">2025 Argentina Indigo Goalkeeper Jersey Youth Edition<\/a>/);
+  assert.doesNotMatch(youthBody, /href="[^"]*\/fixture-indigo"/);
+  for (const heading of ['## Shipping and Payment', '<h2>Shipping and Payment</h2>']) {
+    assert.doesNotMatch(await editComparison(heading + '\n\n' + youthCompare), /<a\b/);
+  }
+  const renamedYouth = youthSlug + '-updated';
+  await db.prepare('UPDATE products SET slug=? WHERE slug=?').bind(renamedYouth, youthSlug).run();
+  assert.equal((await request('/products/' + youthSlug)).status,301);
+  assert.match(await editComparison(youthCompare), new RegExp('/products/' + renamedYouth + '"'));
+  await db.prepare('UPDATE products SET active=0 WHERE slug=?').bind(renamedYouth).run();
+  await detailHtml(renamedYouth,404);
+  assert.doesNotMatch(bodyHtml(await detailHtml(compareSlug)), /<a\b/);
+  assert.match(await editComparison(comparisonBody), /href="[^"]+\/products\/fixture-indigo"/);
   await db.prepare("UPDATE products SET active=0 WHERE slug='fixture-indigo'").run();
   await detailHtml('fixture-indigo',404);
   assert.doesNotMatch(bodyHtml(await detailHtml(compareSlug)),/href="[^"]*fixture-indigo/);
