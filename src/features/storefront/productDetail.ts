@@ -27,6 +27,7 @@ import { readProductDetailSections } from '../products/detailSections';
 import { releaseYearFromTitle } from '../products/releaseYear';
 import type { ProductTranslationCopy } from '../i18n/productPublication';
 import { contextualProductLinks, indexableLinkCategory, loadProductInternalLinks } from './productInternalLinks';
+import { loadContextualProductTargets } from './productContextualTargets';
 import { productDetailPath } from '../products/slug';
 import type {
   ProductDetailModel,
@@ -120,13 +121,15 @@ export async function loadProductDetail(
   const indexableLocale = isIndexableStorefrontLocale(options.locale ?? 'en');
   // Independent once the product is known. Run together so an uncached render
   // pays one concurrent wait instead of a serial chain.
-  const [categories, storedRelated, variants, extras, gallery, internalLinks] = await Promise.all([
+  const [categories, storedRelated, variants, extras, gallery, internalLinks, contextualTargets] = await Promise.all([
     visibleProductCategories(db, product.id),
     automaticLinks ? [] : getRelatedStored(product, RELATED_TARGET),
     listVariants(db, product.id),
     listExtras(db, product.id),
     listProductImages(db, product.id),
     automaticLinks ? loadProductInternalLinks(db, product.id, options.origin) : null,
+    automaticLinks && indexableLocale && product.description
+      ? loadContextualProductTargets(db, product, product.description, options.origin) : {},
   ]);
 
   const semantic = storedRelated ?? [];
@@ -260,6 +263,7 @@ export async function loadProductDetail(
     ? withoutWholesaleDescription(descriptionSource) : descriptionSource;
   const descriptionHtml = detailDescription ? renderProductMarkdown(detailDescription, {
     ...markdownOptions,
+    ...contextualTargets,
     contextualLinks: internalLinks && indexableLocale
       ? contextualProductLinks(internalLinks, [...linkedCategories, ...lineage], options.origin) : undefined,
   }) : null;

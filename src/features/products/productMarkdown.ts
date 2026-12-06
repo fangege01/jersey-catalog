@@ -4,7 +4,7 @@ import sanitize from 'sanitize-html';
 import { renderMarkdown, type RenderOptions } from '../pages/markdown.ts';
 import { checklistPrefixLength, hasRichProductFormat, productMarkdownSource, richProductValue, safeProductLink } from './richFormat.ts';
 import { configureProductMarkdown, productChecklist } from './productMarkdownRules.ts';
-import { addProductContextualLinks, type ContextualProductLink } from './contextualLinks';
+import { addProductContextualLinks, type ContextualProductLink, type ProductComparison } from './contextualLinks';
 
 const h2 = () => ({ tagName: 'h2', attribs: {} });
 const h3 = () => ({ tagName: 'h3', attribs: {} });
@@ -42,11 +42,14 @@ function safeCellSpan(tagName: string, attrs: Record<string, string>) {
 
 export function renderProductMarkdown(
   value: string,
-  options: RenderOptions & { breaks?: boolean; contextualLinks?: ContextualProductLink[] } = {},
+  options: RenderOptions & {
+    breaks?: boolean; contextualLinks?: ContextualProductLink[];
+    productReferences?: ContextualProductLink[]; productComparison?: ProductComparison; blockedProductReferences?: string[];
+  } = {},
 ): string {
   return sanitize(renderMarkdown(productMarkdownSource(value), options, md => {
     configureProductMarkdown(md, { html: true, breaks: !!options.breaks });
-    if (options.contextualLinks) addProductContextualLinks(md, options.contextualLinks);
+    addProductContextualLinks(md, options.contextualLinks ?? [], options.productReferences, options.productComparison, options.blockedProductReferences);
   }), safeHtml);
 }
 
