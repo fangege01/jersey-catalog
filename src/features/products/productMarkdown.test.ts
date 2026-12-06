@@ -38,6 +38,24 @@ describe('automatic product links', () => {
     const html = renderProductMarkdown('Compare Slate Goalkeeper Jersey with Slate (Goalkeeper) Jersey.', options);
     expect(html).toContain('Compare Slate Goalkeeper Jersey with <a href="' + product + '">Slate (Goalkeeper) Jersey</a>.');
   });
+
+  it('uses an original cross-reference without linking the same words in an unrelated sentence', () => {
+    const phrases = [{ href: product, phrases: ['2026 Slate Jersey'] }];
+    const source = 'Compare the trim. The 2026 Slate Jersey has a dark collar.\n\nCompare the 2026 Slate Jersey for a darker option.';
+    const html = renderProductMarkdown(source, { productReferences: phrases });
+    expect(html).toContain('The 2026 Slate Jersey has a dark collar.');
+    expect(html).toContain('Compare the <a href="' + product + '">2026 Slate Jersey</a>');
+  });
+
+  it('appends a reviewed comparison only inside the matching description paragraph', () => {
+    const productComparison = { href: product, when: 'pale collar', prefix: 'For another option, see the ', anchor: 'dark-collar jersey' };
+    expect(renderProductMarkdown('This shirt has a pale collar.', { productComparison }))
+      .toContain('This shirt has a pale collar. For another option, see the <a href="' + product + '">dark-collar jersey</a>.');
+    expect(renderProductMarkdown('## Shipping\n\nThis shirt has a pale collar.', { productComparison })).not.toContain('<a ');
+    expect(renderProductMarkdown('The collar is now gold.', { productComparison })).not.toContain('<a ');
+    expect(renderProductMarkdown('This shirt has a pale collar. [Related kit](/products/old-slug).', { productComparison }))
+      .not.toContain(product);
+  });
 });
 import { richProductValue, safeProductLink } from './richFormat';
 import { pastedMarkdown } from './richPaste';

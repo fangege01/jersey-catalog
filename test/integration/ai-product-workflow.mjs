@@ -720,6 +720,42 @@ try{
   assert.deepEqual(cards(await detailHtml(renamed)),['/products/fixture-for-removal']);
   await db.prepare('DELETE FROM products WHERE slug=?').bind('fixture-for-removal').run();
   assert.deepEqual(cards(await detailHtml(renamed)),[]);
+  const indigo = '2025 Argentina Indigo Goalkeeper Player Version Jersey';
+  await insertRelated(indigo,'fixture-indigo','prod_ctxindigo',1,category.id,'Argentina',2025,'Goalkeeper Jersey');
+  await insertRelated('2026 Argentina Scarlet Goalkeeper Jersey','fixture-scarlet','prod_ctxscarlet',0,category.id,'Argentina',2026,'Goalkeeper Jersey');
+  for (let index = 0; index < 5; index++) {
+    await insertRelated('2026 Argentina Training Match Goalkeeper '+index,'fixture-slot-'+index,'prod_ctxslot0'+index,
+      1,category.id,'Argentina',2026,'Goalkeeper Jersey');
+  }
+  const compareSlug = 'zip-comparison-mint-goalkeeper';
+  const compareName = '2026 Argentina Mint Goalkeeper Jersey';
+  const comparisonBody = 'Compare the 2025 Argentina Indigo Goalkeeper Jersey for another color. Also consider the 2026 Argentina Scarlet Goalkeeper Jersey.';
+  const comparisonZip = zipProductPackage(packageContents({
+    id:compareSlug, slug:compareSlug, name:compareName, category:categoryName, team:'Argentina',
+    productType:'Goalkeeper Jersey', source:'https://example.com/jerseys/'+compareSlug, altCount:1,
+    description:comparisonBody, metaDescription:'A mint Argentina goalkeeper shirt for comparison testing.',
+    seoTitle:compareName, links:[],
+  }));
+  const comparisonPreview = await (await packRequest('preview',comparisonZip)).json();
+  assert.equal((await packRequest('confirm',comparisonZip,{checksum:comparisonPreview.checksum,amounts:['16','14','12','10']})).status,201);
+  const comparisonDraft = await db.prepare('SELECT * FROM products WHERE slug=?').bind(compareSlug).first();
+  await detailHtml(compareSlug,404);
+  const comparisonApi = '/api/admin/products/'+comparisonDraft.public_id;
+  const comparisonImage = new FormData();
+  comparisonImage.set('_action','add');
+  comparisonImage.append('images',new File([jpgLike],'1.webp',{type:'image/webp'}));
+  assert.doesNotMatch((await post(comparisonApi+'/images',comparisonImage)).headers.get('location'),/error=/);
+  assert.equal((await post(comparisonApi,{...linkingFields, name:compareName, slug:compareSlug,
+    description:comparisonDraft.description,seo_title:compareName,meta_description:comparisonPreview.metaDescription})).headers.get('location'),'/admin/products');
+  const comparisonPage = await detailHtml(compareSlug);
+  assert.equal(cards(comparisonPage).length,4);
+  assert.ok(!cards(comparisonPage).includes('/products/fixture-indigo'));
+  assert.match(bodyHtml(comparisonPage), /href="[^"]+\/products\/fixture-indigo">2025 Argentina Indigo Goalkeeper Jersey<\/a>/);
+  assert.doesNotMatch(bodyHtml(comparisonPage), /href="[^"]*(?:fixture-scarlet|zip-comparison-mint-goalkeeper)/);
+  await db.prepare("UPDATE products SET active=0 WHERE slug='fixture-indigo'").run();
+  await detailHtml('fixture-indigo',404);
+  assert.doesNotMatch(bodyHtml(await detailHtml(compareSlug)),/href="[^"]*fixture-indigo/);
+  console.log('Contextual ZIP links passed without hints: outside-card target, natural alias, draft exclusion and unpublish.');
   console.log('SEO links ZIP passed: draft, canonical hints, reciprocal links, taxonomy edit, rename, noindex, unpublish and removal.');
   console.log('AI workflow passed: link jobs, package preview, duplicate rejection, price mapping, and eleven automatically saved ALTs.');
 }finally{
