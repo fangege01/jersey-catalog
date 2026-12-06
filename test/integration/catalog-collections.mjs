@@ -328,6 +328,8 @@ try {
     ['training-vest', 'Training Vest', 'Sleeveless', 'Argentina'],
     ['special-football', 'Special Edition Football Jersey', 'Long Sleeve', 'Argentina'],
     ['special-edition', 'Special Edition Jersey', 'Long sleeve', 'Argentina'],
+    ['dark-edition', 'Dark Edition Jersey', 'Long sleeve', 'Argentina'],
+    ['anniversary', 'Anniversary Jersey', 'Short Sleeve', 'Argentina'],
     ['world-cup-special', 'World Cup Special Edition Jersey', 'Short Sleeve', 'Argentina'],
   ];
   const facetInsert = db.prepare(`INSERT INTO products
@@ -335,6 +337,10 @@ try {
     VALUES (?,?,1000,1,?,?,?,?,?)`);
   await db.batch(facetFixtures.map(([slug, type, sleeve, team], index) =>
     facetInsert.bind('Facet alias ' + slug, 'facet-alias-' + slug, 'prod_faceta' + index, child.id, team, type, sleeve)));
+  const reviewedSlug = 'reviewed-legacy-away-jersey';
+  const reviewedId = 'prod_b5trzqhsmc';
+  await facetInsert.bind('Reviewed legacy product', reviewedSlug, reviewedId, child.id, 'Argentina',
+    'Special Edition Football Jersey', 'Short Sleeve').run();
   const optionsFor = (body, name) => {
     const select = body.match(new RegExp('<select\\b[^>]*\\bname="' + name + '"[^>]*>([\\s\\S]*?)</select>'))?.[1] ?? '';
     return [...select.matchAll(/<option\b[^>]*\bvalue="([^"]*)"[^>]*>/g)].map(match => match[1]);
@@ -344,24 +350,46 @@ try {
     assert.deepEqual(optionsFor(page, 'sleeve'), ['', 'Long sleeve', 'Short sleeve', 'Sleeveless']);
     assert.equal(optionsFor(page, 'team').filter(team => team.toLowerCase() === 'argentina').length, 1);
     const types = optionsFor(page, 'type');
-    for (const type of ['Training Jersey', 'Training Vest', 'Special Edition Jersey', 'World Cup Special Edition Jersey']) {
+    for (const type of ['training-shirt', 'training-vest', 'special-edition-jersey', 'anniversary-edition-jersey', 'world-cup-special-edition-jersey']) {
       assert.equal(types.filter(value => value === type).length, 1);
     }
-    assert.ok(!types.includes('Training Shirt') && !types.includes('Special Edition Football Jersey'));
+    assert.ok(!types.includes('Training Shirt') && !types.includes('Special Edition Football Jersey') && !types.includes('dark-edition-jersey'));
+    assert.ok(!types.includes('third-jersey') && !types.includes('training-apparel') && !types.includes('training-jacket'));
+    assert.match(page, path.startsWith('/zh') ? /<optgroup\b[^>]*\blabel="训练服"/ : /<optgroup\b[^>]*\blabel="Training Wear"/);
     assert.doesNotMatch(page, /<select\b[^>]*\bname="tag"/);
-    for (const type of ['Training Jersey', 'Training Shirt']) {
+    for (const type of ['Training Jersey', 'Training Shirt', 'training-shirt']) {
       const matched = await html(path + '?' + new URLSearchParams({ type, sleeve: 'Short Sleeve', team: 'ARGENTINA' }));
       assert.match(matched, /facet-alias-training-jersey/);
       assert.match(matched, /facet-alias-training-shirt/);
       assert.doesNotMatch(matched, /facet-alias-training-vest/);
-      assert.match(matched, /<option\b[^>]*\bvalue="Training Jersey"[^>]*\bselected\b/);
+      assert.match(matched, /<option\b[^>]*\bvalue="training-shirt"[^>]*\bselected\b/);
     }
     const special = await html(path + '?type=Special+Edition+Jersey');
     assert.match(special, /facet-alias-special-football/);
     assert.match(special, /facet-alias-special-edition/);
+    assert.match(special, /facet-alias-dark-edition/);
     assert.doesNotMatch(special, /facet-alias-world-cup-special/);
+    assert.doesNotMatch(special, /reviewed-legacy-away-jersey/);
+    assert.match(await html(path + '?type=away-jersey'), /reviewed-legacy-away-jersey/);
+    assert.match(await html(path + '?type=Dark+Edition+Jersey'), /facet-alias-dark-edition/);
+    assert.match(await html(path + '?type=Anniversary+Jersey'), /facet-alias-anniversary/);
   }
   assert.equal((await db.prepare("SELECT sleeve_type FROM products WHERE slug='facet-alias-training-jersey'").first()).sleeve_type, 'Short Sleeve');
+  const reviewedEditor = await html('/admin/products/' + reviewedId + '/edit');
+  const selectedType = reviewedEditor.match(/<option\b[^>]*value="([^"]+)" selected>\s*客场球衣（Away Jersey）/);
+  assert.equal(selectedType?.[1], 'Away Jersey');
+  assert.equal(await resultLocation('/api/admin/products/' + reviewedId, {
+    ...data, name: 'Reviewed legacy product', slug: reviewedSlug, product_type: selectedType[1],
+  }), '/admin/products');
+  assert.equal(await db.prepare('SELECT product_type FROM products WHERE public_id=?').bind(reviewedId).first('product_type'), 'Away Jersey');
+  assert.match(await html('/admin/products/' + reviewedId + '/edit'), /value="Away Jersey" selected>\s*客场球衣（Away Jersey）/);
+  assert.match(await html('/products?type=away-jersey'), /reviewed-legacy-away-jersey/);
+  assert.equal(await resultLocation('/api/admin/products/' + reviewedId, {
+    ...data, name: 'Reviewed legacy product', slug: reviewedSlug, product_type: 'Home Jersey',
+  }), '/admin/products');
+  assert.match(await html('/products?type=home-jersey'), /reviewed-legacy-away-jersey/);
+  assert.doesNotMatch(await html('/products?type=away-jersey'), /reviewed-legacy-away-jersey/);
+  assert.equal(await resultLocation('/api/admin/products/' + reviewedId, { _action: 'delete' }), '/admin/products');
   await db.batch(facetFixtures.map(([slug]) => db.prepare('DELETE FROM products WHERE slug=?').bind('facet-alias-' + slug)));
 
   const addShirts = (start, count) => db.batch(Array.from({ length: count }, (_, index) => {

@@ -14,6 +14,7 @@ import { isProductSlugConflict } from '../../../features/products/seo';
 import { wholesaleFields } from '../../../features/products/wholesale';
 import { defaultProductDetailCopy } from '../../../features/products/detailSections';
 import { parseProductTaxonomy } from '../../../features/categories/productTaxonomy';
+import { productTypeId } from '../../../features/categories/productTypes';
 
 export const POST:APIRoute=async ({request,url})=>{
   const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -71,6 +72,7 @@ export const POST:APIRoute=async ({request,url})=>{
       }
       return json({name:data.name,description:data.description,seoTitle:data.seoTitle,metaDescription:data.metaDescription,slug:data.slug,
         category:data.category,subcategory:data.subcategory,missingCategory,suggestion,checksum:data.checksum,tiers:data.tiers,amounts:data.amounts,
+        productType:data.type,productTypeNeedsReview:!!data.type&&!productTypeId(data.type),
         mappingRequired:data.mappingRequired,altCount:data.alts.length,score:data.quality.total_score});
     }
     const options=JSON.parse(request.headers.get('x-fxf-confirm')??'null') as {checksum?:string;amounts?:unknown[];map?:boolean;category?:boolean;categoryChoice?:{root?:string;child?:string}}|null;

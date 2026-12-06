@@ -9,6 +9,7 @@ import { DETAIL_SECTION_LIMIT, defaultProductDetailCopy, detailSectionFields, de
 import { MIN_RELEASE_YEAR, MAX_RELEASE_YEAR, releaseYearFromTitle } from './releaseYear';
 import { defaultProductMeta, importedProductSeo } from './seo';
 import { KEEP_LEGACY_CATEGORY, readProductTags } from '../categories/productTaxonomy';
+import { groupedProductTypes, productTypeFacetExpression, productTypeId } from '../categories/productTypes';
 import { publicOrigin } from '../http/origin';
 import { env } from 'cloudflare:workers';
 import ProductRichEditor from './ProductRichEditor.astro';
@@ -57,6 +58,17 @@ const legacyCategory = !!product?.catalog_category_id && (!savedCategory || save
 const primaryCategory = legacyCategory ? undefined : categoryOptions.find(item => item.depth === 0 && item.id === primaryId);
 const hasSubcategories = !!primaryCategory && categoryOptions.some(item => item.depth === 1 && item.parent_id === primaryCategory.id);
 const catalogOnly = getConfig().features.catalogOnly;
+const savedType = product?.product_type ?? '';
+const legacyTypeId = productTypeId(savedType);
+const savedTypeId = productTypeId(savedType, product?.public_id);
+const hasReviewedType = !!savedTypeId && savedTypeId !== legacyTypeId;
+const liveTypes = catalogOnly ? await env.DB.prepare(
+  `SELECT DISTINCT ${productTypeFacetExpression} AS type FROM products p WHERE p.active = 1`,
+).all<{ type: string | null }>() : null;
+const typeGroups = groupedProductTypes(new Set([
+  ...(liveTypes?.results.flatMap(row => row.type ?? []) ?? []),
+  ...(savedTypeId ? [savedTypeId] : []),
+]), true);
 // New products default to the store currency; edits keep their own.
 const defaultCurrency = product?.currency ?? getConfig().currency;
 const priceDecimals = currencyDecimals(defaultCurrency);
@@ -289,14 +301,28 @@ const inputClass =
     <legend class="px-2 font-medium">商品属性</legend>
     <p class="mb-3 text-xs text-muted">用于商品筛选。例如球队、球员版、球迷版和长短袖。赛季使用上方的商品年份。</p>
     <div class="grid gap-3 sm:grid-cols-2">
-        {[
-          ['team', '球队 / 俱乐部（Team / Club）', product?.team],
-          ['product_type', '商品类型（Product Type）', product?.product_type],
-        ].map(([name, label, value]) => (
-          <label class="text-sm">{label}
-            <input name={name} value={value ?? ''} maxlength="80" class={inputClass} />
-          </label>
-        ))}
+        <label class="text-sm">球队 / 俱乐部（Team / Club）
+          <input name="team" value={product?.team ?? ''} maxlength="80" class={inputClass} />
+        </label>
+        <label class="text-sm">商品类型（Product Type）
+          {catalogOnly ? (
+            <select name="product_type" class={inputClass}>
+              <option value="" selected={!savedType}>未设置</option>
+              {typeGroups.map(group => (
+                <optgroup label={group.zh}>
+                  {group.options.map(option => (
+                    <option value={option.id === savedTypeId && !hasReviewedType ? savedType : option.label} selected={option.id === savedTypeId}>
+                      {option.zh}（{option.label}）
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              {savedType && !savedTypeId && <option value={savedType} selected>{savedType}（原有值）</option>}
+            </select>
+          ) : <input name="product_type" value={savedType} maxlength="80" class={inputClass} />}
+          {catalogOnly && hasReviewedType && <span class="text-xs text-muted">已核对历史商品类型。保存时将写入当前所选的标准类型。</span>}
+          {catalogOnly && savedType && !savedTypeId && <span class="text-xs text-muted">原商品类型未收录，请人工核对并选择标准类型。保存时可保留原值。</span>}
+        </label>
         <label class="text-sm">袖型 / 款式
           <select name="sleeve_type" class={inputClass}>
             <option value="" selected={!savedStyle}>未设置</option>

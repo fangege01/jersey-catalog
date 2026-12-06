@@ -4,6 +4,7 @@ import { orderByClause, parseStoreSortQuery } from '../products/sort';
 import type { Product } from '../products/db';
 import { MAX_PUBLIC_PAGE, PUBLIC_PRODUCT_PAGE_SIZE, queryHref, requestedPage } from '../../pagination';
 import { translatedPath, type StoreLocale } from '../i18n/locale';
+import { productTypeFacetExpression, productTypeId, productTypeIds } from './productTypes';
 
 const columns = { team: 'team', year: 'release_year', type: 'product_type', sleeve: 'sleeve_type', tag: 'product_tags' } as const;
 export const collectionFacets = Object.keys(columns) as (keyof typeof columns)[];
@@ -12,10 +13,6 @@ export type Filters = Partial<Record<Facet, string>>;
 type VisibleFacet = Exclude<Facet, 'tag'>;
 const visibleFacets = ['team', 'year', 'type', 'sleeve'] as const satisfies readonly VisibleFacet[];
 const aliases: Partial<Record<VisibleFacet, ReadonlyMap<string, string>>> = {
-  type: new Map([
-    ['training jersey', 'Training Jersey'], ['training shirt', 'Training Jersey'],
-    ['special edition jersey', 'Special Edition Jersey'], ['special edition football jersey', 'Special Edition Jersey'],
-  ]),
   sleeve: new Map([
     ['short sleeve', 'Short sleeve'], ['short sleeves', 'Short sleeve'], ['short-sleeve', 'Short sleeve'],
     ['long sleeve', 'Long sleeve'], ['long sleeves', 'Long sleeve'], ['long-sleeve', 'Long sleeve'],
@@ -27,6 +24,7 @@ const aliases: Partial<Record<VisibleFacet, ReadonlyMap<string, string>>> = {
 const fold = (value: string) => value.replace(/[A-Z]/g, letter => letter.toLowerCase());
 
 function facetExpression(key: VisibleFacet): string {
+  if (key === 'type') return productTypeFacetExpression;
   const value = `TRIM(CAST(p.${columns[key]} AS TEXT))`;
   const names = aliases[key];
   if (!names) return value;
@@ -41,6 +39,7 @@ function parseValue(key: Facet, raw: string | null): string | undefined {
   if (key === 'year') return /^(?:19|20)\d{2}$/u.test(value) ? value : undefined;
   const limit = key === 'tag' ? 60 : 80;
   if (value.length > limit || !/^[\p{L}\p{N}\p{M}\p{P} +]+$/u.test(value)) return;
+  if (key === 'type') return productTypeId(value) ?? value;
   return key === 'tag' ? value : aliases[key]?.get(fold(value)) ?? value;
 }
 
@@ -139,9 +138,10 @@ export async function loadCollectionProducts(
   const optionStatements = visibleFacets.map((key) => {
     const value = facetExpression(key);
     const order = key === 'year' ? 'CAST(value AS INTEGER) DESC' : 'value COLLATE NOCASE';
+    const supported = key === 'type' ? ` AND ${value} IN (${productTypeIds.map(() => '?').join(',')})` : '';
     return db.prepare(`${choices.prefix} SELECT MIN(${value}) AS value
-      FROM products p WHERE ${choices.where} AND ${value} IS NOT NULL AND ${value} <> ''
-      GROUP BY ${value} COLLATE NOCASE ORDER BY ${order} LIMIT 120`).bind(...choices.values);
+      FROM products p WHERE ${choices.where} AND ${value} IS NOT NULL AND ${value} <> ''${supported}
+      GROUP BY ${value} COLLATE NOCASE ORDER BY ${order} LIMIT 120`).bind(...choices.values, ...(key === 'type' ? productTypeIds : []));
   });
   const [counts, ...options] = await db.batch<{ total?: number; value?: string }>([countStmt, ...optionStatements]);
   const total = counts.results[0]?.total ?? 0;

@@ -2,6 +2,7 @@
 import type { loadCollectionProducts } from './collections';
 import { display, localizedHref, type StoreLocale } from '../i18n/locale';
 import { queryHref } from '../../pagination';
+import { groupedProductTypes } from './productTypes';
 
 interface Props {
   base: string;
@@ -33,8 +34,14 @@ const target = localizedHref(base, locale);
         <label>{labels[facet.key]}
           <select name={facet.key}>
             <option value="">{t('All', '全部')}</option>
-            {facet.value && !facet.choices.includes(facet.value) && <option value={facet.value} selected>{facet.value}</option>}
-            {facet.choices.map((value) => <option value={value} selected={value === facet.value}>{value}</option>)}
+            {facet.value && !facet.choices.includes(facet.value) && <option value={facet.value} selected hidden={facet.key === 'type'}>{facet.value}</option>}
+            {facet.key === 'type' ? groupedProductTypes(new Set(facet.choices)).map(group => (
+              <optgroup label={t(group.label, group.zh)}>
+                {group.options.map(option => (
+                  <option value={option.id} selected={option.id === facet.value}>{t(option.label, option.zh)}</option>
+                ))}
+              </optgroup>
+            )) : facet.choices.map((value) => <option value={value} selected={value === facet.value}>{value}</option>)}
           </select>
         </label>
       ))}
