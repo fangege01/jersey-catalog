@@ -32,28 +32,56 @@ export function trafficLabel(value: unknown): string {
     : '';
 }
 
+export const aiSources = {
+  ChatGPT: ['chatgpt.com', 'www.chatgpt.com', 'chat.openai.com', 'chatgpt'],
+  Claude: ['claude.ai', 'www.claude.ai', 'claude'],
+  Gemini: ['gemini.google.com', 'gemini'],
+  Grok: ['grok.com', 'www.grok.com', 'grok'],
+  Perplexity: ['perplexity.ai', 'www.perplexity.ai', 'perplexity'],
+  Copilot: ['copilot.microsoft.com', 'copilot'],
+} as const;
+
+const aiTags = new Set<string>(Object.values(aiSources).flat());
+const aiHosts = new Set([...aiTags].filter(source => source.includes('.')));
+const searchHosts: ReadonlyMap<string, string> = new Map([
+  ['bing.com', 'bing.com'], ['www.bing.com', 'bing.com'],
+  ['search.yahoo.com', 'yahoo.com'], ['www.yahoo.com', 'yahoo.com'], ['yahoo.com', 'yahoo.com'],
+  ['duckduckgo.com', 'duckduckgo.com'], ['www.duckduckgo.com', 'duckduckgo.com'],
+  ['baidu.com', 'baidu.com'], ['www.baidu.com', 'baidu.com'], ['m.baidu.com', 'baidu.com'],
+  ['yandex.com', 'yandex.com'], ['www.yandex.com', 'yandex.com'],
+  ['yandex.ru', 'yandex.ru'], ['www.yandex.ru', 'yandex.ru'], ['ya.ru', 'yandex.ru'],
+]);
+
+function searchSource(host: string): string | undefined {
+  return searchHosts.get(host) ??
+    host.match(/^(?:www\.)?(google\.(?:com|[a-z]{2}|(?:co|com)\.[a-z]{2}))$/)?.[1];
+}
+
 export function attribution(data: Record<string, unknown>): { channel: Channel; source: string } {
-  const source = trafficLabel(data.source).toLowerCase();
+  const tag = typeof data.source === 'string' ? data.source.trim().toLowerCase() : '';
+  const source = trafficLabel(tag);
   const medium = trafficLabel(data.medium).toLowerCase();
   const referrer = typeof data.referrer === 'string' && /^[a-z0-9.-]{1,120}$/i.test(data.referrer)
     ? data.referrer.toLowerCase()
     : '';
-  const isHost = (domain: string) => referrer === domain || referrer.endsWith('.' + domain);
-  const search = referrer.match(/^(?:[a-z0-9-]+\.)?(google\.(?:com|[a-z]{2}|(?:co|com)\.[a-z]{2})|bing\.com|duckduckgo\.com|yahoo\.com|baidu\.com)$/);
   if (/^(cpc|ppc|paid[-_ ]?(search|social)?|display|cpm)$/.test(medium) || data.adClick === true) {
     return { channel: 'paid', source: source || referrer || 'ad' };
   }
-  if (['chatgpt.com', 'perplexity.ai', 'claude.ai', 'gemini.google.com', 'copilot.microsoft.com'].some(isHost) ||
-      /^(chatgpt|perplexity|claude|gemini|copilot)$/.test(source)) {
-    return { channel: 'ai', source: source || referrer };
-  }
-  if (medium === 'organic' || search) return { channel: 'organic', source: source || search?.[1] || referrer };
+  if (aiTags.has(tag)) return { channel: 'ai', source: tag };
+  if (aiHosts.has(referrer)) return { channel: 'ai', source: referrer };
+  const search = searchSource(referrer);
+  if (medium === 'organic' || search) return { channel: 'organic', source: search || source || referrer };
   if (medium === 'social' || /^(facebook|instagram|tiktok|twitter|x)$/.test(source) ||
-      ['facebook.com', 'instagram.com', 'tiktok.com', 't.co', 'x.com'].some(isHost)) {
+      ['facebook.com', 'instagram.com', 'tiktok.com', 't.co', 'x.com']
+        .some(host => referrer === host || referrer.endsWith('.' + host))) {
     return { channel: 'social', source: source || referrer || 'social' };
   }
   if (source || referrer) return { channel: 'referral', source: source || referrer };
   return { channel: 'direct', source: '' };
+}
+
+export function isAutomatedTraffic(userAgent: string): boolean {
+  return /bot\b|spider|crawler|slurp|headlesschrome|chatgpt-user|claude-user|perplexity-user/i.test(userAgent);
 }
 
 export function deviceInfo(userAgent: string) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attribution, isTrafficPath, trafficLabel } from './events';
+import { attribution, isAutomatedTraffic, isTrafficPath, trafficLabel } from './events';
 import { parseAdPixels, storedAdPixels } from './pixelSettings';
 import { readTrafficFilters } from './report';
 import { trafficPeriod } from './period';
@@ -17,6 +17,49 @@ describe('traffic collection', () => {
     expect(attribution({ referrer: 'chatgpt.com' }).channel).toBe('ai');
     expect(attribution({ referrer: 'chatgpt.com.example.net' }).channel).toBe('referral');
     expect(attribution({}).channel).toBe('direct');
+  });
+
+
+  it.each([
+    [{ referrer: 'WWW.CHATGPT.COM' }, 'ai', 'www.chatgpt.com'],
+    [{ referrer: 'chat.openai.com' }, 'ai', 'chat.openai.com'],
+    [{ source: ' CHATGPT.COM ' }, 'ai', 'chatgpt.com'],
+    [{ source: 'chatgpt' }, 'ai', 'chatgpt'],
+    [{ source: 'newsletter', referrer: 'chatgpt.com' }, 'ai', 'chatgpt.com'],
+    [{ source: 'chatgpt.com', referrer: 'claude.ai' }, 'ai', 'chatgpt.com'],
+    [{ referrer: 'www.claude.ai' }, 'ai', 'www.claude.ai'],
+    [{ source: 'claude.ai' }, 'ai', 'claude.ai'],
+    [{ referrer: 'gemini.google.com' }, 'ai', 'gemini.google.com'],
+    [{ referrer: 'grok.com' }, 'ai', 'grok.com'],
+    [{ source: 'www.grok.com' }, 'ai', 'www.grok.com'],
+    [{ referrer: 'www.perplexity.ai' }, 'ai', 'www.perplexity.ai'],
+    [{ referrer: 'copilot.microsoft.com' }, 'ai', 'copilot.microsoft.com'],
+    [{ referrer: 'other.chatgpt.com' }, 'referral', 'other.chatgpt.com'],
+    [{ referrer: 'chatgpt.com.example.com' }, 'referral', 'chatgpt.com.example.com'],
+    [{ source: 'fake-chatgpt.com' }, 'referral', 'fake-chatgpt.com'],
+    [{ source: 'chatgpt/.com' }, 'referral', 'chatgpt.com'],
+    [{ referrer: 'www.google.com' }, 'organic', 'google.com'],
+    [{ referrer: 'www.google.co.uk' }, 'organic', 'google.co.uk'],
+    [{ referrer: 'bing.com' }, 'organic', 'bing.com'],
+    [{ referrer: 'search.yahoo.com' }, 'organic', 'yahoo.com'],
+    [{ referrer: 'duckduckgo.com' }, 'organic', 'duckduckgo.com'],
+    [{ referrer: 'www.baidu.com' }, 'organic', 'baidu.com'],
+    [{ referrer: 'yandex.ru' }, 'organic', 'yandex.ru'],
+    [{ source: 'google', medium: 'organic' }, 'organic', 'google'],
+    [{ referrer: 'google.com.example.com' }, 'referral', 'google.com.example.com'],
+    [{ referrer: 'mail.google.com' }, 'referral', 'mail.google.com'],
+    [{ source: 'google', medium: 'cpc', referrer: 'chatgpt.com' }, 'paid', 'google'],
+    [{ source: 'chatgpt.com', adClick: true }, 'paid', 'chatgpt.com'],
+    [{ source: 'facebook', medium: 'paid_social' }, 'paid', 'facebook'],
+    [{ referrer: 'x.com' }, 'social', 'x.com'],
+    [{}, 'direct', ''],
+  ])('attributes %j to %s', (signals, channel, source) => {
+    expect(attribution(signals)).toEqual({ channel, source });
+  });
+
+  it.each(['OAI-SearchBot/1.0', 'GPTBot/1.0', 'ClaudeBot/1.0', 'Googlebot/2.1',
+    'ChatGPT-User/1.0', 'HeadlessChrome/1.0'])('excludes automated traffic %s', (ua) => {
+    expect(isAutomatedTraffic(ua)).toBe(true);
   });
 
   it('uses UTC periods and bounds dashboard filters', () => {

@@ -31,7 +31,7 @@ function landingData(path: string) {
   } catch { /* Direct visit. */ }
   return {
     landing: path,
-    source: trafficLabel(current.searchParams.get('utm_source')),
+    source: (current.searchParams.get('utm_source') ?? '').slice(0, 120),
     medium: trafficLabel(current.searchParams.get('utm_medium')),
     campaign: trafficLabel(current.searchParams.get('utm_campaign')),
     content: trafficLabel(current.searchParams.get('utm_content')),
@@ -40,7 +40,7 @@ function landingData(path: string) {
   };
 }
 
-function tracker(path: string) {
+function tracker(path: string, hasConsent: () => boolean) {
   const now = Date.now();
   const visitor = read<{ id: string; started: number }>(localStorage, VISITOR_KEY);
   const known = visitor && now - visitor.started < MONTHS ? visitor : { id: crypto.randomUUID(), started: now };
@@ -59,9 +59,14 @@ function tracker(path: string) {
     const body = new Blob([JSON.stringify({
       ...attribution, path, id: crypto.randomUUID(), visitor: known.id, visit: id, event, consent: true,
     })], { type: 'application/json' });
-    if (!navigator.sendBeacon?.(TRACKING_PATH, body)) {
-      void fetch(TRACKING_PATH, { method: 'POST', body, keepalive: true }).catch(() => {});
-    }
+    const send = () => fetch(TRACKING_PATH, { method: 'POST', body, keepalive: true });
+    // A lost response may follow a successful insert. Retry with the original ID.
+    const retry = () => {
+      if (hasConsent()) void send().catch(() => {});
+    };
+    void send().then(response => {
+      if (response.status === 503) retry();
+    }, retry);
   };
 }
 
@@ -79,12 +84,16 @@ if (controls && panel && preferences && path && !privateSignal && typeof crypto.
   function activate(choice: Consent) {
     active = choice;
     if (choice === 'reject') return;
-    const send = tracker(path!);
+    const hasConsent = () => {
+      const preference = read<{ value: Consent }>(localStorage, CONSENT_KEY)?.value;
+      return active !== 'reject' && preference !== 'reject';
+    };
+    const send = tracker(path!, hasConsent);
     const clickPixels = startPixels(storedAdPixels(controls?.dataset.pixels), choice === 'all', isProductPath(path!));
     send('view');
     document.addEventListener('click', (event) => {
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
-      if (!link || !(link.hasAttribute('data-whatsapp-inquiry') || /^https:\/\/wa\.me\/\d+/.test(link.href))) return;
+      if (!hasConsent() || !link || !(link.hasAttribute('data-whatsapp-inquiry') || /^https:\/\/wa\.me\/\d+/.test(link.href))) return;
       send('whatsapp');
       clickPixels();
     }, { capture: true });
@@ -107,7 +116,10 @@ if (controls && panel && preferences && path && !privateSignal && typeof crypto.
         erase(sessionStorage, VISIT_KEY);
       }
       panel.hidden = true;
-      if (active !== null && active !== value) location.reload();
+      if (active !== null && active !== value) {
+        if (value === 'reject') active = 'reject';
+        location.reload();
+      }
       else if (active === null) activate(value);
     });
   }
