@@ -10,6 +10,7 @@ import Layout from '../layouts/Layout.astro';
 import { getConfig } from '../config';
 import { localizedHref } from '../features/i18n/locale';
 import { readSiteCopy, siteImageKey } from '../features/site-content/copy';
+import { withDisplayImageSizes } from '../features/site-content/displayImage';
 import { orderProductionSteps, readStockPreparation, stockCapabilities } from '../features/site-content/supply';
 import { whatsappInquiryUrl } from '../features/storefront/catalogMode';
 import StoreImage from '../features/storefront/controls/StoreImage.astro';
@@ -26,12 +27,13 @@ const audience = readFactoryAudience(settings?.factoryAudience);
 const audienceCards = audience.enabled ? audience.cards.filter(card => card.enabled) : [];
 const audienceMedia = await factoryAudienceMedia(env.DB, audienceCards);
 const home = localizedHref('/', locale);
+const photoSizes = '(min-width: 74rem) 530px, (min-width: 48rem) calc(48vw - 36px), calc(100vw - 74px)';
 const photo = (key: string | undefined, src: string, alt: string, priority = false): StorefrontImage | null => {
   if (key === '') return null;
-  return key ? buildStorefrontImage(key, alt, {
+  return key ? withDisplayImageSizes(key, buildStorefrontImage(key, alt, {
     baseUrl: getConfig().images.baseUrl, delivery: settings?.imageDelivery,
-    sizes: '(min-width: 768px) 48vw, 92vw', priority,
-  }) : { src, alt, priority };
+    sizes: photoSizes, priority,
+  }), photoSizes) : { src, alt, priority };
 };
 const warehouseKey = settings?.siteImages?.[siteImageKey('factoryWarehouse')];
 const hero = photo(settings?.siteImages?.[siteImageKey('factory')], '/teal/jersey-customization.webp', copy.imageAlt, true);
@@ -84,7 +86,7 @@ const showGallery = galleryItems.length > 0;
     {showGallery && gallery.placement === 'beforeStock' && <FactoryGallery {...galleryProps} />}
 
     {stock.enabled && <section id="warehouse" class:list={['stock-panel', stockPhoto && 'has-supply-photo']} aria-labelledby="stock-title">
-      {stockPhoto && <div class="stock-photo-frame"><StoreImage image={stockPhoto} class="stock-photo" /></div>}
+      {stockPhoto && <div class="stock-photo-frame"><StoreImage image={stockPhoto} class="stock-photo" lowPriority /></div>}
       <div>
         <p class="stock-eyebrow">{copy.stockEyebrow}</p>
         <h2 id="stock-title">{copy.point1Title}</h2>

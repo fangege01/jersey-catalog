@@ -1,0 +1,45 @@
+{
+  "media/cb7a9a73a09e790c9a3a/homepage-jersey-gallery-photo-1.webp": {
+    "sourceWidth": 1254,
+    "variants": {
+      "640": "cb7a9a73a09e790c9a3a-640-5287f96d.webp",
+      "768": "cb7a9a73a09e790c9a3a-768-54641dd8.webp",
+      "1024": "cb7a9a73a09e790c9a3a-1024-2f8f37f7.webp",
+      "1254": "cb7a9a73a09e790c9a3a-1254-c47e5e79.webp"
+    }
+  },
+  "media/b16b6984bca1c97be7f2/homepage-jersey-gallery-photo-2-photo.webp": {
+    "sourceWidth": 1057,
+    "variants": {
+      "640": "b16b6984bca1c97be7f2-640-e2e68a6a.webp",
+      "768": "b16b6984bca1c97be7f2-768-9c1e0e0f.webp",
+      "1024": "b16b6984bca1c97be7f2-1024-1330acba.webp"
+    }
+  },
+  "media/c76dc8b2865f6ebdcb8a/homepage-jersey-gallery-photo-3-photo.webp": {
+    "sourceWidth": 1254,
+    "variants": {
+      "640": "c76dc8b2865f6ebdcb8a-640-1e445104.webp",
+      "768": "c76dc8b2865f6ebdcb8a-768-9368d8f9.webp",
+      "1024": "c76dc8b2865f6ebdcb8a-1024-94d60233.webp"
+    }
+  },
+  "media/4fd11fabdf145bed1846.webp": {
+    "sourceWidth": 1672,
+    "variants": {
+      "480": "4fd11fabdf145bed1846-480-edc1445c.webp",
+      "768": "4fd11fabdf145bed1846-768-42309e76.webp",
+      "1024": "4fd11fabdf145bed1846-1024-388fb983.webp",
+      "1280": "4fd11fabdf145bed1846-1280-b0256ee3.webp",
+      "1672": "4fd11fabdf145bed1846-1672-cc8c3223.webp"
+    }
+  },
+  "media/dbbf7fc84c609101ac35.webp": {
+    "sourceWidth": 1448,
+    "variants": {
+      "480": "dbbf7fc84c609101ac35-480-3ce79666.webp",
+      "768": "dbbf7fc84c609101ac35-768-67c19fab.webp",
+      "1024": "dbbf7fc84c609101ac35-1024-436eaa3d.webp"
+    }
+  }
+}
