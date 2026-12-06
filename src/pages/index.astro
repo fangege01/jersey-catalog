@@ -11,6 +11,7 @@ import { buildStorefrontImage } from '../features/storefront/productCard';
 import { whatsappInquiryUrl } from '../features/storefront/catalogMode';
 import { getConfig } from '../config';
 import { homeHeroSources } from '../features/site-content/homeImage';
+import { withDisplayImageSizes } from '../features/site-content/displayImage';
 import { readSupplyLayout, supplyServices } from '../features/site-content/supply';
 import { hasLegacyCatalogQuery } from '../features/http/legacy-paths';
 import type { StorefrontImage } from '../features/storefront/models';
@@ -32,7 +33,7 @@ if (landing && hasLegacyCatalogQuery(searchParams)) {
 const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, 'home', locale);
 const imageKey = settings?.siteImages?.[siteImageKey('home')];
-const heroSizes = '(max-width: 752px) min(calc(100vw - 50px), 494px), (max-width: 1250px) 45vw, 530px';
+const heroSizes = '(max-width: 47rem) min(calc(100vw - 50px), 494px), min(calc(45vw - 40px), 478px)';
 const heroImage = (key: string, priority: boolean) => {
   const image = buildStorefrontImage(key, copy.heroAlt, {
     baseUrl: getConfig().images.baseUrl,
@@ -40,7 +41,9 @@ const heroImage = (key: string, priority: boolean) => {
     sizes: heroSizes,
     priority,
   });
-  return { ...image, ...homeHeroSources(key, image, heroSizes, landing && !!env.IMAGES) };
+  return withDisplayImageSizes(key, {
+    ...image, ...homeHeroSources(key, image, heroSizes, landing && !!env.IMAGES),
+  }, heroSizes);
 };
 const slides = landing ? (settings?.homeSlides ?? []).map((key, index) => heroImage(key, index === 0)) : [];
 const image = slides[0] ?? (imageKey ? heroImage(imageKey, true) : {
@@ -53,10 +56,10 @@ const aboutCopy = readSiteCopy(settings?.siteContent, 'about', locale);
 const supplyLayout = readSupplyLayout(settings?.supplyLayout);
 const factoryImage = settings?.siteImages?.[siteImageKey('factory')];
 const aboutImage = settings?.siteImages?.[siteImageKey('about')];
-const supplyPhoto = (key: string, alt: string, sizes: string) => buildStorefrontImage(key, alt, {
+const supplyPhoto = (key: string, alt: string, sizes: string) => withDisplayImageSizes(key, buildStorefrontImage(key, alt, {
   baseUrl: getConfig().images.baseUrl, delivery: settings?.imageDelivery, sizes,
-});
-const supplySizes = '(min-width: 75rem) 550px, (min-width: 48rem) 672px, 94vw';
+}), sizes);
+const supplySizes = '(min-width: 75rem) 550px, (min-width: 48rem) 672px, calc(100vw - 2rem)';
 let supplyMainPhoto: StorefrontImage | null = null;
 if (landing && factoryImage !== '') {
   if (factoryImage) supplyMainPhoto = supplyPhoto(factoryImage, supplyCopy.imageAlt, supplySizes);

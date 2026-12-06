@@ -15,9 +15,10 @@ interface Props {
   class?: string;
   /** Fade the bitmap over its frame once loaded. Ignored for priority images. */
   fade?: boolean;
+  lowPriority?: boolean;
 }
 
-const { image, class: className = '', fade = false } = Astro.props;
+const { image, class: className = '', fade = false, lowPriority = false } = Astro.props;
 ---
 
 {/* width/height are a square (1:1) aspect hint to reserve space (no CLS) — the
@@ -38,7 +39,7 @@ const { image, class: className = '', fade = false } = Astro.props;
   width="600"
   height="600"
   loading={image.priority ? 'eager' : 'lazy'}
-  fetchpriority={image.priority ? 'high' : 'auto'}
+  fetchpriority={image.priority ? 'high' : lowPriority ? 'low' : 'auto'}
   decoding="async"
   sizes={image.sizes}
   data-image-fade={fade && !image.priority ? '' : undefined}

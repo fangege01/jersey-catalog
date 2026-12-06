@@ -160,7 +160,7 @@ const supplyIcons: Record<string, string> = {
       <p class="supply-intro">{copy.supplyText}</p>
     </header>
     {supply.photo && <div class="supply-photo">
-      <StoreImage image={supply.photo} class="supply-main-photo" />
+      <StoreImage image={supply.photo} class="supply-main-photo" lowPriority />
     </div>}
     <div class="supply-details">
       {supply.services.length > 0 && <ul class="supply-services" role="list">
@@ -586,7 +586,7 @@ const supplyIcons: Record<string, string> = {
 
     function schedule(from = index) {
       window.clearTimeout(timer);
-      if (!running || document.hidden || controls!.querySelector(':focus-visible')) return;
+      if (!first!.complete || !running || document.hidden || controls!.querySelector(':focus-visible')) return;
       timer = window.setTimeout(() => void show(from + 1, true), 5000);
     }
 
@@ -613,7 +613,12 @@ const supplyIcons: Record<string, string> = {
     });
     controls.hidden = false;
     updateDots();
-    schedule();
+    // Give the first image a full viewing interval, even on a slow connection.
+    if (first.complete) schedule();
+    else {
+      first.addEventListener('load', () => schedule(), { once: true });
+      first.addEventListener('error', () => schedule(), { once: true });
+    }
   }
 
   // The server renders the final number for no-JS and reduced-motion visitors.
