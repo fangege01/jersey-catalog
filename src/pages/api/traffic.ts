@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { checkRateLimit } from '../../features/auth/rateLimit';
-import { attribution, deviceInfo, isProductPath, isTrafficPath, trafficLabel, TRACKING_PATH } from '../../features/analytics/events';
+import { attribution, deviceInfo, isAutomatedTraffic, isProductPath, isTrafficPath, trafficLabel, TRACKING_PATH } from '../../features/analytics/events';
 
 export const prerender = false;
 
@@ -38,7 +38,8 @@ export const POST: APIRoute = async ({ request, url }) => {
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return status(415);
   if (Number(request.headers.get('content-length')) > MAX_BYTES) return status(413);
   const ua = request.headers.get('user-agent') ?? '';
-  if (/bot\b|spider|crawler|slurp|headlesschrome/i.test(ua)) return status(204);
+  const botManagement = request.cf?.botManagement as { verifiedBot?: boolean } | undefined;
+  if (botManagement?.verifiedBot === true || isAutomatedTraffic(ua)) return status(204);
 
   let data;
   try {

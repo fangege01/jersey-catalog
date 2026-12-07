@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import { channels, trafficLabel } from './events';
+import { aiSources, channels, trafficLabel } from './events';
 import { DAY, trafficPeriod } from './period';
 
 export const TRAFFIC_RETENTION_DAYS = 90;
@@ -59,6 +59,18 @@ const totals = `
 
 const empty: TrafficCounts = { visitors: 0, visits: 0, views: 0, products: 0, clicks: 0, clickers: 0 };
 
+// The historical channel is authoritative. Known names only split events already in that channel.
+const aiCases = Object.entries(aiSources).map(([platform, sources]) =>
+  "WHEN lower(source) IN (" + sources.map(source => "'" + source + "'").join(', ') + ") THEN '" + platform + "'",
+).join(' ');
+const sourceBucket = `CASE
+  WHEN channel = 'ai' THEN CASE ${aiCases} ELSE 'Other AI' END
+  WHEN channel = 'organic' AND (lower(source) IN ('google', 'google.com', 'www.google.com') OR
+    lower(source) GLOB 'google.[a-z][a-z]' OR lower(source) GLOB 'google.co.[a-z][a-z]' OR
+    lower(source) GLOB 'google.com.[a-z][a-z]') THEN 'Google'
+  WHEN channel = 'organic' AND lower(source) IN ('bing', 'bing.com', 'www.bing.com') THEN 'Bing'
+  ELSE NULL END`;
+
 const bucketRows = `WITH buckets AS (
   SELECT json_extract(value, '$[0]') AS start, json_extract(value, '$[1]') AS end
   FROM json_each(?)
@@ -116,8 +128,8 @@ export async function trafficReport(db: D1Database, params: URLSearchParams, tim
     group('landing_path', "channel || CASE WHEN source <> '' THEN ' · ' || source ELSE '' END"),
     group('path', 'NULL', "AND path GLOB '/products/*'"),
     db.prepare(`${bucketRows} SELECT buckets.start AS bucket,
-      COUNT(DISTINCT CASE WHEN channel = 'organic' THEN visitor_id END) AS organic,
-      COUNT(DISTINCT CASE WHEN channel = 'ai' THEN visitor_id END) AS ai
+      COUNT(DISTINCT CASE WHEN channel = 'organic' THEN visit_id END) AS organic,
+      COUNT(DISTINCT CASE WHEN channel = 'ai' THEN visit_id END) AS ai
       ${bucketEvents}`).bind(...bucketBind),
     db.prepare(`SELECT MAX(occurred_at) AS seen, country, device, os, browser, channel, source, landing_path AS landing
       FROM traffic_events WHERE ${where}
@@ -132,12 +144,19 @@ export async function trafficReport(db: D1Database, params: URLSearchParams, tim
       SELECT COUNT(DISTINCT CASE WHEN viewed_at IS NOT NULL THEN visitor_id END) AS viewed,
         COUNT(DISTINCT CASE WHEN clicked_at >= viewed_at THEN visitor_id END) AS clickedAfterView
       FROM visits`).bind(...bind),
+    db.prepare(`WITH scoped AS (
+        SELECT *, ${sourceBucket} AS platform FROM traffic_events WHERE ${where}
+      )
+      SELECT channel AS label, NULL AS detail, ${totals} FROM scoped GROUP BY channel
+      UNION ALL
+      SELECT channel AS label, platform AS detail, ${totals}
+        FROM scoped WHERE platform IS NOT NULL GROUP BY channel, platform`).bind(...bind),
     // Options come from the whole date range so an active filter never hides other choices.
     ...recordedFilterKeys.map(key => db.prepare(`SELECT ${key} AS value FROM traffic_events
       WHERE occurred_at >= ? AND occurred_at < ? AND ${key} <> ''
       GROUP BY ${key} ORDER BY COUNT(*) DESC, ${key} LIMIT 100`).bind(period.start, period.end)),
   ];
-  const [current, previous, trend, countries, sources, campaigns, devices, pages, landings, products, channelTrend, recent, funnel, ...filterResults] =
+  const [current, previous, trend, countries, sources, campaigns, devices, pages, landings, products, channelTrend, recent, funnel, channelCounts, ...filterResults] =
     await db.batch(statements);
   const filterOptions = {} as Record<RecordedFilterKey, string[]>;
   for (const [index, key] of recordedFilterKeys.entries()) {
@@ -148,7 +167,13 @@ export async function trafficReport(db: D1Database, params: URLSearchParams, tim
   const points = new Map((trend.results as unknown as TrafficPoint[]).map((point) => [point.bucket, point]));
   const series = period.buckets.map(([bucket]) => points.get(bucket) ?? { ...empty, bucket });
   const channelsByBucket = new Map((channelTrend.results as unknown as ChannelPoint[]).map((point) => [point.bucket, point]));
+  const summaries = new Map((channelCounts.results as unknown as TrafficGroup[])
+    .map(row => [row.detail ?? row.label, row] as const));
+  const countsFor = (label: string) => ({ ...empty, ...summaries.get(label), label, detail: null });
   return {
+    channelTotals: Object.keys(channels).map(countsFor),
+    aiPlatforms: [...Object.keys(aiSources), 'Other AI'].map(countsFor),
+    searchEngines: ['Google', 'Bing'].map(countsFor),
     period, selected, filterOptions, series,
     channelSeries: series.map(({ bucket }) => channelsByBucket.get(bucket) ?? { bucket, organic: 0, ai: 0 }),
     recent: recent.results as unknown as RecentVisit[],

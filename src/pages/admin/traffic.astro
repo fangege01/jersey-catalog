@@ -56,7 +56,7 @@ const filterEntries = Object.entries(trafficFilters) as [keyof typeof trafficFil
     <header class="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 class="font-serif text-3xl">流量统计</h1>
-        <p class="mt-2 text-sm text-muted">统计同意分析的浏览器访问，时间以站点时区 {timeZone} 为准。事件保留 90 天。</p>
+        <p class="mt-2 text-sm text-muted">统计同意分析的浏览器访问。访客按浏览器标识去重，会话在同一标签页连续保留至 30 分钟无活动。以站点时区 {timeZone} 为准，事件保留 90 天。</p>
       </div>
       <form method="GET" action="/admin/traffic" data-traffic-refresh class="flex flex-wrap items-center gap-3">
         {refreshFields.map(({ name, value }) => <input type="hidden" {name} {value} />)}
@@ -142,7 +142,7 @@ const filterEntries = Object.entries(trafficFilters) as [keyof typeof trafficFil
 
         <section class="rounded-xl border border-line bg-surface p-5">
           <h2 class="font-semibold">自然搜索与 AI 引荐</h2>
-          <p class="mt-1 text-sm text-muted">独立访客 · 深色为自然搜索，浅蓝为 AI 引荐</p>
+          <p class="mt-1 text-sm text-muted">访问会话 · 深色为自然搜索，浅蓝为 AI 引荐</p>
           <ol class="mt-4 flex gap-2 overflow-x-auto">
             {report.channelSeries.map((point) => {
               return (
@@ -158,6 +158,12 @@ const filterEntries = Object.entries(trafficFilters) as [keyof typeof trafficFil
             })}
           </ol>
         </section>
+
+        <div class="grid gap-4 xl:grid-cols-2">
+          <TrafficTable title="渠道汇总" heading="渠道" rows={report.channelTotals} format={channel} />
+          <TrafficTable title="AI 引荐平台" heading="平台" rows={report.aiPlatforms} />
+          <TrafficTable title="主要自然搜索来源" heading="搜索引擎" rows={report.searchEngines} />
+        </div>
 
         <section class="rounded-xl border border-line bg-surface p-5">
           <h2 class="font-semibold">商品询盘漏斗</h2>
