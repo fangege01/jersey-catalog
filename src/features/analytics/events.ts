@@ -39,6 +39,7 @@ export const aiSources = {
   Grok: ['grok.com', 'www.grok.com', 'grok'],
   Perplexity: ['perplexity.ai', 'www.perplexity.ai', 'perplexity'],
   Copilot: ['copilot.microsoft.com', 'copilot'],
+  'Meta AI': ['meta.ai', 'www.meta.ai', 'muse.ai', 'www.muse.ai', 'meta-ai', 'meta_ai', 'meta-muse'],
 } as const;
 
 const aiTags = new Map<string, string>(Object.entries(aiSources).flatMap(([platform, sources]) =>
@@ -87,7 +88,8 @@ export function attribution(data: Record<string, unknown>): { channel: Channel; 
 }
 
 export function isAutomatedTraffic(userAgent: string): boolean {
-  return /bot\b|spider|crawler|slurp|headlesschrome|chatgpt-user|claude-user|perplexity-user/i.test(userAgent);
+  return /bot\b|spider|crawler|slurp|headlesschrome|chatgpt-user|claude-user|perplexity-user/i.test(userAgent) ||
+    /(?:^|[\s;(])meta-(?:webindexer|externalagent|externalfetcher)(?=$|[/\s;)])/i.test(userAgent);
 }
 
 export function deviceInfo(userAgent: string) {

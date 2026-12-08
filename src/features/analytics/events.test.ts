@@ -35,6 +35,22 @@ describe('traffic collection', () => {
     [{ source: 'www.grok.com' }, 'ai', 'www.grok.com'],
     [{ referrer: 'www.perplexity.ai' }, 'ai', 'www.perplexity.ai'],
     [{ referrer: 'copilot.microsoft.com' }, 'ai', 'copilot.microsoft.com'],
+    [{ referrer: 'META.AI' }, 'ai', 'meta.ai'],
+    [{ referrer: 'www.meta.ai' }, 'ai', 'www.meta.ai'],
+    [{ referrer: 'muse.ai' }, 'ai', 'muse.ai'],
+    [{ referrer: 'www.muse.ai' }, 'ai', 'www.muse.ai'],
+    [{ source: 'meta.ai' }, 'ai', 'meta.ai'],
+    [{ source: 'meta-ai' }, 'ai', 'meta-ai'],
+    [{ source: 'meta_ai' }, 'ai', 'meta_ai'],
+    [{ source: 'meta-muse', referrer: 'muse.ai' }, 'ai', 'muse.ai'],
+    [{ source: 'muse' }, 'referral', 'muse'],
+    [{ source: 'meta', medium: 'social' }, 'social', 'meta'],
+    [{ referrer: 'l.facebook.com' }, 'social', 'l.facebook.com'],
+    [{ referrer: 'l.instagram.com' }, 'social', 'l.instagram.com'],
+    [{ referrer: 'meta.ai.example.com' }, 'referral', 'meta.ai.example.com'],
+    [{ referrer: 'fake-meta.ai' }, 'referral', 'fake-meta.ai'],
+    [{ source: 'fake-muse.ai' }, 'referral', 'fake-muse.ai'],
+    [{ source: 'meta_ai', medium: 'paid_social', referrer: 'meta.ai' }, 'paid', 'meta_ai'],
     [{ referrer: 'other.chatgpt.com' }, 'referral', 'other.chatgpt.com'],
     [{ referrer: 'chatgpt.com.example.com' }, 'referral', 'chatgpt.com.example.com'],
     [{ source: 'fake-chatgpt.com' }, 'referral', 'fake-chatgpt.com'],
@@ -59,9 +75,17 @@ describe('traffic collection', () => {
   });
 
   it.each(['OAI-SearchBot/1.0', 'GPTBot/1.0', 'ClaudeBot/1.0', 'Googlebot/2.1',
-    'ChatGPT-User/1.0', 'HeadlessChrome/1.0'])('excludes automated traffic %s', (ua) => {
+    'ChatGPT-User/1.0', 'HeadlessChrome/1.0', 'meta-webindexer/1.1',
+    'Mozilla/5.0 (compatible; Meta-ExternalAgent/1.1; +https://www.facebook.com/)',
+    'Meta-ExternalFetcher/1.1'])('excludes automated traffic %s', (ua) => {
     expect(isAutomatedTraffic(ua)).toBe(true);
   });
+
+  it.each(['Mozilla/5.0 Chrome/140.0', 'Mozilla/5.0 [FBAN/FB4A;FBAV/1.0;]',
+    'Mozilla/5.0 Instagram 1.0', 'unrelated-meta-webindexer/1.0', 'meta-externalagent-extra/1.0'])
+    ('keeps ordinary or unrelated user agents %s', (ua) => {
+      expect(isAutomatedTraffic(ua)).toBe(false);
+    });
 
   it('uses UTC periods and bounds dashboard filters', () => {
     const period = trafficPeriod(new URLSearchParams('days=7'), 'UTC', Date.UTC(2026, 10, 22, 3));
