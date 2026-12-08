@@ -61,8 +61,9 @@ try {
     return [...row[1].matchAll(/<td[^>]*>\s*(\d+)\s*<\/td>/g)].map(([, value]) => Number(value));
   }
   const initial = await dashboard();
-  assert.deepEqual(tableCounts(initial, 'AI 引荐平台', 'ChatGPT'), [1, 1, 3, 0, 0]);
-  assert.deepEqual(tableCounts(initial, 'AI 引荐平台', 'Claude'), [0, 0, 0, 0, 0]);
+  assert.deepEqual(tableCounts(initial, 'AI 引荐平台', 'ChatGPT'), [1, 1, 3, 2, 0, 0]);
+  assert.deepEqual(tableCounts(initial, 'AI 引荐平台', 'Claude'), [0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(tableCounts(initial, 'AI 引荐平台', 'Meta AI'), [0, 0, 0, 0, 0, 0]);
   assert.ok((await rows()).every(row => row.channel === 'ai' && row.source === 'chatgpt.com' && row.landing_path === '/'));
   console.log('Traffic session: 1 visitor, 1 session, 3 page views, 1 replay ignored.');
 
@@ -74,6 +75,12 @@ try {
     [{ referrer: 'grok.com' }, 'ai', 'grok.com'],
     [{ referrer: 'perplexity.ai' }, 'ai', 'perplexity.ai'],
     [{ referrer: 'copilot.microsoft.com' }, 'ai', 'copilot.microsoft.com'],
+    [{ referrer: 'meta.ai', path: product.path }, 'ai', 'meta.ai'],
+    [{ referrer: 'muse.ai' }, 'ai', 'muse.ai'],
+    [{ source: 'meta-ai' }, 'ai', 'meta-ai'],
+    [{ referrer: 'meta.ai.example.com' }, 'referral', 'meta.ai.example.com'],
+    [{ referrer: 'l.facebook.com' }, 'social', 'l.facebook.com'],
+    [{ source: 'meta_ai', medium: 'paid_social', referrer: 'meta.ai' }, 'paid', 'meta_ai'],
     [{ referrer: 'www.google.com' }, 'organic', 'google.com'],
     [{ referrer: 'www.bing.com' }, 'organic', 'bing.com'],
     [{ referrer: 'search.yahoo.com' }, 'organic', 'yahoo.com'],
@@ -94,31 +101,39 @@ try {
   assert.equal((await post(click)).status, 204);
   assert.equal((await post(click)).status, 204);
   const snapshot = await rows();
-  for (const headers of [{ 'sec-gpc': '1' }, { dnt: '1' }, ...['OAI-SearchBot', 'GPTBot', 'ClaudeBot', 'Googlebot', 'ChatGPT-User']
+  for (const headers of [{ 'sec-gpc': '1' }, { dnt: '1' }, ...['OAI-SearchBot', 'GPTBot', 'ClaudeBot', 'Googlebot', 'ChatGPT-User',
+    'meta-webindexer', 'meta-externalagent', 'meta-externalfetcher']
     .map(ua => ({ 'user-agent': ua + '/1.0' }))]) {
-    assert.equal((await post(event(chatgpt), headers)).status, 204);
+    assert.equal((await post(event({ referrer: 'meta.ai', path: product.path }), headers)).status, 204);
   }
   assert.equal((await post(event({ ...chatgpt, consent: false }))).status, 400);
   assert.equal((await post(event(chatgpt), { origin: 'https://another.example' })).status, 403);
   assert.deepEqual(await rows(), snapshot);
-  console.log('Traffic API: 16 attribution scenarios, WhatsApp replay, consent, DNT, GPC, bots, and Origin passed.');
+  console.log(`Traffic API: ${scenarios.length} attribution scenarios, WhatsApp replay, consent, DNT, GPC, bots, and Origin passed.`);
 
-  // Model the audit record using the original channel and a known stored source.
-  const historical = event({ visitor: otherVisitor, visit: randomUUID() });
-  await db.prepare(`INSERT INTO traffic_events
+  // A platform added to the allowlist must not retroactively change a stored channel.
+  for (const source of ['chatgpt.com', 'meta.ai']) {
+    const historical = event({ visitor: otherVisitor, visit: randomUUID() });
+    await db.prepare(`INSERT INTO traffic_events
     (id,occurred_at,visitor_id,visit_id,kind,path,landing_path,country,channel,source,campaign,content,device,os,browser)
-    VALUES (?, ?, ?, ?, 'page_view', '/', '/', '', 'referral', 'chatgpt.com', '', '', '', '', '')`)
-    .bind(historical.id, Math.floor(Date.now() / 1000), historical.visitor, historical.visit).run();
+    VALUES (?, ?, ?, ?, 'page_view', '/', '/', '', 'referral', ?, '', '', '', '', '')`)
+      .bind(historical.id, Math.floor(Date.now() / 1000), historical.visitor, historical.visit, source).run();
+  }
   const settled = await rows();
   const final = await dashboard();
-  assert.deepEqual(tableCounts(final, 'AI 引荐平台', 'ChatGPT'), [2, 2, 4, 1, 1]);
-  assert.deepEqual(tableCounts(final, '渠道汇总', 'AI 引荐'), [2, 7, 9, 1, 1]);
-  assert.deepEqual(tableCounts(final, '渠道汇总', '其他引荐'), [1, 3, 3, 0, 0]);
-  assert.deepEqual(tableCounts(final, '渠道汇总', '广告推广'), [1, 1, 1, 0, 0]);
+  assert.deepEqual(tableCounts(final, 'AI 引荐平台', 'ChatGPT'), [2, 2, 4, 2, 1, 1]);
+  assert.deepEqual(tableCounts(final, 'AI 引荐平台', 'Meta AI'), [1, 3, 3, 1, 0, 0]);
+  assert.deepEqual(tableCounts(final, '渠道汇总', 'AI 引荐'), [2, 10, 12, 1, 1]);
+  assert.deepEqual(tableCounts(final, '渠道汇总', '其他引荐'), [1, 5, 5, 0, 0]);
+  assert.deepEqual(tableCounts(final, '渠道汇总', '广告推广'), [1, 2, 2, 0, 0]);
+  const aiTable = final.slice(final.indexOf('AI 引荐平台'), final.indexOf('</table>', final.indexOf('AI 引荐平台')));
+  assert.match(aiTable, /<th\b[^>]*>商品浏览<\/th>/);
   assert.deepEqual(tableCounts(final, '主要自然搜索来源', 'Google'), [1, 1, 1, 0, 0]);
   assert.deepEqual(tableCounts(final, '主要自然搜索来源', 'Bing'), [1, 1, 1, 0, 0]);
   const filtered = await dashboard('days=7&channel=referral&source=chatgpt.com');
   assert.deepEqual(tableCounts(filtered, '渠道汇总', '其他引荐'), [1, 1, 1, 0, 0]);
+  const metaFiltered = await dashboard('days=7&channel=ai&source=meta.ai');
+  assert.deepEqual(tableCounts(metaFiltered, 'AI 引荐平台', 'Meta AI'), [1, 1, 1, 1, 0, 0]);
   assert.deepEqual(await rows(), settled);
   console.log('Traffic report: historical channel retained, distinct channel totals, filters, and platform zeroes verified.');
 

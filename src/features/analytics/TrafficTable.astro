@@ -7,9 +7,10 @@ interface Props {
   rows: Array<TrafficCounts & { label: string; detail: string | null }>;
   format?: (value: string) => string;
   formatDetail?: (value: string) => string;
+  showProductViews?: boolean;
 }
 
-const { title, heading, rows, format = (value) => value, formatDetail = (value) => value } = Astro.props;
+const { title, heading, rows, format = (value) => value, formatDetail = (value) => value, showProductViews = false } = Astro.props;
 ---
 <section class="min-w-0 rounded-xl border border-line bg-surface p-4 sm:p-5">
   <h2 class="mb-3 text-base font-semibold">{title}</h2>
@@ -19,7 +20,8 @@ const { title, heading, rows, format = (value) => value, formatDetail = (value) 
         <thead class="bg-paper text-muted">
           <tr>
             <th class="p-2">{heading}</th><th class="p-2">访客</th><th class="p-2">会话</th>
-            <th class="p-2">浏览</th><th class="p-2">点击</th><th class="p-2">点击人数</th>
+            <th class="p-2">浏览</th>{showProductViews && <th class="p-2 whitespace-nowrap">商品浏览</th>}
+            <th class="p-2">点击</th><th class="p-2">点击人数</th>
           </tr>
         </thead>
         <tbody>
@@ -30,7 +32,8 @@ const { title, heading, rows, format = (value) => value, formatDetail = (value) 
                 {row.detail && <small class="block text-muted">{formatDetail(row.detail)}</small>}
               </th>
               <td class="p-2">{row.visitors}</td><td class="p-2">{row.visits}</td>
-              <td class="p-2">{row.views}</td><td class="p-2">{row.clicks}</td><td class="p-2">{row.clickers}</td>
+              <td class="p-2">{row.views}</td>{showProductViews && <td class="p-2">{row.products}</td>}
+              <td class="p-2">{row.clicks}</td><td class="p-2">{row.clickers}</td>
             </tr>
           ))}
         </tbody>

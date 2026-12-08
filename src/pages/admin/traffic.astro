@@ -161,7 +161,7 @@ const filterEntries = Object.entries(trafficFilters) as [keyof typeof trafficFil
 
         <div class="grid gap-4 xl:grid-cols-2">
           <TrafficTable title="渠道汇总" heading="渠道" rows={report.channelTotals} format={channel} />
-          <TrafficTable title="AI 引荐平台" heading="平台" rows={report.aiPlatforms} />
+          <TrafficTable title="AI 引荐平台" heading="平台" rows={report.aiPlatforms} showProductViews />
           <TrafficTable title="主要自然搜索来源" heading="搜索引擎" rows={report.searchEngines} />
         </div>
 
