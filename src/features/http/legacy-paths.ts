@@ -34,6 +34,14 @@ export function archivedCatalogPath(path: string): string | undefined {
   return current?.startsWith('/products/category/') ? current : current?.replace('/products/', '/product/');
 }
 
+// The canonical destinations are the existing English sitemap URLs.
+export const businessPageSlashAliases = new Map([
+  ['/about/', '/about'],
+  ['/contact/', '/contact'],
+  ['/factory/', '/factory'],
+  ['/pages/custom/', '/pages/custom'],
+]);
+
 // The Cloudflare expression consistency test uses these path families.
 export const legacyRedirectPrefixes = [
   '/product/', '/products/', '/category/', '/categories/', '/collections/',

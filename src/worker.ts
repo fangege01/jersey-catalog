@@ -10,7 +10,7 @@ import { processMediaRemovals } from './features/media/removals';
 import { dispatchAiWork, drainAiProductQueue } from './features/ai-products/workflow';
 import { scheduleCategoryTranslations } from './features/categories/translation';
 import { canonicalHostRedirect, publicOrigin } from './features/http/origin';
-import { archivedCatalogPath, archivedPages, canResolveLegacyRedirect, hasLegacyCatalogQuery } from './features/http/legacy-paths';
+import { archivedCatalogPath, archivedPages, businessPageSlashAliases, canResolveLegacyRedirect, hasLegacyCatalogQuery } from './features/http/legacy-paths';
 import { getPublishedPageBySlug } from './features/pages/db';
 
 /**
@@ -81,6 +81,16 @@ export default {
     const target = request.method === 'OPTIONS' ? null : canonicalHostRedirect(request.url, env.CANONICAL_ORIGIN);
     if (request.method === 'GET' || request.method === 'HEAD') {
       const source = new URL(request.url);
+      const businessPage = businessPageSlashAliases.get(source.pathname);
+      if (businessPage) {
+        if (businessPage === '/pages/custom' && !(await getPublishedPageBySlug(env.DB, 'custom'))) {
+          return handle(request, bindings, context);
+        }
+        // The edge exclusions let this response normalize both host and path.
+        const destination = target ? new URL(target) : source;
+        destination.pathname = businessPage;
+        return Response.redirect(destination.href, 301);
+      }
       const archivedPage = archivedPages.get(source.pathname);
       const archivedHomeQuery = archivedPage === '/' && hasLegacyCatalogQuery(source.searchParams);
       if (archivedPage && !archivedHomeQuery) {
