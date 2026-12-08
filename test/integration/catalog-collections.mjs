@@ -296,6 +296,22 @@ try {
   }
   await expectLegacy('/factory.html?ref=archive', '/factory?ref=archive');
   await expectLegacy('/en/factory', '/factory');
+  // Search Console records can still list these aliases as 404 after migration.
+  // Exercise their observed destinations and query strings through the built Worker.
+  await expectLegacy('/index.html', '/');
+  await expectLegacy('/about.html', '/about');
+  for (const language of ['vi', 'de', 'es', 'th', 'fr', 'en']) {
+    const query = `?lang=${language}`;
+    await expectLegacy('/about.html' + query, '/about' + query);
+  }
+  for (const retiredPath of [
+    '/pt/products/product-07bb7da0ee054e4d90-054e4d90',
+    '/ar/products/category/fan-replica',
+    '/ar/products/national-team-jersey',
+    '/de/factory',
+  ]) {
+    await expectLegacy(retiredPath);
+  }
   await expectLegacy('/custom.html');
   await expectLegacy('/pages/custom/');
   await db.prepare(`INSERT INTO pages (title, slug, body_markdown, published, public_id)
