@@ -297,6 +297,26 @@ try {
   await expectLegacy('/factory.html?ref=archive', '/factory?ref=archive');
   await expectLegacy('/en/factory', '/factory');
   await expectLegacy('/custom.html');
+  await expectLegacy('/pages/custom/');
+  await db.prepare(`INSERT INTO pages (title, slug, body_markdown, published, public_id)
+    VALUES ('Custom Teamwear', 'custom', 'Custom Teamwear fixture.', 1, 'page_businesscanon')`).run();
+  const quoteQuery = '?product_id=jersey-1&ref=one%2Btwo&ref=three';
+  const businessSitemap = await html('/sitemap.xml');
+  for (const path of ['/contact', '/about', '/factory', '/pages/custom']) {
+    await expectLegacy(path + '/', path);
+    await expectLegacy(path + '/' + quoteQuery, path + quoteQuery);
+    const page = await html(path + quoteQuery);
+    assert.deepEqual([...page.matchAll(/<link rel="canonical" href="([^"]+)"/g)].map((m) => m[1]), [site + path]);
+    assert.deepEqual([...page.matchAll(/<meta property="og:url" content="([^"]+)"/g)].map((m) => m[1]), [site + path]);
+    assert.ok(businessSitemap.includes('<loc>' + site + path + '</loc>'));
+    assert.ok(!businessSitemap.includes('<loc>' + site + path + '/</loc>'));
+    assert.ok(!page.includes('href="' + path + '/"'));
+    for (const method of ['POST', 'OPTIONS']) {
+      const response = await mf.dispatchFetch(site + path + '/', { method, redirect: 'manual' });
+      assert.notEqual(response.status, 301, method + ' ' + path + '/');
+      await response.body?.cancel();
+    }
+  }
   for (const oldPath of ['/product/no-such-product', '/products/no-such-product', '/zh/products/no-such-product',
     '/zh-cn/products/no-such-product', '/categories/no-such-category', '/products/category/no-such-category',
     '/es/products/no-such-product']) await expectLegacy(oldPath);

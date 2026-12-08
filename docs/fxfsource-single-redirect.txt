@@ -1,7 +1,7 @@
 (http.host eq "fxfsource.com" or (http.host eq "www.fxfsource.com" and not ssl))
 and http.request.method in {"GET" "HEAD"}
 and not (
-  http.request.uri.path in {"/" "/about.html" "/contact.html" "/custom" "/custom.html" "/en" "/en/" "/en/about" "/en/about.html" "/en/contact" "/en/contact.html" "/en/custom" "/en/custom.html" "/en/factory" "/en/factory.html" "/en/index.html" "/en/products" "/en/products.html" "/factory.html" "/id" "/id/" "/id/about" "/id/contact" "/id/custom" "/id/factory" "/id/products" "/index.html" "/privacy" "/privacy.html" "/products.html" "/ready-stock" "/ready-stock.html" "/th" "/th/" "/th/about" "/th/contact" "/th/custom" "/th/factory" "/th/products" "/vi" "/vi/" "/vi/about" "/vi/contact" "/vi/custom" "/vi/factory" "/vi/products"}
+  http.request.uri.path in {"/" "/about.html" "/about/" "/contact.html" "/contact/" "/custom" "/custom.html" "/en" "/en/" "/en/about" "/en/about.html" "/en/contact" "/en/contact.html" "/en/custom" "/en/custom.html" "/en/factory" "/en/factory.html" "/en/index.html" "/en/products" "/en/products.html" "/factory.html" "/factory/" "/id" "/id/" "/id/about" "/id/contact" "/id/custom" "/id/factory" "/id/products" "/index.html" "/pages/custom/" "/privacy" "/privacy.html" "/products.html" "/ready-stock" "/ready-stock.html" "/th" "/th/" "/th/about" "/th/contact" "/th/custom" "/th/factory" "/th/products" "/vi" "/vi/" "/vi/about" "/vi/contact" "/vi/custom" "/vi/factory" "/vi/products"}
   or starts_with(http.request.uri.path, "/product/")
   or starts_with(http.request.uri.path, "/products/")
   or starts_with(http.request.uri.path, "/category/")
