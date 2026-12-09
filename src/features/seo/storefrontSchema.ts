@@ -70,5 +70,7 @@ export function collectionSchema(url: URL, name: string, itemList: { '@type': st
 }
 
 export function serializeJsonLd(schema: object) {
-  return JSON.stringify(schema).replaceAll('<', '\u003c');
+  // Keep JSON data inside its HTML script element while preserving JSON round-trips.
+  return JSON.stringify(schema).replace(/[<>&\u2028\u2029]/gu, (character) =>
+    '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'));
 }

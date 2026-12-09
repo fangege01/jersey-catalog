@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Miniflare } from 'miniflare';
+import { parse } from 'parse5';
 import { unstable_splitSqlQuery } from 'wrangler';
 import { hashPassword } from '../../src/features/auth/password.ts';
 import { richProductValue } from '../../src/features/products/richFormat.ts';
@@ -598,6 +599,64 @@ try {
   assert.equal(quoteOnlySchemas.filter(entry => entry['@type'] === 'BreadcrumbList').length, 1);
   assert.equal(Object.hasOwn(quoteOnlySchema, 'offers'), false);
   assert.match(quoteOnlyHtml, /1–9 pcs<\/th>\s*<td[^>]*>On request<\/td>/);
+  // Exercise the HTML parser boundary with saved content and a harmless script body.
+  const boundaryTitle = 'Fixture & </ScRiPt><script data-jsonld-boundary>void 0</script>';
+  await db.batch([
+    db.prepare("UPDATE settings SET value=? WHERE key='store_name'").bind(boundaryTitle),
+    ...['about', 'factory', 'contact'].map(section => db.prepare(
+      'INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)',
+    ).bind('site_content:' + section + ':en', JSON.stringify({
+      seoTitle: boundaryTitle, ...(section === 'contact' && { contactEmail: 'sales@example.test' }),
+    }))),
+    db.prepare("UPDATE pages SET title=? WHERE slug='custom'").bind(boundaryTitle),
+  ]);
+  const boundaryCategory = await db.prepare(
+    "INSERT INTO categories (name,slug,public_id) VALUES (?,'jsonld-boundary',?) RETURNING id",
+  ).bind(boundaryTitle, 'cat_hhhhhhhhhh').first();
+  const member = await db.prepare('UPDATE products SET catalog_category_id=? WHERE public_id=? AND active=1 RETURNING slug')
+    .bind(boundaryCategory.id, quoteOnly.public_id).first();
+  assert.equal(member?.slug, 'quote-only-fixture');
+
+  for (const [route, types, namedTypes] of [
+    ['/', ['Organization', 'WebSite'], ['Organization', 'WebSite']],
+    ['/about', ['AboutPage'], ['AboutPage']],
+    ['/factory', ['WebPage'], ['WebPage']],
+    ['/pages/custom', ['WebPage'], ['WebPage']],
+    ['/contact', ['ContactPage', 'Organization', 'ContactPoint'], ['ContactPage', 'Organization']],
+    ['/collections/jsonld-boundary/', ['CollectionPage', 'ItemList', 'BreadcrumbList'], ['CollectionPage']],
+  ]) {
+    const response = await read(route);
+    assert.equal(response.status, 200, route);
+    const html = await response.text();
+    const scripts = [];
+    const unread = [parse(html)];
+    while (unread.length) {
+      const node = unread.pop();
+      if (node.tagName === 'script') scripts.push(node);
+      unread.push(...(node.childNodes ?? []));
+    }
+    const hasAttribute = (script, name, value) => script.attrs.some(attribute =>
+      attribute.name === name && (value === undefined || attribute.value === value));
+    assert.ok(!scripts.some(script => hasAttribute(script, 'data-jsonld-boundary')), route);
+    const blocks = scripts.filter(script => hasAttribute(script, 'type', 'application/ld+json'))
+      .map(script => script.childNodes.map(node => node.value).join(''));
+    const graphBlock = blocks.find(body => body.includes('"@graph"'));
+    assert.ok(graphBlock, route);
+    assert.doesNotMatch(graphBlock, /[<>&]/u, route);
+    assert.ok(graphBlock.includes('\\u003c/ScRiPt\\u003e'), route);
+    const nodes = blocks.flatMap(body => {
+      const schema = JSON.parse(body);
+      return schema['@graph'] ?? [schema];
+    });
+    for (const type of types) assert.equal(forType(nodes, type).length, 1, route + ' ' + type);
+    for (const type of namedTypes) assert.equal(forType(nodes, type)[0].name, boundaryTitle, route + ' ' + type);
+    if (route === '/contact') assert.equal(forType(nodes, 'ContactPoint')[0].email, 'sales@example.test');
+    if (route.startsWith('/collections/')) {
+      assert.deepEqual(forType(nodes, 'ItemList')[0].itemListElement.map(item => item.url), [site + '/products/' + member.slug]);
+    }
+    console.log('Inline JSON-LD HTML boundary passed: ' + route);
+  }
+
   console.log('Product SEO integration passed: legacy migration, admin forms, D1 writes, metadata, image, schema, slug conflicts, 301 and sitemap.');
 } finally {
   await mf.dispose();
