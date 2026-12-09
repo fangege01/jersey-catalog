@@ -172,7 +172,7 @@ const inputClass =
         step="1" value={product?.release_year ?? undefined}
         placeholder={String(releaseYearFromTitle(product?.name ?? '') ?? '例如 2026')} class:list={[inputClass, wide && 'sm:max-w-64']}
         aria-describedby="release-year-help" />
-      <p id="release-year-help" class="mt-1 text-xs text-muted">留空时从商品标题识别年份。已上架商品自动显示有货。</p>
+      <p id="release-year-help" class="mt-1 text-xs text-muted">留空时从商品标题识别年份。</p>
     </div>
   ) : (
     <div>

@@ -71,7 +71,42 @@ try {
   assert.equal(row.seo_title, fields.seo_title);
   assert.equal(row.meta_description, meta);
   assert.deepEqual(JSON.parse(row.wholesale_prices), [1200, 1000, 900]);
+  await db.prepare(`INSERT INTO pages (title, slug, body_markdown, published, public_id)
+    VALUES ('Custom Teamwear', 'custom', 'Custom Teamwear fixture.', 1, 'page_businesscanon')`).run();
+  const getSchemas = (html) => [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>(.*?)<\/script>/gs)]
+    .flatMap(([, json]) => {
+      const schema = JSON.parse(json);
+      return schema['@graph'] ?? [schema];
+    });
+  const forType = (schemas, type) => schemas.filter(node => node['@type'] === type);
+  const organization = site + '/#organization';
+  const website = site + '/#website';
   const home = await (await read('/')).text();
+  const homeNodes = getSchemas(home);
+  assert.equal(forType(homeNodes, 'Organization').length, 1);
+  assert.equal(forType(homeNodes, 'Organization')[0]['@id'], organization);
+  assert.equal(forType(homeNodes, 'WebSite').length, 1);
+  assert.equal(forType(homeNodes, 'WebSite')[0]['@id'], website);
+  assert.deepEqual(forType(homeNodes, 'WebSite')[0].publisher, { '@id': organization });
+  for (const route of ['/about', '/factory', '/pages/custom', '/contact']) {
+    const response = await read(route);
+    assert.equal(response.status, 200, route);
+    const nodes = getSchemas(await response.text());
+    assert.equal(nodes.filter(node => node.about?.['@id'] === organization && node.url === site + route
+      && node.isPartOf?.['@id'] === website).length, 1, route);
+    const ids = nodes.map(node => node['@id']).filter(Boolean);
+    assert.equal(new Set(ids).size, ids.length, route);
+    assert.equal(forType(nodes, 'ContactPoint').length, route === '/contact' ? 1 : 0);
+    if (route === '/contact') {
+      const [contact] = forType(nodes, 'ContactPoint');
+      assert.equal(contact['@id'], site + '/#wholesale-contact');
+      assert.equal(contact.telephone, '+12025550123');
+      assert.equal(contact.email, 'sales@example.test');
+      const [entity] = forType(nodes, 'Organization');
+      assert.equal(entity['@id'], organization);
+      assert.deepEqual(entity.contactPoint, { '@id': contact['@id'] });
+    }
+  }
   assert.match(home.match(/href="\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /9\.00[\s\S]*?USD \/ pc[\s\S]*?200\+ pcs/);
   const chineseHome = await (await read('/zh')).text();
   assert.match(chineseHome.match(/href="\/zh\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /9\.00[\s\S]*?USD \/ 件[\s\S]*?200\+ 件/);
@@ -118,6 +153,37 @@ try {
   assert.equal((quoteLinks.match(/<a\b/gu) ?? []).length, 2);
   assert.match(quoteLinks, /href="https:\/\/wa\.me\/12025550123[^"]*"[^]*?Get a quote on WhatsApp/);
   assert.match(quoteLinks, /href="mailto:sales@example\.test[^"]*"[^]*?Email for a quote/);
+  const checkWhatsApp = (markup, productName, url, heading, labels) => {
+    const href = markup.match(/href="(https:\/\/wa\.me\/12025550123[^"]*)"[^>]*data-whatsapp-inquiry/)?.[1];
+    assert.ok(href);
+    const message = new URL(href.replaceAll('&amp;', '&')).searchParams.get('text');
+    assert.ok(message.includes(productName));
+    assert.ok(message.includes(url));
+    assert.ok(message.includes(heading));
+    assert.deepEqual(message.split('\n').slice(-6), labels);
+  };
+  const noStockClaim = (markup) => assert.doesNotMatch(markup, />\s*(?:In stock|Sold out|有货|缺货|暂时缺货)\s*</i);
+  noStockClaim(html);
+  checkWhatsApp(html, fields.name, site + detail, 'Order details (optional):', [
+    'Order Quantity:', 'Size Breakdown:', 'Custom Names & Numbers:', 'Sponsor Logo:', 'Destination Country:', 'Postal Code:',
+  ]);
+  const zhDetail = '/zh-cn/products/seo-geo-zh-fixture';
+  const zhName = '阿根廷主场球衣';
+  const translation = JSON.stringify({ copy: {
+    name: zhName, h1: zhName, intro: '球衣介绍', description: '球衣说明', quoteNote: '', specifications: '', shippingPayment: '',
+  } });
+  await db.prepare(`INSERT INTO storefront_translations (locale, entity, public_id, title, slug, publication_json, revision)
+    VALUES ('zh-CN', 'product', ?, ?, 'seo-geo-zh-fixture', ?, 1)`).bind(row.public_id, zhName, translation).run();
+  const chinese = await read(zhDetail);
+  assert.equal(chinese.status, 200);
+  const chineseHtml = await chinese.text();
+  noStockClaim(chineseHtml);
+  assert.match(chineseHtml, /<h1[^>]*>阿根廷主场球衣<\/h1>/);
+  assert.match(chineseHtml, /name="robots" content="noindex/);
+  checkWhatsApp(chineseHtml, zhName, site + zhDetail, '采购信息（选填）：', [
+    '采购数量：', '尺码分布：', '姓名和号码定制：', '赞助商标志：', '目的地国家：', '邮政编码：',
+  ]);
+  await db.prepare("DELETE FROM storefront_translations WHERE entity='product' AND public_id=?").bind(row.public_id).run();
   assert.match(quoteLinks, /quote-icon-whatsapp[\s\S]*quote-icon-email/);
   assert.doesNotMatch(html, /Ask about quantities, available sizes, or delivery\./);
   const initialQuote = html.match(/data-wholesale-pricing[^>]*>[\s\S]*?<\/table>/)?.[0] ?? '';

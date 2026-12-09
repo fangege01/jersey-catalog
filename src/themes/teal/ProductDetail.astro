@@ -63,7 +63,7 @@ const zh = model.locale === 'zh-CN';
     }
 
     <h1 class="product-title">{model.name}</h1>
-    {model.catalogBadges && (
+    {model.catalogBadges && (model.catalogBadges.category || model.catalogBadges.year !== null) && (
       <ul class="mt-2 flex flex-wrap gap-2 text-xs font-semibold" aria-label={zh ? '商品标签' : 'Product labels'} data-product-badges>
         {model.catalogBadges.category && (
           <li>
@@ -75,7 +75,6 @@ const zh = model.locale === 'zh-CN';
         {model.catalogBadges.year !== null && (
           <li class="rounded-md bg-sky-100 px-2.5 py-1 tabular-nums text-sky-900">{model.catalogBadges.year}</li>
         )}
-        <li class="rounded-md bg-emerald-100 px-2.5 py-1 text-emerald-900">{zh ? '有货' : 'In stock'}</li>
       </ul>
     )}
     {model.attributes && model.attributes.length > 0 && <ul class="mb-3 flex flex-wrap gap-1.5 text-xs" aria-label={model.locale === 'zh-CN' ? '商品属性' : 'Product attributes'}>

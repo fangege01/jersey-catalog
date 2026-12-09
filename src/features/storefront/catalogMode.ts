@@ -49,7 +49,13 @@ export function whatsappInquiryUrl(
     (zh ? '商品：' : 'Product: ') + product.name];
   if (variant) lines.push((zh ? '规格：' : 'Option: ') + variant.label);
   if (variant?.sku) lines.push('SKU: ' + variant.sku);
-  lines.push((zh ? '商品链接：' : 'Product URL: ') + product.url, '', zh ? '请提供更多信息。' : 'Please provide more details.');
+  lines.push((zh ? '商品链接：' : 'Product URL: ') + product.url, '', ...(zh ? [
+    '采购信息（选填）：',
+    '采购数量：', '尺码分布：', '姓名和号码定制：', '赞助商标志：', '目的地国家：', '邮政编码：',
+  ] : [
+    'Order details (optional):',
+    'Order Quantity:', 'Size Breakdown:', 'Custom Names & Numbers:', 'Sponsor Logo:', 'Destination Country:', 'Postal Code:',
+  ]));
   url.searchParams.set('text', lines.join('\n'));
   return url.href;
 }

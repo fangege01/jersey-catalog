@@ -146,7 +146,22 @@ try {
   assert.ok(emptyChildEditor.includes(`/admin/categories/new?parent=${root.public_id}`));
   const childForm = await html('/admin/categories/new?parent=' + root.public_id);
   assert.ok(childForm.includes(`value="${root.public_id}" selected`));
-  assert.match(await html('/collections/national-teams/'), /National soccer jerseys/);
+  const categoryHtml = await html('/collections/national-teams/');
+  assert.match(categoryHtml, /National soccer jerseys/);
+  const categorySchemas = [...categoryHtml.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>(.*?)<\/script>/gs)]
+    .flatMap(([, json]) => {
+      const schema = JSON.parse(json);
+      return schema['@graph'] ?? [schema];
+    });
+  const collections = categorySchemas.filter(node => node['@type'] === 'CollectionPage');
+  const lists = categorySchemas.filter(node => node['@type'] === 'ItemList');
+  assert.equal(collections.length, 1);
+  assert.equal(lists.length, 1);
+  assert.equal(categorySchemas.filter(node => node['@type'] === 'BreadcrumbList').length, 1);
+  assert.equal(collections[0].url, site + '/collections/national-teams/');
+  assert.deepEqual(collections[0].isPartOf, { '@id': site + '/#website' });
+  assert.deepEqual(collections[0].mainEntity, { '@id': lists[0]['@id'] });
+  assert.deepEqual(lists[0].itemListElement.map(item => item.url), [site + '/products/argentina-fixture']);
   assert.match(await html('/sitemap.xml'), /collections\/national-teams\//);
   const clubs = await create({ name: 'Club Jerseys', slug: 'clubs', sort_order: '1' });
   const child = await create({ name: 'Argentina', slug: 'argentina', parent_id: root.public_id });
@@ -333,6 +348,7 @@ try {
   await db.prepare("DELETE FROM storefront_translations WHERE entity='product' AND public_id='prod_aaaaaaaaaa'").run();
   const englishFilters = '/collections/national-teams/?team=Argentina&year=2026&type=Player&sleeve=Short+sleeve&tag=Home';
   const filtered = await html(englishFilters);
+  assert.doesNotMatch(filtered, /"@type":"CollectionPage"/);
   assert.match(filtered, /name="robots" content="noindex, follow"/);
   assert.equal((await read(englishFilters)).headers.get('cache-control'), 'private, no-store');
   assert.match(filtered, /Argentina Fixture Jersey/);
