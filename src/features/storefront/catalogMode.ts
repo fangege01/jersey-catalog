@@ -1,4 +1,5 @@
 import type { StoreLocale } from '../i18n/locale';
+import { displayFxfBrand } from '../site-content/brand';
 
 const PURCHASE_PATHS = [
   '/cart', '/checkout', '/express', '/pay', '/payment-setup',
@@ -28,7 +29,7 @@ export function managedWhatsAppHref(href: string, number: string | null): string
   if (!base) return null;
   const link = new URL(base);
   const message = original.searchParams.get('text');
-  if (message) link.searchParams.set('text', message.slice(0, 1200));
+  if (message) link.searchParams.set('text', displayFxfBrand(message).slice(0, 1200));
   return link.href;
 }
 
@@ -46,8 +47,8 @@ export function whatsappInquiryUrl(
 
   const zh = locale === 'zh-CN';
   const lines = [zh ? '你好，我想咨询这件商品。' : 'Hello, I am interested in this product.', '',
-    (zh ? '商品：' : 'Product: ') + product.name];
-  if (variant) lines.push((zh ? '规格：' : 'Option: ') + variant.label);
+    (zh ? '商品：' : 'Product: ') + displayFxfBrand(product.name)];
+  if (variant) lines.push((zh ? '规格：' : 'Option: ') + displayFxfBrand(variant.label));
   if (variant?.sku) lines.push('SKU: ' + variant.sku);
   lines.push((zh ? '商品链接：' : 'Product URL: ') + product.url, '', ...(zh ? [
     '采购信息（选填）：',

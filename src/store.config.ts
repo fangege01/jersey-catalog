@@ -1,4 +1,5 @@
 import type { DeepPartial, SiteConfig } from './config';
+import { FXF_BRAND } from './features/site-content/brand';
 
 /**
  * YOUR store's settings — the one config file you edit. List ONLY what you
@@ -16,6 +17,6 @@ import type { DeepPartial, SiteConfig } from './config';
  * Operational switches and integrations belong in Admin → Settings.
  */
 export const storeOverrides: DeepPartial<SiteConfig> = {
-  storeName: 'FXF',
+  storeName: FXF_BRAND,
   features: { catalogOnly: true },
 };

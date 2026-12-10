@@ -59,6 +59,7 @@ function inlineTextOf(tokens: Token[]): string {
 
 export interface RenderOptions {
   resolveLink?: (href: string) => string | null;
+  displayText?: (text: string) => string;
   /** config.images.baseUrl — lets page images use a custom image origin. */
   baseUrl?: string;
   /**
@@ -127,6 +128,16 @@ export function renderMarkdown(markdown: string, options: RenderOptions = {}, co
   });
   configure?.(instance);
   installImageRule(instance, baseUrl, options.dimensions);
+  const displayText = options.displayText;
+  if (displayText) {
+    instance.core.ruler.push('public_display_text', ({ tokens }) => {
+      const apply = (token: Token) => {
+        if (token.type === 'text' || token.type === 'text_special') token.content = displayText(token.content);
+        token.children?.forEach(apply);
+      };
+      tokens.forEach(apply);
+    });
+  }
   const resolveLink = options.resolveLink;
   if (resolveLink) {
     instance.renderer.rules.link_open = (tokens, index, opts, _env, self) => {

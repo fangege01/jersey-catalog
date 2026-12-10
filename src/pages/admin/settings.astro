@@ -13,6 +13,7 @@ import {
 import { parsePublicId } from '../../features/ids/publicId';
 import { mediaUrl } from '../../features/media/url';
 import { getConfig, formatPrice } from '../../config';
+import { FXF_BRAND, publicStoreName } from '../../features/site-content/brand';
 import {
   isMethodAvailable,
   isPaymentMethod,
@@ -131,8 +132,9 @@ if (Astro.request.method === 'POST') {
     const unit = String(form.get('weight_unit') ?? '');
     await setSetting(env.DB, 'weight_unit', isWeightUnit(unit) && unit !== 'g' ? unit : '');
   } else if (action === 'save_store') {
-    // Empty → setSetting deletes the row → falls back to the STORE_NAME default.
-    await setSetting(env.DB, 'store_name', String(form.get('store_name') ?? '').trim());
+    if (getConfig().storeName !== FXF_BRAND) {
+      await setSetting(env.DB, 'store_name', String(form.get('store_name') ?? '').trim());
+    }
     const zone = normalizeTimeZone(String(form.get('time_zone') ?? ''));
     if (zone) {
       await setSetting(env.DB, 'time_zone', zone);
@@ -337,7 +339,7 @@ const msg = validationError || flash || Astro.url.searchParams.get('msg');
 const settings = await getStoreSettings(env.DB);
 const disabledSet = new Set(settings.disabledPaymentMethods);
 // Store name is a runtime overlay (this field / the setup wizard) over STORE_NAME.
-const storeName = settings.storeName ?? cfg.storeName;
+const storeName = publicStoreName(cfg.storeName, settings.storeName);
 const logoUrl = settings.logoImageKey ? mediaUrl(settings.logoImageKey, cfg.images.baseUrl) : null;
 // Options for the home-page selector. Only published pages and active products
 // are offered, matching what the storefront will actually resolve. The product
@@ -563,6 +565,7 @@ const sections = [
             type="text"
             name="store_name"
             value={storeName}
+            readonly={cfg.storeName === FXF_BRAND}
             class="w-64 rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none"
           />
         </label>

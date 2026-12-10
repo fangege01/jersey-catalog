@@ -1,3 +1,4 @@
+import { displayFxfBrand } from './brand';
 import type { StoreLocale } from '../i18n/locale';
 
 function revisedCopy(label: string, en: string, zh: string, max: number, previousEn: string, previousZh = zh, olderEn?: string) {
@@ -198,12 +199,12 @@ export const siteSections = {
   about: {
     label: "关于我们", url: "/about", image: "公司介绍 · 工厂图片",
     fields: {
-      kicker: { label: "公司介绍小标题", en: "ABOUT FXFSOURCE", zh: "ABOUT FXFSOURCE", max: 80 },
-      title: { label: "Banner · 主标题", en: "About FXFSource", zh: "关于 FXFSource", max: 120,
+      kicker: { label: "公司介绍小标题", en: "ABOUT FXF", zh: "ABOUT FXF", max: 80 },
+      title: { label: "Banner · 主标题", en: "About FXF", zh: "关于 FXF", max: 120,
         legacyDefault: { en: "About Us", "zh-CN": "关于我们" } },
       intro: { label: "公司介绍副标题", en: "A sportswear supplier with our own factory", zh: "拥有自有生产工厂的专业运动服饰供应商", max: 600,
         legacyDefault: { en: "A football jersey catalog for individual buyers, teams, and wholesale inquiries.", "zh-CN": "面向个人买家、球队和批量采购客户的足球球衣目录。" } },
-      body: { label: "公司介绍正文", en: "FXFSource supplies football jerseys and teamwear to individual buyers, clubs, teams, wholesalers, and retailers. Our own factory supports teamwear customization, including names, numbers, and team logos.\n\nShare your preferred styles, quantities, and customization needs so we can discuss production and supply options for your order.", zh: "FXFSource 为个人买家、俱乐部、球队、批发商和零售商供应足球球衣及运动服饰。我们拥有自有生产工厂，可按订单需求提供姓名、号码和球队标识等定制服务。\n\n欢迎提供所需款式、数量和定制要求，我们会与您确认适合的生产与供货方案。", max: 1600,
+      body: { label: "公司介绍正文", en: "FXF supplies football jerseys and teamwear to individual buyers, clubs, teams, wholesalers, and retailers. Our own factory supports teamwear customization, including names, numbers, and team logos.\n\nShare your preferred styles, quantities, and customization needs so we can discuss production and supply options for your order.", zh: "FXF 为个人买家、俱乐部、球队、批发商和零售商供应足球球衣及运动服饰。我们拥有自有生产工厂，可按订单需求提供姓名、号码和球队标识等定制服务。\n\n欢迎提供所需款式、数量和定制要求，我们会与您确认适合的生产与供货方案。", max: 1600,
         legacyDefault: { en: "Use the catalog to compare styles and share your requirements with us. We can then discuss which options are available for your order.", "zh-CN": "你可以先在目录中对比款式，再把采购要求发给我们，一起确认可选方案。" } },
       imageAlt: { label: "配图 Alt", en: "Football jersey collection", zh: "足球球衣款式展示", max: 120 },
       panelTitle: aboutCardCopy("客户类型标题", "Who We Serve", "我们服务的客户", 120, "Who we work with", "适合哪些客户"),
@@ -216,7 +217,7 @@ export const siteSections = {
       point3Title: aboutCardCopy("卡片三标题", "Wholesalers & Retailers", "批发与零售商", 120, "Wholesalers and retailers", "批量采购客户", "Wholesale buyers"),
       point3Text: aboutCardCopy("卡片三说明", "Source football jerseys and sportswear with quantity-based wholesale pricing, customization options and order coordination.", "依托自有生产工厂，为批发商和零售商提供产品供应及批量采购报价。", 600, "Source sportswear from our factory and request quotes for bulk orders.", "提供尺码组合和总数量以获取报价。", "Share your size mix and total quantities to request a quote."),
       partnershipKicker: aboutCardCopy("合作优势小标题", "OUR ADVANTAGES", "合作伙伴关系", 80, "Partnership", "合作伙伴关系"),
-      partnershipTitle: aboutCardCopy("合作优势主标题", "Why Partner with FXFSource?", "为什么选择与我们合作", 120, "Why Work With Us", "为什么选择与我们合作"),
+      partnershipTitle: aboutCardCopy("合作优势主标题", "Why Partner with FXF?", "为什么选择与我们合作", 120, "Why Work With Us", "为什么选择与我们合作"),
       partnershipIntro: { label: "合作优势副标题", en: "Practical sourcing solutions, flexible customization and dedicated order support for your sportswear business.", zh: "提供灵活的采购、定制与订单支持，服务不同规模的运动服饰买家。", max: 600 },
       partnershipBenefit1: aboutCardCopy("优势一标题", "Flexible Order Quantities", "灵活的订单选项", 120, "Flexible Order Options", "灵活的订单选项"),
       partnershipBenefit1Text: { label: "优势一说明", en: "Flexible purchasing options for small orders, team requirements and bulk sourcing.", zh: "支持小批量订单、球队订单及批量采购。", max: 600 },
@@ -232,7 +233,7 @@ export const siteSections = {
       partnershipBenefit6Text: { label: "优势六说明", en: "Clear quantity-based pricing for wholesalers, retailers and bulk buyers.", zh: "为批发商、零售商及批量采购客户提供按数量分档的报价。", max: 600 },
       bannerIntro: { label: "Banner · 副标题", en: "Professional Sportswear Manufacturer & Global Wholesale Supplier", zh: "专业运动服饰生产工厂与全球批发供应商", max: 420 },
       bannerCta: { label: "Banner · 按钮文字", en: "Contact Us on WhatsApp", zh: "WhatsApp 联系我们", max: 100 },
-      companyTitle: { label: "公司介绍 · 主标题", en: "About Our Company", zh: "关于 FXFSource", max: 120 },
+      companyTitle: { label: "公司介绍 · 主标题", en: "About Our Company", zh: "关于 FXF", max: 120 },
       highlightsTitle: { label: "企业实力 · 标题", en: "Company Highlights", zh: "企业实力", max: 120 },
       highlight1Title: { label: "生产经验 · 标题", en: "Manufacturing Experience", zh: "生产经验", max: 100 },
       highlight1Value: { label: "生产经验 · 数值", en: "12", zh: "12", max: 60 },
@@ -368,7 +369,7 @@ export function readSiteCopy<T extends SiteSection>(
     return [key, typeof value === 'string' && value.trim() && value.length <= field.max &&
         (hasUpdatedField || !('legacyDefault' in field) || (value !== field.legacyDefault[locale] && (locale !== 'en' || !('olderEn' in field) || value !== field.olderEn)))
       ? value : locale === 'zh-CN' ? field.zh : field.en];
-  })) as SiteCopy<T>;
+  }).map(([key, value]) => [key, displayFxfBrand(value)])) as SiteCopy<T>;
 }
 
 export function isInformationPath(path: string): boolean {

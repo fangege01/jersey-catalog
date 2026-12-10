@@ -17,6 +17,7 @@ import { mediaUrl } from '../media/url';
 import { renderMarkdown } from '../pages/markdown';
 import { englishCategoryText } from './translationCopy';
 import { collectionSchema, serializeJsonLd } from '../seo/storefrontSchema';
+import { displayFxfBrand, FXF_BRAND } from '../site-content/brand';
 
 interface Props {
   origin: string;
@@ -39,8 +40,11 @@ const [categoryText, productText] = await Promise.all([
   translations(env.DB, locale, 'category', categories.map((item) => item.public_id)),
   translations(env.DB, locale, 'product', catalog.products.map((item) => item.public_id)),
 ]);
+const config = getConfig();
+const displayText = config.storeName === FXF_BRAND ? displayFxfBrand : undefined;
+const publicText = displayText ?? ((text: string) => text);
 const categoryLink = (item: Category) => ({
-  text: categoryText.get(item.public_id ?? '')?.title || englishCategoryText(item.name) || t('Product collection', '商品分类'),
+  text: publicText(categoryText.get(item.public_id ?? '')?.title || englishCategoryText(item.name) || t('Product collection', '商品分类')),
   href: collectionPath(item.slug),
 });
 const title = category ? categoryLink(category).text : heading ?? t('Products', '商品');
@@ -59,7 +63,6 @@ const source = category && childrenOf(categories, category.id);
 const links = category
   ? (source && source.length > 0 ? source : childrenOf(categories, category.parent_id))
   : childrenOf(categories, null);
-const config = getConfig();
 const cards = catalog.products.map((product, i) => buildProductCard(localizedProduct(product, productText.get(product.public_id ?? '')), {
   baseUrl: config.images.baseUrl, currency: config.currency, catalogOnly: config.features.catalogOnly,
   delivery: Astro.locals.settings?.imageDelivery, sizes: '(min-width: 64rem) 300px, calc(50vw - 20px)', priority: !cover && i === 0,
@@ -84,7 +87,7 @@ const collection = config.features.catalogOnly && Astro.props.schemaCanonical
     <div>
       <Breadcrumb links={crumbs} origin={origin} locale={locale} schema={indexable} />
       <h1>{title}</h1>
-      {summary && <div class="markdown-content collection-intro" set:html={renderMarkdown(summary)} />}
+      {summary && <div class="markdown-content collection-intro" set:html={renderMarkdown(summary, { displayText })} />}
     </div>
     {cover && <img class="collection-cover" src={mediaUrl(cover.image_key, config.images.baseUrl)}
       width={cover.width ?? undefined} height={cover.height ?? undefined} alt={title} fetchpriority="high" />}

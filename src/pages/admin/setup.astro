@@ -3,6 +3,7 @@ export const prerender = false;
 import { env } from 'cloudflare:workers';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getConfig } from '../../config';
+import { FXF_BRAND, publicStoreName } from '../../features/site-content/brand';
 import { setSetting, getSetting, getStoreSettings } from '../../features/settings/db';
 import { normalizeTimeZone, allTimeZones } from '../../features/settings/timeZone';
 import { setAdminPassword, adminPasswordHash } from '../../features/auth/admin';
@@ -53,8 +54,7 @@ if (Astro.request.method === 'POST') {
   }
 
   if (!timeZoneError && !passwordError && !setupError) {
-    // Empty name → clear the override (fall back to the build-time STORE_NAME).
-    await setSetting(env.DB, 'store_name', name || null);
+    if (cfg.storeName !== FXF_BRAND) await setSetting(env.DB, 'store_name', name || null);
     await setSetting(env.DB, 'time_zone', tz!);
     if (pw) {
       // Hash + store the admin password (server-side min-length already enforced).
@@ -88,7 +88,7 @@ if (Astro.request.method === 'POST') {
 }
 
 const settings = await getStoreSettings(env.DB);
-const storeName = settings.storeName ?? cfg.storeName;
+const storeName = publicStoreName(cfg.storeName, settings.storeName);
 const timeZone = settings.timeZone ?? cfg.timeZone;
 const timeZones = allTimeZones();
 const catalogEmpty = await catalogIsEmpty(env.DB);
@@ -112,6 +112,7 @@ const catalogEmpty = await catalogIsEmpty(env.DB);
               type="text"
               name="store_name"
               value={storeName}
+              readonly={cfg.storeName === FXF_BRAND}
               class="w-64 rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal focus:border-brand focus:outline-none"
             />
           </label>

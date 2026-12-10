@@ -1,4 +1,5 @@
 ---
+import { publicStoreName } from '../features/site-content/brand';
 import { getConfig } from '../config';
 import { paymentsInDemoMode } from '../features/payments';
 import { shippingFor } from '../features/shipping/effective';
@@ -48,7 +49,7 @@ interface Props {
 
 const { title, active } = Astro.props;
 const config = getConfig();
-const storeName = Astro.locals.settings?.storeName ?? config.storeName;
+const storeName = publicStoreName(config.storeName, Astro.locals.settings?.storeName);
 const siteUrl = publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN) + '/';
 // Nudge to finish first-run setup — except while on the wizard itself.
 const showSetupNudge =

@@ -1,4 +1,5 @@
 ---
+import { displayFxfBrand, FXF_BRAND, publicStoreName } from '../features/site-content/brand';
 import { env } from 'cloudflare:workers';
 import { getConfig } from '../config';
 import { publicOrigin } from '../features/http/origin';
@@ -57,11 +58,12 @@ const t = (english: string, chinese: string) => display(locale, english, chinese
 const basePath = originalStorefrontPath(Astro.originPathname);
 const showLanguages = isTrafficPath(basePath);
 const teal = import.meta.env.MINSHOP_THEME === 'teal';
+const displayBrand = config.storeName === FXF_BRAND ? displayFxfBrand : (text: string) => text;
 const catalogCategories = teal && isTrafficPath(basePath) ? (await listPublicCategories(env.DB))
   .filter(category => locale !== 'en' || englishCategoryText(category.name)) : [];
 const categoryCopy = await translations(env.DB, locale, 'category', catalogCategories.map((category) => category.public_id));
 const categoryLink = (category: typeof catalogCategories[number]) => ({
-  text: categoryCopy.get(category.public_id ?? '')?.title || category.name,
+  text: displayBrand(categoryCopy.get(category.public_id ?? '')?.title || category.name),
   href: localizedHref(collectionPath(category.slug), locale),
 });
 const productCollections = childrenOf(catalogCategories, null).map((parent) => ({
@@ -72,8 +74,7 @@ const verification = seoControls(Astro.locals.settings?.seoControls).verificatio
 const whatsappHref = features.catalogOnly
   ? whatsappInquiryUrl(Astro.locals.settings?.whatsappNumber)
   : null;
-// Runtime override (set by the setup wizard) wins over the build-time default.
-const storeName = Astro.locals.settings?.storeName ?? config.storeName;
+const storeName = publicStoreName(config.storeName, Astro.locals.settings?.storeName);
 // Optional header logo. Falls back to the text store name whenever unset, so
 // the header can never end up empty.
 const logoImageKey = Astro.locals.settings?.logoImageKey ?? null;
@@ -90,7 +91,7 @@ const storefrontLinks = (items: typeof menus.header) => visibleItems(items).flat
   const href = resolveContactHref(teal && item.targetType === 'catalog' ? '/products' : item.href);
   if (!href || (features.catalogOnly && URL.canParse(href, Astro.url) &&
       isPurchasePath(new URL(href, Astro.url).pathname))) return [];
-  return [{ ...item, href }];
+  return [{ ...item, text: displayBrand(item.text), href }];
 });
 const headerItems = storefrontLinks(menus.header);
 const footerItems = storefrontLinks(menus.footer);
@@ -112,15 +113,16 @@ const accountsOn =
     : false;
 // Announcement bar: the message is its own on/off switch (empty = hidden). Astro
 // escapes both values on render, so admin-entered text can't inject markup.
-const announcement = Astro.locals.settings?.announcement ?? '';
+const announcement = displayBrand(Astro.locals.settings?.announcement ?? '');
 const announcementHref = resolveContactHref(Astro.locals.settings?.announcementHref ?? '') ?? '';
-const pageTitle = title ? (exactTitle ? title : `${title} — ${storeName}`) : storeName;
+const brandedTitle = title === undefined ? undefined : displayBrand(title);
+const pageTitle = brandedTitle ? (exactTitle ? brandedTitle : `${brandedTitle} — ${storeName}`) : storeName;
 const query =
   Astro.url.pathname === '/search'
     ? normalizeSearchQuery(Astro.url.searchParams.get('q') ?? '')
     : '';
 
-const descriptionText = description ?? `Shop ${storeName}.`;
+const descriptionText = displayBrand(description ?? `Shop ${storeName}.`);
 const desc = exactDescription ? descriptionText : descriptionText.slice(0, 160);
 const origin = publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
 const canonicalBase = canonicalOverride ? new URL(canonicalOverride) : new URL(Astro.url.pathname, origin);
@@ -129,7 +131,7 @@ canonicalUrl.pathname = productLanguagePaths?.[locale] ?? translatedPath(canonic
 canonicalUrl.search = canonicalBase.search;
 const canonical = canonicalUrl.href;
 const entitySchema = config.features.catalogOnly && indexable && Astro.response.status === 200 && !/\bnoindex\b/i.test(robots ?? '')
-  ? informationSchema(canonicalUrl, storeName, title, Astro.props.schemaContact)
+  ? informationSchema(canonicalUrl, storeName, brandedTitle, Astro.props.schemaContact)
   : null;
 const alternates: Record<string, string | undefined> = productLanguagePaths
   ? { ...productLanguagePaths, 'x-default': productLanguagePaths.en }
@@ -214,17 +216,17 @@ const shell = {
 
       <meta property="og:type" content={ogType} />
       <meta property="og:site_name" content={storeName} />
-      <meta property="og:title" content={ogTitle || pageTitle} />
-      <meta property="og:description" content={ogDescription || desc} />
+      <meta property="og:title" content={ogTitle ? displayBrand(ogTitle) : pageTitle} />
+      <meta property="og:description" content={ogDescription ? displayBrand(ogDescription) : desc} />
       <meta property="og:url" content={canonical} />
       {ogImage && <meta property="og:image" content={ogImage} />}
-      {ogImage && imageAlt && <meta property="og:image:alt" content={imageAlt} />}
+      {ogImage && imageAlt && <meta property="og:image:alt" content={displayBrand(imageAlt)} />}
 
       <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
       <meta name="twitter:title" content={pageTitle} />
       <meta name="twitter:description" content={desc} />
       {ogImage && <meta name="twitter:image" content={ogImage} />}
-      {ogImage && imageAlt && <meta name="twitter:image:alt" content={imageAlt} />}
+      {ogImage && imageAlt && <meta name="twitter:image:alt" content={displayBrand(imageAlt)} />}
     </> : <>
       <meta name="robots" content={robots?.includes('nofollow') ? 'noindex, nofollow' : 'noindex'} />
       {Astro.response.status === 200 && <link rel="canonical" href={canonical} />}

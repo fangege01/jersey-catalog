@@ -9,6 +9,7 @@ import { managedWhatsAppHref } from '../../features/storefront/catalogMode';
 import { renderMarkdown, markdownExcerpt } from '../../features/pages/markdown';
 import { translations } from '../../features/i18n/db';
 import { normalizePageLayout, pageLayoutStyle } from '../../features/pages/layouts';
+import { displayFxfBrand, FXF_BRAND } from '../../features/site-content/brand';
 
 const { slug } = Astro.params;
 const page = slug ? await getPublishedPageBySlug(env.DB, slug) : null;
@@ -32,12 +33,16 @@ const [dimensions, translated] = await Promise.all([
   translations(env.DB, Astro.locals.storeLocale, 'page', [page.public_id]),
 ]);
 const local = translated.get(page.public_id ?? '');
-const title = local?.title ?? page.title;
+const config = getConfig();
+const displayText = config.storeName === FXF_BRAND ? displayFxfBrand : undefined;
+const savedTitle = local?.title ?? page.title;
+const title = displayText?.(savedTitle) ?? savedTitle;
 const body = local?.body || page.body_markdown;
 const html = renderMarkdown(body, {
-  baseUrl: getConfig().images.baseUrl,
+  baseUrl: config.images.baseUrl,
+  displayText,
   dimensions,
-  resolveLink: getConfig().features.catalogOnly
+  resolveLink: config.features.catalogOnly
     ? (href) => managedWhatsAppHref(href, Astro.locals.settings?.whatsappNumber ?? null)
     : undefined,
 });
