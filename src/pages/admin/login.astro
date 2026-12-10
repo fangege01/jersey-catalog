@@ -1,5 +1,6 @@
 ---
 export const prerender = false;
+import { publicStoreName } from '../../features/site-content/brand';
 import { env } from 'cloudflare:workers';
 import { getConfig } from '../../config';
 import '../../styles/admin.css';
@@ -28,7 +29,7 @@ if (
   return Astro.redirect('/admin', 303);
 }
 
-const storeName = Astro.locals.settings?.storeName ?? getConfig().storeName;
+const storeName = publicStoreName(getConfig().storeName, Astro.locals.settings?.storeName);
 const SESSION_TTL = 7 * 24 * 3600; // 7 days
 let error = '';
 

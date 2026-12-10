@@ -14,14 +14,14 @@ export const teamwearHeading = {
 export const legacyTeamwearHeading = {
   label: 'Football Teamwear Projects',
   title: 'Teamwear Inspiration for Clubs, Teams & Groups',
-  description: 'Discover football teamwear styles for clubs, teams and organized groups worldwide. From coordinated match kits to training jerseys, explore different colors, designs and player number combinations. FXFSource supports flexible customization and bulk ordering for teams of different sizes.',
+  description: 'Discover football teamwear styles for clubs, teams and organized groups worldwide. From coordinated match kits to training jerseys, explore different colors, designs and player number combinations. FXF supports flexible customization and bulk ordering for teams of different sizes.',
 };
 
 const originalProjects = {
   'media/5b6c6496468425c4d2bd.webp': {
     previous: {
       title: 'Football Teamwear Projects',
-      body: 'Explore football teamwear for clubs and teams worldwide. From coordinated match kits to training apparel, FXFSource offers customizable designs, player names and numbers, and flexible ordering options for teams of different sizes.',
+      body: 'Explore football teamwear for clubs and teams worldwide. From coordinated match kits to training apparel, FXF offers customizable designs, player names and numbers, and flexible ordering options for teams of different sizes.',
       alt: 'Football team wearing coordinated navy blue jerseys with individual player numbers on an outdoor pitch',
     },
     en: {
@@ -38,7 +38,7 @@ const originalProjects = {
   'media/1001d2ff2c5f48390a96.webp': {
     previous: {
       title: 'Football Jersey Designs & Colorways',
-      body: 'Explore a variety of football jersey designs, colors and styles for clubs, teams and wholesale buyers. From classic team colors to modern graphic patterns, FXFSource offers flexible customization options, including player names, numbers and coordinated team kits for different ordering needs.',
+      body: 'Explore a variety of football jersey designs, colors and styles for clubs, teams and wholesale buyers. From classic team colors to modern graphic patterns, FXF offers flexible customization options, including player names, numbers and coordinated team kits for different ordering needs.',
       alt: 'Football teamwear showcase featuring multiple jersey colors, designs and player number combinations',
     },
     en: {
@@ -55,7 +55,7 @@ const originalProjects = {
   'media/6e8805a1e9f6f1fb55b6.webp': {
     previous: {
       title: 'Football Team Training & Performance',
-      body: 'Discover football teamwear designed for training sessions and match preparation. From coordinated training jerseys to team apparel in different colors and styles, FXFSource supports clubs and teams with flexible customization, player numbering and bulk ordering options.',
+      body: 'Discover football teamwear designed for training sessions and match preparation. From coordinated training jerseys to team apparel in different colors and styles, FXF supports clubs and teams with flexible customization, player numbering and bulk ordering options.',
       alt: 'Football players wearing coordinated blue training jerseys during an outdoor team training session',
     },
     en: {

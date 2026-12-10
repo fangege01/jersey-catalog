@@ -106,7 +106,7 @@ const duplicates=new Set(normalizedAlts.filter((alt,index)=>normalizedAlts.index
           <textarea name="banned" rows="3" class={field} placeholder="每行一种表达">{settings.banned.join('\n')}</textarea>
         </label>
         <fieldset class="space-y-3 rounded-lg border border-line p-4">
-          <legend class="px-1 text-sm font-semibold">FXFSource 商业政策</legend>
+          <legend class="px-1 text-sm font-semibold">FXF 商业政策</legend>
           <div class="grid gap-3 sm:grid-cols-2">
             {policies.map(([name,label])=><label class="block text-sm">{label}
               <textarea name={name} rows="2" maxlength={name==='whatsapp'?16:1200} class={field}>{settings.policies[name]}</textarea>

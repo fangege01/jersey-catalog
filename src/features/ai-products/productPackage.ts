@@ -87,7 +87,7 @@ export async function readProductPackage(file:File){
   if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug)||(product.slug&&product.slug!==slug))throw new Error('Slug 格式无效或两个文件中的 Slug 不一致。');
   const seoTitle=field(seo.seo_title,'SEO Title',95);
   const metaDescription=field(seo.meta_description,'Meta Description',230);
-  if(/[|｜]|[-–—]\s*fxfsource\s*$/iu.test(seoTitle))throw new Error('SEO 标题不能带品牌后缀。');
+  if(/[|｜]|[-–—]\s*fxf(?:[ \t-]+source|source)?\s*$/iu.test(seoTitle))throw new Error('SEO 标题不能带品牌后缀。');
   const pricing=object(json('pricing.json'));
   if(pricing.currency!=='USD'||pricing.source!=='competitor')throw new Error('价格资料须标为 USD 和 competitor。');
   const tiers=list(pricing.tiers,30).map(raw=>{

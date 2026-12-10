@@ -5,6 +5,7 @@ import { stockState } from '../products/stock';
 import { formatMoney, formatMoneyAmount } from '../../money';
 import { lowestWholesaleTier, wholesaleTiers } from '../products/wholesale';
 import type { ProductCardModel, StorefrontImage } from './models';
+import { displayFxfBrand } from '../site-content/brand';
 
 /**
  * Builders that turn authoritative product data into the presentation models
@@ -77,11 +78,12 @@ export function buildProductCard(
   options: ProductCardOptions,
 ): ProductCardModel {
   const lowest = options.catalogOnly ? lowestWholesaleTier(wholesaleTiers(product.price_cents, product.wholesale_prices)) : null;
+  const name = options.catalogOnly ? displayFxfBrand(product.name) : product.name;
   return {
     id: requirePublicId(product.public_id, product.id, 'product'),
-    name: product.name,
+    name,
     href: `/products/${product.slug}`,
-    image: buildStorefrontImage(product.image_key, product.name, options),
+    image: buildStorefrontImage(product.image_key, name, options),
     // The store's currency, not the row's: a product row can carry a legacy
     // currency, and the catalog has always displayed one consistent currency.
     formattedPrice: formatMoney(product.price_cents, options.currency),

@@ -1,3 +1,4 @@
+import { displayFxfBrand, FXF_BRAND, publicStoreName } from '../features/site-content/brand';
 import { productMarkdownExcerpt } from '../features/products/productMarkdown.ts';
 import type { APIRoute } from 'astro';
 import { PUBLIC_CACHE_CONTROL } from '../features/cache/public';
@@ -25,7 +26,9 @@ const oneLine = (s: string | null, max = 100) => {
 // agentic buyer can go from "what's for sale" to "place the order" without scraping.
 export const GET: APIRoute = async ({ url, locals }) => {
   const origin = publicOrigin(url.origin, env.CANONICAL_ORIGIN);
-  const { storeName, currency, features } = getConfig();
+  const { storeName: configuredName, currency, features } = getConfig();
+  const storeName = publicStoreName(configuredName, locals.settings?.storeName);
+  const displayBrand = configuredName === FXF_BRAND ? displayFxfBrand : (text: string) => text;
 
   const total = await countProducts(env.DB);
   const products = total > 0 ? await listProducts(env.DB, total, 0) : [];
@@ -33,15 +36,15 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const pages = await listPublishedPages(env.DB);
 
   const productLines = products.map((p) => {
-    const desc = oneLine(p.description ? productMarkdownExcerpt(p.description, 300) : null);
+    const desc = oneLine(p.description ? displayBrand(productMarkdownExcerpt(p.description, 300)) : null);
     // This whole-catalog response carries coarse tags, so checkout-frequency
     // product-tag purges cannot keep stock honest here. Omit availability; the
     // catalog API and checkout resolve it through product-scoped/live reads.
-    return `- [${linkText(p.name)}](${origin}/products/${p.slug}): ${formatPrice(p.price_cents, currency)}${desc ? ` — ${desc}` : ''}`;
+    return `- [${linkText(displayBrand(p.name))}](${origin}/products/${p.slug}): ${formatPrice(p.price_cents, currency)}${desc ? ` — ${desc}` : ''}`;
   });
 
   const categoryLines = categories.map(
-    (c) => `- [${linkText(c.name)}](${origin}${collectionPath(c.slug)})`,
+    (c) => `- [${linkText(displayBrand(c.name))}](${origin}${collectionPath(c.slug)})`,
   );
 
   // Merchant-authored informational pages (shipping, returns, policies) — the
@@ -51,7 +54,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       const copy = readSiteCopy(locals.settings?.siteContent, section, 'en');
       return `- [${linkText(copy.title)}](${origin}${siteSections[section].url})`;
     }),
-    ...pages.map((p) => `- [${linkText(p.title)}](${origin}/pages/${p.slug})`),
+    ...pages.map((p) => `- [${linkText(displayBrand(p.title))}](${origin}/pages/${p.slug})`),
   ];
 
   // Optional: this store's MCP endpoint, when one is deployed. The MCP server is
@@ -66,7 +69,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
 
   const body = `# ${storeName}
 
-> ${features.catalogOnly ? `${storeName} is a product catalog. Visit the product page for WhatsApp inquiries.` : `${storeName} is an online store you can browse and purchase from programmatically. All prices are in ${currency.toUpperCase()}. This file follows the llms.txt convention (https://llmstxt.org). Catalog and category links are live; an agent can complete a purchase via the JSON checkout endpoint under "For agents".`}
+> ${features.catalogOnly ? `${storeName} supplies football jerseys for wholesale and offers teamwear customization. Visit the product page to request a quote on WhatsApp.` : `${storeName} is an online store you can browse and purchase from programmatically. All prices are in ${currency.toUpperCase()}. This file follows the llms.txt convention (https://llmstxt.org). Catalog and category links are live; an agent can complete a purchase via the JSON checkout endpoint under "For agents".`}
 
 ## Products
 ${productLines.length > 0 ? productLines.join('\n') : '- (no products listed)'}

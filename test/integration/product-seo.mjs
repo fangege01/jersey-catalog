@@ -599,6 +599,30 @@ try {
   assert.equal(quoteOnlySchemas.filter(entry => entry['@type'] === 'BreadcrumbList').length, 1);
   assert.equal(Object.hasOwn(quoteOnlySchema, 'offers'), false);
   assert.match(quoteOnlyHtml, /1–9 pcs<\/th>\s*<td[^>]*>On request<\/td>/);
+  // Render the previous brand from saved fields before replacing the fixtures for the boundary suite.
+  await db.batch([
+    db.prepare("UPDATE settings SET value=? WHERE key='store_name'").bind('FXFSource'),
+    db.prepare("UPDATE settings SET value=? WHERE key='site_content:contact:en'").bind(JSON.stringify({
+      title: 'Contact FXFSource', seoTitle: 'Contact FXF Source', contactEmail: 'sales@fxfsource.com',
+    })),
+    db.prepare("UPDATE products SET seo_title=?, meta_description=? WHERE public_id=?")
+      .bind('Wholesale Jersey | FXFSource', 'Request a quote from FXFSource.', quoteOnly.public_id),
+  ]);
+  const productBrandHtml = await (await read('/products/quote-only-fixture')).text();
+  assert.match(productBrandHtml, /<title>Wholesale Jersey \| FXF<\/title>/);
+  assert.match(productBrandHtml, /property="og:title" content="Wholesale Jersey \| FXF"/);
+  assert.match(productBrandHtml, /name="twitter:title" content="Wholesale Jersey \| FXF"/);
+  assert.match(productBrandHtml, /name="description" content="Request a quote from FXF\."/);
+  const contactBrandHtml = await (await read('/contact')).text();
+  assert.match(contactBrandHtml, /<title>Contact FXF<\/title>/);
+  assert.match(contactBrandHtml, /property="og:site_name" content="FXF"/);
+  assert.match(contactBrandHtml, /"alternateName":"FXFSource"/);
+  assert.match(contactBrandHtml, /sales@fxfsource\.com/);
+  const llmsResponse = await read('/llms.txt');
+  assert.equal(llmsResponse.status, 200);
+  assert.match(await llmsResponse.text(), /^# FXF\n/);
+  assert.equal((await db.prepare("SELECT value FROM settings WHERE key='store_name'").first()).value, 'FXFSource');
+  assert.equal((await db.prepare('SELECT seo_title FROM products WHERE public_id=?').bind(quoteOnly.public_id).first()).seo_title, 'Wholesale Jersey | FXFSource');
   // Exercise the HTML parser boundary with saved content and a harmless script body.
   const boundaryTitle = 'Fixture & </ScRiPt><script data-jsonld-boundary>void 0</script>';
   await db.batch([
@@ -618,11 +642,11 @@ try {
   assert.equal(member?.slug, 'quote-only-fixture');
 
   for (const [route, types, namedTypes] of [
-    ['/', ['Organization', 'WebSite'], ['Organization', 'WebSite']],
+    ['/', ['Organization', 'WebSite'], []],
     ['/about', ['AboutPage'], ['AboutPage']],
     ['/factory', ['WebPage'], ['WebPage']],
     ['/pages/custom', ['WebPage'], ['WebPage']],
-    ['/contact', ['ContactPage', 'Organization', 'ContactPoint'], ['ContactPage', 'Organization']],
+    ['/contact', ['ContactPage', 'Organization', 'ContactPoint'], ['ContactPage']],
     ['/collections/jsonld-boundary/', ['CollectionPage', 'ItemList', 'BreadcrumbList'], ['CollectionPage']],
   ]) {
     const response = await read(route);
@@ -643,12 +667,23 @@ try {
     const graphBlock = blocks.find(body => body.includes('"@graph"'));
     assert.ok(graphBlock, route);
     assert.doesNotMatch(graphBlock, /[<>&]/u, route);
-    assert.ok(graphBlock.includes('\\u003c/ScRiPt\\u003e'), route);
+    if (route === '/') assert.ok(!graphBlock.includes('data-jsonld-boundary'), route);
+    else assert.ok(graphBlock.includes('\\u003c/ScRiPt\\u003e'), route);
     const nodes = blocks.flatMap(body => {
       const schema = JSON.parse(body);
       return schema['@graph'] ?? [schema];
     });
     for (const type of types) assert.equal(forType(nodes, type).length, 1, route + ' ' + type);
+    if (route === '/') {
+      const organization = forType(nodes, 'Organization')[0];
+      const website = forType(nodes, 'WebSite')[0];
+      assert.equal(organization.name, 'FXF');
+      assert.equal(organization.alternateName, 'FXFSource');
+      assert.equal(organization['@id'], site + '/#organization');
+      assert.equal(website.name, 'FXF');
+      assert.equal(website['@id'], site + '/#website');
+      assert.equal(website.publisher['@id'], organization['@id']);
+    }
     for (const type of namedTypes) assert.equal(forType(nodes, type)[0].name, boundaryTitle, route + ' ' + type);
     if (route === '/contact') assert.equal(forType(nodes, 'ContactPoint')[0].email, 'sales@example.test');
     if (route.startsWith('/collections/')) {

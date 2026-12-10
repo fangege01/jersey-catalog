@@ -20,6 +20,7 @@ import { localizedProduct, translations } from '../i18n/db';
 import { isIndexableStorefrontLocale, translatedPath, type StoreLocale } from '../i18n/locale';
 import { buildProductCard } from './productCard';
 import { readSiteCopy } from '../site-content/copy';
+import { displayFxfBrand } from '../site-content/brand';
 import { validContactEmail } from '../site-content/inquiry';
 import { isWholesalePrice, wholesaleBaseQuantity, wholesaleTiers } from '../products/wholesale';
 import { withoutWholesaleDescription } from '../ai-products/pricingCopy';
@@ -160,6 +161,7 @@ export async function loadProductDetail(
   const badgeCategory = primary && linkedCategories.includes(primary) ? primary
     : linkedCategories.find(category => !parentIds.has(category.id));
   product = localizedProduct(product, productText.get(product.public_id ?? ''));
+  const displayBrand = options.catalogOnly ? displayFxfBrand : (text: string) => text;
   const hasVariants = variants.length > 0;
   const state = stockState(product.stock);
   // With variants the inventory unit is the variant, so availability comes from
@@ -203,11 +205,9 @@ export async function loadProductDetail(
       hero: {
         ...hero,
         ...(image.seo_alias && { src: imageAliasPath(image.seo_alias) }),
-        alt: options.reviewedCopy
-          ? approved?.alt_text ?? image.alt ?? ''
-          : image.alt ?? '',
-        title: options.locale === 'zh-CN' ? undefined : image.title || undefined,
-        caption: options.locale === 'zh-CN' ? undefined : image.caption || undefined,
+        alt: displayBrand((options.reviewedCopy ? approved?.alt_text : undefined) ?? image.alt ?? ''),
+        title: options.locale === 'zh-CN' || !image.title ? undefined : displayBrand(image.title),
+        caption: options.locale === 'zh-CN' || !image.caption ? undefined : displayBrand(image.caption),
         priority: index === 0,
       },
       thumbnail: { ...thumbnail, alt: '', priority: false },
@@ -219,7 +219,7 @@ export async function loadProductDetail(
   const cartEnabled = options.settings?.cartEnabled ?? true;
   const buyNowEnabled = options.settings?.buyNowEnabled ?? true;
 
-  const inquiryProduct = { name: options.reviewedCopy?.name ?? product.name,
+  const inquiryProduct = { name: displayBrand(options.reviewedCopy?.name ?? product.name),
     url: new URL(options.canonicalPath ?? translatedPath(options.pathname, options.locale ?? 'en'), options.origin).href };
   const inquiryNumber = options.settings?.whatsappNumber;
   const inquiryHref = options.catalogOnly ? whatsappInquiryUrl(inquiryNumber, inquiryProduct, undefined, options.locale) : null;
@@ -233,6 +233,7 @@ export async function loadProductDetail(
   const details = readProductDetailSections(product.detail_sections);
   const detailCopy = options.reviewedCopy ?? (zh ? details.source : details.english);
   const markdownOptions = {
+    displayText: options.catalogOnly ? displayFxfBrand : undefined,
     baseUrl: options.imageBaseUrl,
     resolveLink: options.catalogOnly ? (href: string) => managedWhatsAppHref(href, inquiryNumber ?? null) : undefined,
   };
@@ -267,7 +268,7 @@ export async function loadProductDetail(
     contextualLinks: internalLinks && indexableLocale
       ? contextualProductLinks(internalLinks, [...linkedCategories, ...lineage], options.origin) : undefined,
   }) : null;
-  const visibleName = visibleCopy?.h1 || product.name;
+  const visibleName = displayBrand(visibleCopy?.h1 || product.name);
   const manualTitle = zh ? undefined : product.seo_title?.trim();
   const manualDescription = zh ? undefined : product.meta_description?.trim();
   const title = manualTitle || options.reviewedCopy?.name || importedSeo?.title || product.name;
@@ -281,7 +282,7 @@ export async function loadProductDetail(
     name: visibleName,
     ...(options.sku && { sku: options.sku }),
     // Structured data wants prose, not Markdown syntax characters.
-    ...(detailDescription && productMarkdownSource(detailDescription) ? { description: productMarkdownExcerpt(detailDescription, 5000) } : {}),
+    ...(detailDescription && productMarkdownSource(detailDescription) ? { description: displayBrand(productMarkdownExcerpt(detailDescription, 5000)) } : {}),
     url: inquiryProduct.url,
     ...(imageUrls.length > 0 && { image: imageUrls }),
     ...(baseTier && isWholesalePrice(baseTier.price) && { offers: {

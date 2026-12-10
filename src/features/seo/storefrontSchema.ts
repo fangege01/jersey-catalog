@@ -1,3 +1,5 @@
+import { FXF_BRAND, FXF_FORMER_NAME } from '../site-content/brand';
+
 export interface PublicContact {
   telephone?: string;
   email?: string;
@@ -29,7 +31,13 @@ function entityIds(url: URL) {
 export function informationSchema(url: URL, storeName: string, title?: string, contact?: PublicContact) {
   const ids = entityIds(url);
   const organizationRef = { '@id': ids.organization };
-  const organization = { '@type': 'Organization', ...organizationRef, name: storeName, url: ids.home };
+  const organization = {
+    '@type': 'Organization', ...organizationRef, name: storeName, url: ids.home,
+    ...(storeName === FXF_BRAND && {
+      alternateName: FXF_FORMER_NAME,
+      description: 'FXF supplies football jerseys for wholesale and offers teamwear customization through WhatsApp inquiries.',
+    }),
+  };
   if (url.pathname === '/') {
     return graph([organization, {
       '@type': 'WebSite', '@id': ids.website, url: ids.home, name: storeName, publisher: organizationRef,
