@@ -1,5 +1,5 @@
 import type { DeepPartial, SiteConfig } from './config';
-import { FXF_BRAND } from './features/site-content/brand';
+import { FXF_BRAND } from './features/site-content/brand.ts';
 
 /**
  * YOUR store's settings — the one config file you edit. List ONLY what you

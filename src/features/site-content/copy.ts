@@ -1,4 +1,4 @@
-import { displayFxfBrand } from './brand';
+import { displayFxfBrand } from './brand.ts';
 import type { StoreLocale } from '../i18n/locale';
 
 function revisedCopy(label: string, en: string, zh: string, max: number, previousEn: string, previousZh = zh, olderEn?: string) {
