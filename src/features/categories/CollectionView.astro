@@ -16,6 +16,7 @@ import type { Media } from '../media/db';
 import { mediaUrl } from '../media/url';
 import { renderMarkdown } from '../pages/markdown';
 import { englishCategoryText } from './translationCopy';
+import { collectionSchema, serializeJsonLd } from '../seo/storefrontSchema';
 
 interface Props {
   origin: string;
@@ -26,6 +27,7 @@ interface Props {
   intro?: string;
   allLabel?: string;
   emptyText?: string;
+  schemaCanonical?: string;
   catalog: Awaited<ReturnType<typeof loadCollectionProducts>>;
 }
 const { origin, category, categories, cover, heading, intro, catalog, allLabel, emptyText } = Astro.props;
@@ -66,12 +68,15 @@ const localPath = localizedHref(path, locale);
 const sort = buildSortModel(localPath, query.sort, query.dir, query.filters);
 const pagination = buildPaginationModel(localPath, query.page, catalog.totalPages, query.sort, query.dir, query.filters);
 const indexable = locale === 'en' && !query.facetView && category?.robots_index !== 0;
-const itemList = JSON.stringify({
-  '@context': 'https://schema.org', '@type': 'ItemList', numberOfItems: cards.length,
+const itemList = cards.length ? {
+  '@type': 'ItemList', numberOfItems: cards.length,
   itemListElement: catalog.products.map((product, index) => ({
     '@type': 'ListItem', position: index + 1, url: new URL('/products/' + encodeURIComponent(product.slug), origin).href,
   })),
-}).replaceAll('<', '\\u003c');
+} : null;
+const collection = config.features.catalogOnly && Astro.props.schemaCanonical
+  ? collectionSchema(new URL(Astro.props.schemaCanonical), title, itemList)
+  : itemList && { '@context': 'https://schema.org', ...itemList };
 ---
 <div data-wide-catalog>
 <section class="collection-heading">
@@ -107,7 +112,7 @@ const itemList = JSON.stringify({
   </div>
 </div>
 </div>
-{indexable && category && cards.length > 0 && <script is:inline type="application/ld+json" set:html={itemList} />}
+{indexable && category && collection && <script is:inline type="application/ld+json" set:html={serializeJsonLd(collection)} />}
 <style>
   .collection-frame{max-width:75rem;width:calc(100% - 2.5rem);margin-inline:auto;}
   .collection-heading{color:white;background:linear-gradient(108deg,#0b2b2a,#0f766e 65%,#0c83ab);padding:clamp(1.8rem,5vw,3.5rem) 0;}

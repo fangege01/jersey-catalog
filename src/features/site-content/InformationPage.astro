@@ -5,6 +5,7 @@ import { readSiteCopy, siteImageKey } from './copy';
 import { buildStorefrontImage } from '../storefront/productCard';
 import { whatsappInquiryUrl } from '../storefront/catalogMode';
 import ContactInquiry from './ContactInquiry.astro';
+import { validContactEmail } from './inquiry';
 
 interface Props { section: 'contact'; }
 const { section } = Astro.props;
@@ -14,6 +15,11 @@ const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, section, locale);
 const contactCopy = section === 'contact' ? readSiteCopy(settings?.siteContent, 'contact', locale) : null;
 const number = whatsappInquiryUrl(settings?.whatsappNumber);
+const contactEmail = contactCopy?.contactEmail ?? '';
+const schemaContact = {
+  telephone: number ? '+' + new URL(number).pathname.slice(1) : undefined,
+  email: validContactEmail(contactEmail) ? contactEmail : undefined,
+};
 const key = settings?.siteImages?.[siteImageKey(section)];
 const image = key ? buildStorefrontImage(key, copy.imageAlt, {
   baseUrl: getConfig().images.baseUrl, delivery: settings?.imageDelivery,
@@ -21,7 +27,7 @@ const image = key ? buildStorefrontImage(key, copy.imageAlt, {
   priority: true,
 }) : null;
 ---
-<Layout title={copy.seoTitle} exactTitle description={copy.seoDescription} image={image?.src} imageAlt={image?.alt}>
+<Layout title={copy.seoTitle} exactTitle description={copy.seoDescription} image={image?.src} imageAlt={image?.alt} {schemaContact}>
   <article class="space-y-10">
     {contactCopy && <>
     <section class="contact-banner rounded-xl bg-linear-to-br from-teal-deep via-brand to-accent text-white">

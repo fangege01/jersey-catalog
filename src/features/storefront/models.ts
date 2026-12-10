@@ -207,7 +207,7 @@ export interface ProductPurchaseModel {
   soldOut: boolean;
   showAddToCart: boolean;
   showBuyNow: boolean;
-  inquiry?: { href: string | null; emailHref?: string | null; options: Array<{ label: string; href: string; soldOut: boolean }> };
+  inquiry?: { href: string | null; emailHref?: string | null; options: Array<{ label: string; href: string }> };
   /** Merchant's name for the variant group, e.g. "Size". */
   variantLabel: string | null;
   variants: StorefrontVariant[];

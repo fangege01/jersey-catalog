@@ -47,5 +47,5 @@ if (query.facetView) Astro.response.headers.set('cache-control', 'private, no-st
 <Layout title={manualTitle || name} exactTitle={!!manualTitle} description={manualMeta || generatedMeta || undefined}
   exactDescription={!!manualMeta} showNonIndexableDescription={locale === 'zh-CN' && !!manualMeta}
   image={image} imageAlt={name} canonical={canonical} robots={robots} omitLanguageAlternates>
-  <CollectionView {origin} {category} {categories} {cover} {catalog} />
+  <CollectionView {origin} {category} {categories} {cover} {catalog} schemaCanonical={robots.startsWith('index,') ? canonical : undefined} />
 </Layout>

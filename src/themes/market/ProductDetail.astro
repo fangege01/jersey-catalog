@@ -92,7 +92,7 @@ const zh = model.locale === 'zh-CN';
       )
     }
     {
-      !model.lowStock && !model.soldOut && (
+      !model.wholesale && !model.lowStock && !model.soldOut && (
         <p
           class="mt-2 inline-block px-2 py-1 text-[11px] font-bold uppercase tracking-wide"
           style="background:#e6f4ea;color:var(--market-stock-in)"

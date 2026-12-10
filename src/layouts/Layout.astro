@@ -10,6 +10,7 @@ import { display, isIndexableStorefrontLocale, languages, localizedHref, origina
 import { isTrafficPath } from '../features/analytics/events';
 import ContactPopup from '../features/popup/ContactPopup.astro';
 import { seoControls, verificationKeys, verificationTags } from '../features/seo/controls';
+import { informationSchema, serializeJsonLd, type PublicContact } from '../features/seo/storefrontSchema';
 import Showcase from '../features/site-content/Showcase.astro';
 import InquiryBand from '../features/site-content/InquiryBand.astro';
 import FloatingContact from '../features/site-content/FloatingContact.astro';
@@ -43,6 +44,7 @@ interface Props {
    *  — the catalog is at both / and /products — so only one is indexable. */
   canonical?: string;
   robots?: string;
+  schemaContact?: PublicContact;
   productLanguagePaths?: Partial<Record<keyof typeof languages, string>>;
   omitLanguageAlternates?: boolean;
 }
@@ -126,6 +128,9 @@ const canonicalUrl = new URL(origin);
 canonicalUrl.pathname = productLanguagePaths?.[locale] ?? translatedPath(canonicalBase.pathname, locale);
 canonicalUrl.search = canonicalBase.search;
 const canonical = canonicalUrl.href;
+const entitySchema = config.features.catalogOnly && indexable && Astro.response.status === 200 && !/\bnoindex\b/i.test(robots ?? '')
+  ? informationSchema(canonicalUrl, storeName, title, Astro.props.schemaContact)
+  : null;
 const alternates: Record<string, string | undefined> = productLanguagePaths
   ? { ...productLanguagePaths, 'x-default': productLanguagePaths.en }
   : Object.fromEntries([...Object.keys(languages).map(code => [code, translatedPath(canonicalBase.pathname, code === 'zh-CN' ? 'zh-CN' : 'en')]),
@@ -198,6 +203,7 @@ const shell = {
         answers the agents that probe regardless without invoking the Worker. */}
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <title>{pageTitle}</title>
+    {entitySchema && <script is:inline type="application/ld+json" set:html={serializeJsonLd(entitySchema)} />}
     {indexable ? <>
       {robots && <meta name="robots" content={robots} />}
       <meta name="description" content={desc} />

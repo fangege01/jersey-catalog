@@ -40,7 +40,7 @@ const button = 'inline-flex min-h-11 items-center justify-center rounded-lg px-4
       {inquiry.options.map((option) => (
         <li><a class="inline-flex rounded-md border border-line px-3 py-2 text-sm hover:border-brand"
           href={option.href} data-whatsapp-inquiry aria-label={(zh ? 'WhatsApp 询价：' : 'WhatsApp quote: ') + option.label}>
-          {option.label}{option.soldOut ? (zh ? '（缺货）' : ' (sold out)') : ''}
+          {option.label}
         </a></li>
       ))}
     </ul>

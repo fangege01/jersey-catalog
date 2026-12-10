@@ -389,7 +389,7 @@ export async function loadProductDetail(
           ...(emailHref && { emailHref }),
           options: inquiryHref ? variants.flatMap((variant) => {
             const href = whatsappInquiryUrl(inquiryNumber, inquiryProduct, variant, options.locale);
-            return href ? [{ label: variant.label, href, soldOut: false }] : [];
+            return href ? [{ label: variant.label, href }] : [];
           }) : [],
         },
       }),
