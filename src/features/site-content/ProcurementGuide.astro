@@ -1,0 +1,66 @@
+---
+import { display, localizedHref } from '../i18n/locale';
+import { whatsappInquiryUrl } from '../storefront/catalogMode';
+
+interface Props {
+  kind: 'catalog' | 'custom';
+  canonical: string;
+}
+
+const { kind, canonical } = Astro.props;
+const locale = Astro.locals.storeLocale ?? 'en';
+const t = (en: string, zh: string) => display(locale, en, zh);
+const catalog = kind === 'catalog';
+const heading = catalog
+  ? t('How to request a bulk jersey quote', '如何询问球衣批发报价')
+  : t('Custom soccer jersey orders for clubs and teams', '俱乐部与球队球衣定制');
+const steps = catalog ? [
+  t('Use the team, season and product filters to shortlist jerseys. Open each product page to check its photos and quantity-based prices.', '按球队、赛季和商品类型筛选，进入商品页查看图片及各数量档报价。'),
+  t('Copy the product links. List the quantity and size breakdown for each style, including mixed sizes, and tell us the destination country and postal code.', '复制商品链接，逐款列出数量和混码分布，并注明目的地国家及邮编。'),
+  t('Send your list on WhatsApp. FXF will confirm availability, the quote and shipping options for your order.', '通过 WhatsApp 发送清单，由 FXF 确认可供情况、报价和运输选项。'),
+] : [
+  t('Share your club or team name, preferred colors and design references. Include the team crest and sponsor logo artwork and show where they should go.', '提供俱乐部或球队名称、配色和设计参考，并附上队徽、赞助商标志文件及标志位置。'),
+  t('Include the team order quantity, the size breakdown and any custom names and numbers. If player details are still being collected, send the totals you know.', '说明队服总数量、尺码分布及需要定制的姓名与号码。名单未定时，可以先提供已知数量。'),
+  t('Confirm the design and specification with FXF. Ask about artwork approval, sample options and timing for your order before confirming the quote.', '与 FXF 核对设计和规格，并在确认报价前询问设计确认、打样选择和本单时间安排。'),
+];
+
+const whatsapp = whatsappInquiryUrl(Astro.locals.settings?.whatsappNumber);
+const quote = whatsapp ? new URL(whatsapp) : null;
+if (quote) {
+  const lines = catalog ? [
+    t('Hello FXF, I would like a wholesale jersey quote.', '你好 FXF，我想询问球衣批发报价。'),
+    t('Product links:', '商品链接：'), t('Quantity per style:', '每款数量：'),
+  ] : [
+    t('Hello FXF, I would like a custom team jersey quote.', '你好 FXF，我想询问球队定制报价。'),
+    t('Club or team:', '俱乐部或球队：'), t('Team Order Quantity:', '队服总件数：'),
+    t('Custom Names & Numbers:', '定制姓名及号码：'), t('Sponsor Logo:', '赞助商标志：'),
+  ];
+  lines.push(t('Size Breakdown:', '尺码分布：'), t('Destination Country & Postal Code:', '目的地国家及邮编：'), canonical);
+  quote.searchParams.set('text', lines.join('\n'));
+}
+---
+<section class="procurement-guide" data-procurement-guide={kind} aria-labelledby={`procurement-${kind}`}>
+  <h2 id={`procurement-${kind}`}>{heading}</h2>
+  <ol>
+    {steps.map(step => <li>{step}</li>)}
+  </ol>
+  <div class="guide-links">
+    <a href={quote?.href ?? localizedHref('/contact', locale)} data-whatsapp-inquiry={quote ? '' : undefined}>
+      {quote
+        ? (catalog ? t('Request a wholesale quote on WhatsApp', '通过 WhatsApp 询问批发报价') : t('Request a team quote on WhatsApp', '通过 WhatsApp 询问队服报价'))
+        : t('Contact FXF for a quote', '联系 FXF 询价')}
+    </a>
+    <a href={localizedHref(catalog ? '/pages/custom' : '/factory', locale)}>
+      {catalog ? t('Custom jerseys for clubs and teams', '俱乐部与球队球衣定制') : t('Supply and quality', '供货与质量')}
+    </a>
+  </div>
+</section>
+<style>
+  .procurement-guide{padding:1rem 1.15rem;border:1px solid var(--color-line);border-radius:.75rem;margin-block:0 1.25rem;}
+  .procurement-guide[data-procurement-guide="custom"]{margin-block:1.5rem 0;}
+  h2{font-weight:750;margin-block:0 .5rem;}
+  ol{list-style:decimal;margin-block:.4rem .85rem;padding-inline-start:1.3rem;}
+  li+li{margin-block-start:.28rem;}
+  .guide-links{display:flex;flex-wrap:wrap;gap:.45rem 1.15rem;}
+  .guide-links a{text-decoration:underline;text-underline-offset:.16em;}
+</style>

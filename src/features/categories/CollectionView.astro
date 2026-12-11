@@ -99,6 +99,7 @@ const collection = config.features.catalogOnly && Astro.props.schemaCanonical
     {links.filter(item => locale !== 'en' || englishCategoryText(item.name)).map(categoryLink).map((link) => <a href={localizedHref(link.href, locale)}
       aria-current={link.href === path ? 'page' : undefined}>{link.text}</a>)}
   </nav>}
+  <slot name="guide" />
   <div class="collection-layout">
     <CollectionFilters base={path} locale={locale} facets={catalog.facets} sort={query.sort} dir={query.dir} />
     <section class="collection-grid-section">
