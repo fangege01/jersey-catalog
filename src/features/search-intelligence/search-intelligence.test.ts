@@ -1,0 +1,130 @@
+import { describe, expect, it, vi } from 'vitest';
+import { auditHtml, classifyCrawler, csvRows, importCrawlerCsv, importSearchCsv, productScore, quoteCsv, technicalAudit } from './analysis';
+import { dateWindow, fxfUrl, property, recentWindow, scope, summarizeAnswer } from './domain';
+import { bingData, connectGoogle, googleAuthUrl, googleData, observe } from './providers';
+import { readLimited, requestJson } from './http';
+
+const page = 'https://www.fxfsource.com/products/soccer-kit';
+const google = {clientId:'sample', clientSecret:'sample-secret'};
+const grant = { access_token:'sample-access', refresh_token:'sample-refresh', token_type:'Bearer', scope };
+const response = (payload: unknown) => Response.json(payload);
+const model = { prompt:'Bulk soccer jerseys', country:'US', language:'en-US', model:'test-model' };
+const answer = 'FXF sells kits.';
+const responses = {
+  openai: { output: [{type:'web_search_call',status:'completed'}, {content:[{type:'output_text',text:answer,annotations:[{type:'url_citation',url:page}]}]}] },
+  grok: { output: [{type:'web_search_call',status:'completed'}, {content:[{type:'output_text',text:answer,annotations:[{type:'url_citation',url:page}]}]}] },
+  gemini: { candidates: [{content:{parts:[{text:'reasoning',thought:true},{text:answer}]}, groundingMetadata: {
+    webSearchQueries:['bulk soccer jerseys'],groundingChunks:[{web:{uri:page}}],groundingSupports:[{groundingChunkIndices:[0]}]
+  }}] },
+  claude: { content: [{type:'web_search_tool_result',content:[{type:'web_search_result'}]},
+    {type:'text',text:answer,citations:[{type:'web_search_result_location',url:page}]}] },
+};
+
+describe('Search Intelligence read-only adapters', () => {
+  it('starts exact-scope PKCE and verifies the domain property before returning a refresh grant', async () => {
+    const url = new URL(googleAuthUrl(google.clientId, 'https://site.example/callback','challenge','state'));
+    expect(url.searchParams.get('scope')).toBe(scope);
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(grant)).mockResolvedValueOnce(response({
+      siteUrl: property, permissionLevel:'siteRestrictedUser',
+    }));
+    expect(await connectGoogle(google, 'code', 'verifier', 'https://site.example/callback', fetcher)).toEqual({
+      refresh:'sample-refresh', permission:'siteRestrictedUser',
+    });
+    const config = fetcher.mock.calls[0][1];
+    expect((config?.body as URLSearchParams).get('code_verifier')).toBe('verifier');
+    fetcher.mockResolvedValueOnce(response({...grant,scope:scope + ' https://www.googleapis.com/auth/webmasters'}));
+    await expect(connectGoogle(google, 'code','verifier','https://site.example/callback',fetcher)).rejects.toThrow('invalid_google_grant');
+  });
+
+  it('preserves Google metrics windows and missing rows, and isolates URL Inspection', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(grant)).mockResolvedValueOnce(response({}));
+    const input = {start:'2026-11-20',end:'2026-11-26',dimension:'page-query',offset:'500'};
+    const metrics = await googleData(google,'stored-refresh','metrics',input,fetcher);
+    expect(metrics.request).toMatchObject({ type:'web', dataState:'final', dimensions:['page','query'], startRow:500 });
+    expect(metrics.result).toMatchObject({rows:[],nextOffset:null});
+    expect((fetcher.mock.calls[0][1]?.body as URLSearchParams).get('refresh_token')).toBe('stored-refresh');
+    fetcher.mockResolvedValueOnce(response(grant)).mockResolvedValueOnce(response({
+      inspectionResult:{indexStatusResult:{googleCanonical:page, userCanonical:page, lastCrawlTime:'2026-12-01'}}
+    }));
+    const inspected = await googleData(google,'stored-refresh','inspection',{url:page},fetcher);
+    expect(inspected.result).toMatchObject({googleCanonical:page});
+  });
+
+  it('checks Bing property verification and refuses non-allowlisted methods', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response({d:[{Url:'https://www.fxfsource.com/',IsVerified:true}]}))
+      .mockResolvedValueOnce(response({d:{IsIndexed:true}}));
+    const check = await bingData('secret','GetUserSites',undefined,fetcher);
+    expect(JSON.stringify(check.request)).not.toContain('secret');
+    const item = await bingData('secret','GetUrlInfo',page,fetcher);
+    expect(item.result).toEqual({IsIndexed:true});
+    await expect(bingData('secret','SubmitUrl',page,fetcher)).rejects.toThrow('invalid_bing_method');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(Object.keys(responses) as (keyof typeof responses)[])('reads search evidence and direct citations from %s', async provider => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response(responses[provider]));
+    const result = await observe(provider,'example', model,[],fetcher);
+    expect(result.result).toMatchObject({outcome:'valid',answer,brandMentioned:true,domainCited:true,productCited:true,costUsd:null});
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).tools).toHaveLength(1);
+  });
+
+  it('keeps tool-free output out of valid AI counts and handles lookalike URLs', async () => {
+    const result = await observe('openai','example',model,[],vi.fn<typeof fetch>().mockResolvedValue(response({
+      output:[{content:[{type:'output_text',text:answer}]}]
+    })));
+    expect(result.result).toMatchObject({outcome:'no_answer',searched:false});
+    expect(summarizeAnswer('FXFamily', [{url:'https://fxfsource.com.example.com/'},{url:'javascript:alert(1)'}], []))
+      .toMatchObject({brandMentioned:false,domainCited:false});
+    expect(fxfUrl('https://fxfsource.com@example.com')).toBeNull();
+  });
+});
+
+describe('Search Intelligence evidence and safety', () => {
+  it('blocks oversized responses and does not include credential-bearing request URLs in errors', async () => {
+    await expect(readLimited(new Response('abcdefgh'),4)).rejects.toThrow('response_too_large');
+    await expect(requestJson('https://example.test/?key=sensitive', {}, vi.fn<typeof fetch>().mockResolvedValue(new Response(null,{status:429}))))
+      .rejects.toThrow(/^provider_http_429$/);
+  });
+  it('distinguishes manual Google coverage and Bing data and retains missing metrics', () => {
+    expect(importSearchCsv('google-index','URL,Last crawled\n' + page + ',2026-12-01','Discovered','2026-12-01','2026-12-02'))
+      .toMatchObject({ result:{rows:[{lastCrawl:'2026-12-01',clicks:null,reason:'Discovered'}]} });
+    expect(importSearchCsv('bing','query,impressions,clicks\nfootball,5,0','Bing web','2026-12-01','2026-12-02'))
+      .toMatchObject({result:{rows:[{impressions:5,clicks:0,url:null}]}});
+    expect(csvRows('name,note\r\n"a,b","comma ""escape"""')).toEqual([{name:'a,b',note:'comma "escape"'}]);
+    expect(quoteCsv(' =2+2')).toBe('"\' =2+2"');
+  });
+  it('labels bot User-Agent as unverified and removes tracking from imported crawler URLs', async () => {
+    const result = await importCrawlerCsv('timestamp,url,status,user-agent\n2026-12-01T00:00:00Z,' + page + '?removed=1,404,OAI-SearchBot/1');
+    expect(result.result).toMatchObject({verified:null,errors:1,rows:[{
+      url:page,agent:'OAI-SearchBot',role:'ai-search',verification:'user_agent_only',status:404,
+    }]});
+    expect(classifyCrawler('fakeGPTBot/1.0')).toMatchObject({role:'unknown'});
+  });
+  it('matches IPv4 and IPv6 published prefixes without retaining client IPs', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({prefixes:[{ipv4Prefix:'192.0.2.0/24'},{ipv6Prefix:'2001:db8:1000::/48'}]}));
+    const lines = ['timestamp,url,status,user-agent,client-ip', ...['192.0.2.17','2001:DB8:1000::443','203.0.113.14'].map(ip =>
+      '2026-12-01T00:00:00Z,' + page + ',200,GPTBot/1,' + ip)];
+    const result = await importCrawlerCsv(lines.join('\n'),fetcher);
+    expect(result.result).toMatchObject({verified:null,prefixMatches:2,rows:[
+      {verification:'official_prefix_match_imported'},{verification:'official_prefix_match_imported'},{verification:'official_prefix_no_match'}]});
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(result)).not.toContain('192.0.2.17');
+  });
+  it('restricts live audit targets and detects real SSR and noindex conditions', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(technicalAudit({url:'https://www.fxfsource.com/admin'},fetcher)).rejects.toThrow('audit_scope_restricted');
+    expect(fetcher).not.toHaveBeenCalled();
+    const markup = '<title>Kit</title><meta name="description" content="Description"><link rel="canonical" href="' + page +
+      '"><meta property="og:url" content="' + page + '"><h1>Kit</h1><script type="application/ld+json">{"@graph":[{"@type":"Product"},{"@type":"BreadcrumbList"}]}</script>';
+    expect(auditHtml(page,markup,200,null,null)).toMatchObject({schema:['Product','BreadcrumbList'],issues:[]});
+    expect(auditHtml(page,markup,200,'noindex',null).issues).toMatchObject([{code:'index_directive'}]);
+    expect(auditHtml(page,'',301,null,page + '/').issues[0].evidence).toMatchObject({status:301});
+  });
+  it('evaluates stored product quality and date rules without invented metrics', () => {
+    expect(productScore({slug:'kit',name:'Kit',seo_title:'Title',meta_description:null,description:'Short',image_key:'kit.webp',gallery:1,missing_alt:1}))
+      .toMatchObject({score:45,scope:'stored_fields_only'});
+    expect(recentWindow(28,new Date('2026-12-11T00:00:00Z'))).toEqual({start:'2026-11-10',end:'2026-12-07'});
+    expect(() => dateWindow('2026-02-30','2026-03-01')).toThrow('invalid_date_range');
+  });
+});

@@ -1,0 +1,308 @@
+---
+import { env } from 'cloudflare:workers';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { connectionList, evidenceRows, records, type EvidenceRow } from '../../features/search-intelligence/db';
+import { aiPlatforms, googleDimensions, platforms, recentWindow, starterPrompts, validDate } from '../../features/search-intelligence/domain';
+import { bingMethods } from '../../features/search-intelligence/providers';
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const sections = {
+  overview: '总览', google: 'Google', bing: 'Bing', geo: 'AI 搜索', crawlers: '爬虫',
+  keywords: '关键词', competitors: '竞争品牌', audit: '技术审计', products: '商品健康',
+  opportunities: '优化建议', reports: '报告与提醒', connections: '平台连接',
+};
+type Section = keyof typeof sections;
+type EvidenceItem = Record<string, unknown>;
+type KeywordEvidence = { id: string; period: string; query: string; page: string | null; impressions: number; clicks: number };
+const requested = Astro.url.searchParams.get('view') ?? '';
+const view = (Object.hasOwn(sections, requested) ? requested : 'overview') as Section;
+const notice = Astro.url.searchParams.get('notice');
+const query = (name: string) => Astro.url.searchParams.get(name) ?? '';
+const date = (name: string) => validDate(query(name)) ? query(name) : null;
+const range = recentWindow(28);
+const kinds: Partial<Record<Section, string[]>> = {
+  overview: ['metrics','geo-api','geo-consumer','audit','product-health','report-snapshot'],
+  google: ['metrics','sitemaps','inspection','index-export'], bing: ['bing-api','bing-export','bing-verification'],
+  geo: ['geo-api','geo-consumer'], crawlers: ['crawler'], audit: ['audit'], products: ['product-health'],
+  reports: ['report-snapshot'], opportunities: ['metrics','inspection','audit','geo-api','geo-consumer','bing-export'],
+  keywords: ['metrics'], competitors: ['geo-api','geo-consumer'],
+};
+const recordKind = { keywords: 'keyword', competitors: 'competitor', opportunities: 'opportunity', reports: 'schedule' } as const;
+let evidence: EvidenceRow[] = [];
+let saved: Awaited<ReturnType<typeof records>> = [];
+let prompts: Awaited<ReturnType<typeof records>> = [];
+let connections: Awaited<ReturnType<typeof connectionList>> = [];
+let jobs: {provider: string; kind: string; state: string; attempts: number; error: string | null}[] = [];
+let storageAvailable = true;
+const source = [...platforms,'google-index','cloudflare','local','reports'].includes(query('source')) ? query('source') : null;
+const page = Math.min(100, Math.max(1, Number.parseInt(query('p'), 10) || 1));
+try {
+  [evidence, saved, prompts, connections, jobs] = await Promise.all([
+    evidenceRows(env.DB, kinds[view] ?? [], date('since'), date('until'), source, 21, (page - 1)*20),
+    view in recordKind ? records(env.DB, recordKind[view as keyof typeof recordKind]) : [],
+    view === 'geo' || view === 'reports' ? records(env.DB, 'prompt') : [],
+    connectionList(env.DB),
+    view === 'overview' || view === 'reports' ? env.DB.prepare('SELECT provider,kind,state,attempts,error FROM search_intelligence_jobs ORDER BY created_at DESC,id LIMIT 25')
+      .all<typeof jobs[number]>().then(r => r.results) : [],
+  ]);
+} catch {
+  storageAvailable = false;
+  Astro.response.status = 503;
+}
+const action = (name: string) => '/api/admin/search-intelligence/' + name;
+const fmt = (timestamp: number) => new Date(timestamp * 1000).toISOString().replace('T',' ').slice(0,19) + ' UTC';
+const link = (number: number) => '?' + new URLSearchParams({view,p:String(number),since:date('since') ?? '',until:date('until') ?? '',source:source ?? ''});
+const decode = (raw: string | null) => JSON.parse(raw ?? 'null');
+const display = (value: unknown) => value == null ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+const promptChoices = [...new Set([...starterPrompts, ...prompts.map(row => decode(row.payload)).filter(item => !item.archived).map(item => item.name as string)])];
+const connectionLabel = (provider: string) => {
+  const row = connections.find(item => item.provider === provider);
+  if (!row?.configured) return '未连接';
+  return row.last_error ? '最近作业失败' : row.last_success ? '已取得 API 响应' : provider === 'google' || provider === 'bing' ? '已核实资源权限' : '凭据已保存，待采集验证';
+};
+const currentTotal = evidence.find(row => row.source === 'google' && row.kind === 'metrics' && row.status === 200
+  && decode(row.request_json)?.dimensions?.length === 0 && decode(row.result_json)?.rows?.[0]);
+const total = currentTotal ? decode(currentTotal.result_json).rows[0] : null;
+const validGeo = (kind: string) => evidence.slice(0,20).filter(row => {
+  const value = decode(row.result_json);
+  return row.kind === kind && row.status === 200 && !!value?.answer && (kind === 'geo-consumer' || value.outcome === 'valid');
+});
+const opportunities = evidence.flatMap(row => row.source === 'google' && decode(row.request_json)?.dimensions?.join() === 'page,query'
+  ? (decode(row.result_json)?.rows ?? []).filter((item: {impressions?:number;position?:number;clicks?:number}) =>
+    (item.impressions ?? 0) >= 20 && (item.position ?? 0) >= 5 && (item.position ?? 0) <= 30)
+      .slice(0, 10).map((item: object) => ({ item, id: row.id })) : []).slice(0, 15);
+const latestTrend = evidence.find(row => row.kind === 'metrics' && decode(row.request_json)?.dimensions?.join() === 'date');
+const trend = (decode(latestTrend?.result_json ?? null)?.rows ?? []).filter((row: {keys?: string[]; impressions?:number}) =>
+  row.keys?.[0] && typeof row.impressions === 'number').slice(-30) as {keys:string[]; impressions:number; clicks:number}[];
+const maxImpressions = Math.max(1, ...trend.map(row => row.impressions));
+const ratio = (count: number, total: number) => total ? count + ' / ' + total + '（' + (100 * count / total).toFixed(1) + '%）' : '尚无有效回答';
+const keywordEvidence: KeywordEvidence[] = view === 'keywords' ? evidence.flatMap(row => {
+  const dimensions = decode(row.request_json)?.dimensions?.join();
+  if (dimensions !== 'query' && dimensions !== 'page,query') return [];
+  return (decode(row.result_json)?.rows ?? []).map((item: { keys: string[]; clicks: number; impressions: number }) => ({
+    id: row.id, period: row.window_start + ' 至 ' + row.window_end, query: item.keys?.at(-1),
+    page: dimensions === 'page,query' ? item.keys?.[0] : null, impressions: item.impressions, clicks: item.clicks,
+  }));
+}) : [];
+const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row => {
+  const data = decode(row.result_json);
+  return !data.domainCited && data.competitors?.length;
+}).map(row => ({ id: row.id, prompt: decode(row.request_json)?.prompt, competitors: decode(row.result_json).competitors }));
+---
+<AdminLayout title="搜索增长中心" active="searchIntelligence">
+  <div class="intel">
+    <header class="intel-title">
+      <div><h1>搜索增长中心</h1><p>FXF · fxfsource.com</p></div>
+      {storageAvailable && <form method="post" action={action('process-next')}><input type="hidden" name="view" value={view}/><button>处理下一项采集作业</button></form>}
+    </header>
+    <nav aria-label="搜索增长模块" class="intel-nav">
+      {Object.entries(sections).map(([key, label]) => <a href={'?view=' + key} aria-current={key === view ? 'page' : undefined}>{label}</a>)}
+    </nav>
+    {!storageAvailable ? <p role="alert">搜索增长数据暂不可用。请核实当前环境的 D1 迁移和数据库访问。</p> : <>
+      {notice && <p role="status" class="notice">操作结果 · {notice}</p>}
+      {view === 'overview' && <>
+        <h2>Google 网页搜索表现</h2>
+        <p>{currentTotal ? currentTotal.window_start + ' 至 ' + currentTotal.window_end : '尚未取得有记录的全站数据'}</p>
+        <div class="metrics">
+          <div>曝光<strong>{display(total?.impressions)}</strong></div>
+          <div>点击<strong>{display(total?.clicks)}</strong></div>
+          <div>点击率<strong>{typeof total?.ctr === 'number' ? (total.ctr * 100).toFixed(2) + '%' : '—'}</strong></div>
+          <div>平均排名<strong>{typeof total?.position === 'number' ? total.position.toFixed(1) : '—'}</strong></div>
+        </div>
+        {trend.length > 0 && <section class="panel"><h2>每日曝光</h2><p>Google 网页搜索 · 最近一份日期维度证据（最多 30 天）</p>
+          <div class="trend">{trend.map(row => <div><span>{row.keys[0]}</span><meter max={maxImpressions} value={row.impressions} aria-label={'曝光 ' + row.impressions}></meter><span>{row.impressions} 曝光 / {row.clicks} 点击</span></div>)}</div>
+        </section>}
+        <h2>平台状态</h2>
+        <div class="metrics">{platforms.map(provider => <div>{provider}<strong>{connectionLabel(provider)}</strong></div>)}</div>
+      </>}
+      {view === 'google' && <div class="forms">
+        <form method="post" action={action('google-metrics')}>
+          <h2>Search Analytics</h2><p>域名资源 sc-domain:fxfsource.com · Web 搜索</p><input type="hidden" name="view" value={view}/>
+          <label>开始<input name="start" type="date" value={range.start} required/></label>
+          <label>结束<input name="end" type="date" value={range.end} required/></label>
+          <label>维度<select name="dimension"><option value="">全部七种</option>{Object.keys(googleDimensions).map(d => <option>{d}</option>)}</select></label>
+          <label>下一批起始行<input type="number" min="0" max="25000" name="offset" value="0"/></label>
+          <label class="check"><input type="checkbox" name="fresh"/>包含尚未定稿的数据</label><button>加入采集队列</button>
+        </form>
+        <form method="post" action={action('google-inspect')}><h2>Google URL Inspection</h2><input type="hidden" name="view" value={view}/>
+          <label>正式 URL<input name="url" type="url" required placeholder="https://www.fxfsource.com/products/…"/></label><button>加入检查队列</button>
+          <button formaction={action('google-sitemaps')} formnovalidate>读取 Sitemap 状态</button>
+        </form>
+      </div>}
+      {view === 'bing' && <div class="forms"><form method="post" action={action('bing-sync')}>
+        <h2>Bing Webmaster API</h2><p>时间范围取决于 Bing 各接口实际返回的数据。</p><input type="hidden" name="view" value={view}/>
+        <label>数据类型<select name="method">{bingMethods.filter(m => m !== 'GetUserSites').map(m => <option>{m}</option>)}</select></label>
+        <label>检查 URL（仅 GetUrlInfo）<input name="url" type="url"/></label><button>加入采集队列</button>
+      </form></div>}
+      {(view === 'bing' || view === 'google' || view === 'crawlers') && <details class="panel"><summary>导入平台导出 CSV</summary>
+        <form method="post" action={action('import')}><input type="hidden" name="view" value={view}/>
+          <input type="hidden" name="source" value={view === 'bing' ? 'bing' : view === 'google' ? 'google-index' : 'cloudflare'}/>
+          {view === 'crawlers' ? <p>表头用 timestamp,url,status,user-agent,duration-ms。可选 client-ip 会与受支持平台的当前官方网段匹配，IP 不保存。来源仍标记为导入日志；仅有 User-Agent 的记录归为未验证。保留 30 天。</p>
+            : <><label>报表或索引排除原因<input name="label" maxlength="120" required/></label>
+              <label>开始<input name="start" type="date" required/></label><label>结束<input name="end" type="date" required/></label></>}
+          <label>CSV 内容<textarea name="csv" rows="5" maxlength="140000" required></textarea></label><button>保存证据</button>
+        </form>
+      </details>}
+      {view === 'geo' && <>
+        <div class="metrics">{['geo-api','geo-consumer'].map(kind => {
+          const rows = validGeo(kind);
+          const results = rows.map(row => decode(row.result_json));
+          return <div>{kind === 'geo-api' ? 'API 观测' : '消费者网页观测'} · 当前页<strong>{rows.length} 条有效答案</strong>
+            <p>品牌提及 {ratio(results.filter(item => item.brandMentioned).length, rows.length)}</p>
+            <p>官方域名引用 {ratio(results.filter(item => item.domainCited).length, rows.length)} · 商品引用 {ratio(results.filter(item => item.productCited).length, rows.length)}</p>
+            <p>覆盖 {new Set(rows.map(row => decode(row.request_json)?.prompt)).size} 个有效问题</p>
+            <p>失败或无有效答案 {evidence.slice(0,20).filter(row => row.kind === kind).length - rows.length}</p></div>;
+        })}</div>
+        <div class="forms">
+          <form method="post" action={action('geo-api')}><h2>发起 API 网页搜索</h2><input type="hidden" name="view" value={view}/>
+            <label>平台<select name="provider">{aiPlatforms.map(p => <option>{p}</option>)}</select></label>
+            <label>搜索问题<select name="prompt">{promptChoices.map(p => <option>{p}</option>)}</select></label>
+            <label>市场<input name="country" value="US" maxlength="2" required/></label>
+            <label>语言<input name="language" value="en-US" required/></label>
+            <label class="check"><input type="checkbox" name="consent" required/>我确认使用该平台可能产生费用</label><button>加入采集队列</button>
+          </form>
+          <form method="post" action={action('geo-consumer')}><h2>记录真实消费者搜索</h2><input type="hidden" name="view" value={view}/>
+            <label>平台<select name="provider">{aiPlatforms.map(p => <option>{p}</option>)}</select></label>
+            <label>搜索问题<input name="prompt" list="observed-prompts" required/></label>
+            <datalist id="observed-prompts">{promptChoices.map(p => <option value={p}/>)}</datalist>
+            <label>市场<input name="country" maxlength="2" value="US" required/></label><label>语言<input name="language" value="en-US" required/></label>
+            <label>模型<input name="model" required/></label><label>实际搜索模式<input name="mode" required/></label>
+            <label>观察时间（ISO 8601，含时区）<input name="observedAt" placeholder="2026-12-11T10:00:00-05:00" required/></label>
+            <label>完整回答<textarea name="answer" rows="4"></textarea></label>
+            <label>引用 URL（每行一条）<textarea name="citations" rows="3"></textarea></label>
+            <label>观察备注或失败原因<input name="note"/></label><button>保存消费者证据</button>
+          </form>
+        </div>
+        <details class="panel"><summary>保存自定义搜索问题</summary>
+          <form method="post" action={action('record')}><input type="hidden" name="kind" value="prompt"/><input type="hidden" name="view" value={view}/>
+            <label>问题<input name="name" required/></label><label>备注<input name="note"/></label><button>保存问题</button>
+          </form>
+          {prompts.map(row => {const item = decode(row.payload); return <form method="post" action={action('record')}>
+            <input type="hidden" name="kind" value="prompt"/><input type="hidden" name="view" value={view}/><input type="hidden" name="id" value={row.id}/>
+            <label>问题<input name="name" value={item.name} required/></label><label>备注<input name="note" value={item.note}/></label>
+            <label class="check"><input name="archived" type="checkbox" checked={item.archived}/>停止使用</label><button>保存状态</button>
+          </form>;})}
+        </details>
+      </>}
+      {view === 'audit' && <div class="forms"><form method="post" action={action('audit')}><h2>检查正式公开页面</h2><input type="hidden" name="view" value={view}/>
+        <label>URL<input name="url" type="url" value="https://www.fxfsource.com/" required/></label><button>加入审计队列</button>
+      </form></div>}
+      {view === 'products' && <div class="forms"><form method="post" action={action('product-health')}><h2>商品 SEO 字段检查</h2><p>评分基于 D1 字段完整度，满分 100。真实抓取和表现见 Google 与技术审计。</p><input type="hidden" name="view" value={view}/><button>加入检查队列</button></form></div>}
+      {(view === 'keywords' || view === 'competitors' || view === 'opportunities') && <>
+        <div class="forms"><form method="post" action={action('record')}><h2>添加记录</h2><input type="hidden" name="kind" value={recordKind[view]}/><input type="hidden" name="view" value={view}/>
+          <label>名称<input name="name" required/></label>
+          {view === 'competitors' ? <label>竞争网站域名<input name="domain" required/></label> : <>
+            <label>目标页面<input name="target" type="url"/></label><label>采购意图<input name="intent"/></label><label>市场<input name="country"/></label><label>目标语言<input name="language"/></label>
+          </>}
+          <label>证据或备注<textarea name="note"></textarea></label><button>保存记录</button>
+        </form></div>
+        {saved.map(row => {
+          const item = decode(row.payload);
+          const matches = keywordEvidence.filter(entry => entry.query?.toLowerCase() === item.name.toLowerCase()
+            && (!item.target || !entry.page || entry.page === item.target)).slice(0, 12);
+          return <details class="panel"><summary>{item.name}</summary><pre>{JSON.stringify(item, null, 2)}</pre>
+            {view === 'keywords' && (matches.length ? <ul>{matches.map(entry => <li>{entry.period} · {entry.page ?? '查询词全站汇总'} · {entry.impressions} 曝光 / {entry.clicks} 点击 <a href={action('export') + '?id=' + entry.id}>证据</a></li>)}</ul>
+              : <p>当前证据中没有匹配的查询词数据。</p>)}
+            {view === 'competitors' && ['geo-api','geo-consumer'].map(kind => {
+              const observations = validGeo(kind);
+              const count = observations.filter(observation => decode(observation.result_json).competitors?.some((c: {domain: string}) => c.domain === item.domain)).length;
+              return <p>{kind} · 当前页 {count} / {observations.length} 条有效答案提及或引用该竞争品牌。</p>;
+            })}
+          </details>;
+        })}
+        {view === 'opportunities' && <section><h2>来自 Google 的候选机会</h2><p>当前页数据中曝光至少 20 次、平均排名 5–30。候选建议需人工复核。</p>
+          {opportunities.map(entry => <p>{JSON.stringify(entry.item)} <a href={action('export') + '?id=' + entry.id}>下载证据</a></p>)}
+          <h2>AI 回答引用缺口</h2><p>当前样本中已出现已登记的竞争品牌、但未引用 FXF 的问题。API 和消费者观测各自保留来源。</p>
+          {geoGaps.map(entry => <p>{entry.prompt} · {entry.competitors.map((item: { name: string }) => item.name).join('、')} <a href={action('export') + '?id=' + entry.id}>下载证据</a></p>)}
+        </section>}
+      </>}
+      {view === 'reports' && <>
+        <p>调度 {env.SEARCH_INTELLIGENCE_SCHEDULE === '1' ? '已启用' : '未启用'}。作业失败及来源异常可在此复核。</p>
+        <form method="post" action={action('report')}><input type="hidden" name="view" value={view}/>
+          <label>报告起始日<input type="date" name="start" value={range.start} required/></label>
+          <label>报告结束日<input type="date" name="end" value={range.end} required/></label><button>加入报告队列</button>
+        </form>
+        <div class="forms">{['google','bing','audit','reports',...aiPlatforms].map(target => {
+          const existing = decode(saved.find(row => row.id === 'schedule-' + target)?.payload ?? null);
+          const paid = (aiPlatforms as readonly string[]).includes(target);
+          return <form method="post" action={action('record')}><h2>{target}</h2><input type="hidden" name="view" value={view}/><input type="hidden" name="kind" value="schedule"/>
+            <input type="hidden" name="name" value={target}/><input type="hidden" name="target" value={target}/>
+            <label>运行周期<select name="interval">{['daily','weekly','monthly'].map(interval => <option selected={interval === existing?.interval}>{interval}</option>)}</select></label>
+            {paid && <><label>搜索问题<select name="prompt">{promptChoices.map(p => <option selected={p === existing?.prompt}>{p}</option>)}</select></label>
+              <label>市场<input name="country" maxlength="2" value={existing?.country ?? 'US'}/></label>
+              <label>语言<input name="language" value={existing?.language ?? 'en-US'}/></label>
+              <label class="check"><input name="consent" type="checkbox"/>我确认启用后可能产生周期性费用</label></>}
+            <label class="check"><input type="checkbox" name="active" checked={existing?.active}/>启用定时作业</label><button>保存调度</button>
+          </form>;
+        })}</div>
+      </>}
+      {view === 'connections' && <div class="forms">{platforms.map(provider => <section class="panel">
+        <h2>{provider}</h2><p>{connectionLabel(provider)}</p>
+        {connections.find(row => row.provider === provider)?.last_error && <p>{connections.find(row => row.provider === provider)?.last_error}</p>}
+        <form method="post" action={action(provider === 'google' ? 'oauth-start' : 'connect')}>
+          <input type="hidden" name="provider" value={provider}/><input type="hidden" name="view" value={view}/>
+          {provider === 'google' ? <p>仅申请 webmasters.readonly。OAuth 回调绑定当前站点。</p> :
+            <><label>API 凭据<input type="password" name="credential" autocomplete="off" maxlength="4096" required/></label>
+              {provider !== 'bing' && <label>支持网页搜索的模型 ID<input name="model" maxlength="100" required/></label>}</>}
+          <button>{provider === 'google' ? '连接 Google' : '验证或保存凭据'}</button>
+        </form>
+        {connections.some(row => row.provider === provider && row.configured) && <form method="post" action={action('disconnect')}>
+          <input type="hidden" name="provider" value={provider}/><input type="hidden" name="view" value={view}/><button>断开连接</button>
+        </form>}
+        {provider !== 'google' && <p>断开连接清除后台凭据。平台密钥由管理员在平台侧撤销。</p>}
+      </section>)}</div>}
+      {(view === 'overview' || view === 'reports') && <section>
+        <h2>最近采集作业</h2>{jobs.length ? <ul>{jobs.map(job => <li>{job.provider} · {job.kind} · {job.state} · 尝试 {job.attempts}{job.error ? ' · ' + job.error : ''}</li>)}</ul> : <p>尚无采集作业。</p>}
+      </section>}
+      {kinds[view] && <section>
+        <h2>数据与证据</h2>
+        <div class="intel-nav">{[7,28,90].map(days => {
+          const window = recentWindow(days);
+          return <a href={'?' + new URLSearchParams({view,since:window.start,until:window.end,source:source ?? ''})}>{days} 天</a>;
+        })}</div>
+        <form class="filter" method="get"><input type="hidden" name="view" value={view}/>
+          <label>开始<input name="since" type="date" value={date('since') ?? ''}/></label><label>结束<input name="until" type="date" value={date('until') ?? ''}/></label>
+          <label>来源<select name="source"><option value="">全部</option>{[...platforms,'google-index','cloudflare','local','reports'].map(item => <option selected={source === item}>{item}</option>)}</select></label>
+          <button>筛选</button>
+        </form>
+        {!evidence.length && <p>没有符合条件的证据。曝光、点击、引用与抓取数量均未取得。</p>}
+        {evidence.slice(0,20).map(row => {
+          const data = decode(row.result_json);
+          const request = decode(row.request_json);
+          const items: EvidenceItem[] = (Array.isArray(data?.rows) ? data.rows : Array.isArray(data) ? data : [])
+            .filter((item: unknown) => item !== null && typeof item === 'object');
+          const primary = items[0] ? Object.keys(items[0]) : [];
+          return <details class="panel evidence">
+            <summary>{row.source} · {row.kind} · {row.window_start ? row.window_start + ' 至 ' + row.window_end : fmt(row.recorded_at)} · {row.status}
+              {request?.dimensions ? ' · ' + (request.dimensions.join(' × ') || '全站') : ''}</summary>
+            <p>记录时间 {fmt(row.recorded_at)}</p>
+            <p><a href={action('export') + '?id=' + row.id}>下载 JSON 证据</a> · <a href={action('export') + '?id=' + row.id + '&format=csv'}>下载 CSV</a></p>
+            {data?.nextOffset && <p>此批次尚未结束。下一次起始行 {data.nextOffset}。</p>}
+            {data?.connectionIssues?.length > 0 && <pre>{JSON.stringify(data.connectionIssues, null, 2)}</pre>}
+            {data?.prefixSources?.length > 0 && <pre>{JSON.stringify(data.prefixSources, null, 2)}</pre>}
+            {items.length > 0 ? <div class="scroll"><table><thead><tr>{primary.map(key => <th>{key}</th>)}</tr></thead><tbody>
+              {items.slice(0,20).map(item => <tr>{primary.map(key => <td>{display(item[key])}</td>)}</tr>)}
+            </tbody></table>{items.length > 20 && <p>页面显示前 20 行。下载可查看这批的全部 {items.length} 行。</p>}</div>
+            : <pre>{JSON.stringify(data ?? {status: row.status, request}, null, 2)}</pre>}
+          </details>;
+        })}
+        {page > 1 && <a href={link(page - 1)}>上一页</a>} {evidence.length > 20 && <a href={link(page + 1)}>下一页</a>}
+      </section>}
+    </>}
+  </div>
+</AdminLayout>
+<style>
+  .intel{display:grid;gap:1.2rem;min-width:0}.intel-title,.filter{display:flex;gap:1rem;flex-wrap:wrap;align-items:end;justify-content:space-between}
+  .intel h1,.intel h2,.intel p{margin:.3rem 0}.intel-nav{display:flex;flex-wrap:wrap;gap:.45rem}
+  .intel-nav a{display:block;border:1px solid #c7d2d5;border-radius:.45rem;padding:.42rem .75rem;color:#173e48}
+  .intel-nav a[aria-current]{background:#164e55;color:white;border-color:#164e55}
+  .intel form{display:grid;align-content:start;gap:.65rem}.intel .filter{display:flex;justify-content:flex-start;margin-bottom:.8rem}
+  .intel label{display:grid;gap:.25rem}.intel label.check{display:flex;align-items:center;gap:.45rem}
+  .intel :is(input:not([type=checkbox]),textarea,select){width:100%;border:1px solid #aabcc0;border-radius:.4rem;padding:.4rem;background:white}
+  .intel button{justify-self:start;padding:.43rem .7rem;background:#164e55;color:white;border-radius:.4rem}
+  .forms,.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.8rem}
+  .panel,.forms>form,.metrics>div,.notice{background:white;border:1px solid #d8e1e2;border-radius:.65rem;padding:1rem;min-width:0}
+  .panel summary{cursor:pointer;font-weight:650}.panel form+form{margin-top:.8rem}.metrics strong{display:block;font-size:1.15rem}
+  .evidence{margin-bottom:.55rem}.scroll{overflow:auto}.intel td,.intel th{padding:.4rem;border-bottom:1px solid #e6ebec;text-align:left;min-width:6rem}
+  .intel pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}.intel input[type=hidden]{display:none}
+  .trend{display:grid;gap:.3rem}.trend>div{display:grid;grid-template-columns:6.5rem minmax(3rem,1fr) minmax(7rem,auto);gap:.45rem;align-items:center;font-size:.85rem}.trend meter{width:100%;accent-color:#164e55}
+</style>

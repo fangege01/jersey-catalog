@@ -28,6 +28,7 @@ type Section =
   | 'bottomInquiry'
   | 'orderWorkflow'
   | 'inquiries'
+  | 'searchIntelligence'
   | 'traffic'
   | 'adTracking'
   | 'contactPopup'
@@ -68,6 +69,7 @@ const groups: { label: string; links: Item[] }[] = [
   { label: '总览', links: [
     { key: 'dashboard', label: '工作台', href: '/admin' },
     { key: 'traffic', label: '流量分析', href: '/admin/traffic' },
+    ...(catalogOnly ? [{ key: 'searchIntelligence' as const, label: '搜索增长中心', href: '/admin/search-intelligence' }] : []),
   ] },
   { label: '商品与素材', links: [
     { key: 'products', label: '商品管理', href: '/admin/products' },

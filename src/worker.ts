@@ -12,6 +12,7 @@ import { scheduleCategoryTranslations } from './features/categories/translation'
 import { canonicalHostRedirect, publicOrigin } from './features/http/origin';
 import { archivedCatalogPath, archivedPages, businessPageSlashAliases, canResolveLegacyRedirect, hasLegacyCatalogQuery } from './features/http/legacy-paths';
 import { getPublishedPageBySlug } from './features/pages/db';
+import { scheduledSearchIntelligence } from './features/search-intelligence/jobs';
 
 /**
  * Worker entrypoint.
@@ -131,6 +132,9 @@ export default {
   // others. waitUntil keeps the invocation alive for the whole pass.
   scheduled(_controller, _env, ctx) {
     ctx.waitUntil(runScheduledSweeps());
+    if (env.SEARCH_INTELLIGENCE_SCHEDULE === '1') {
+      ctx.waitUntil(scheduledSearchIntelligence().catch(() => console.error('Search Intelligence scheduled job failed')));
+    }
     scheduleCategoryTranslations(ctx);
     if (env.AI_PRODUCT_QUEUE) {
       // Recover expired leases or a write committed before its queue send.
