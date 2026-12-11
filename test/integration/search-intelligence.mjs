@@ -23,10 +23,9 @@ const fixtureProvider = 'export default { async fetch(request) {' +
   '}' +
   'return new Response(null,{status:502});' +
 '} };';
-const mf = new Miniflare({workers:[{
+const mf = new Miniflare({unsafeTriggerHandlers:true,workers:[{
   name:'search-center', outboundService:'google-fixture-provider',
   host: '127.0.0.1', port: 0, modules: true, scriptPath: 'dist/server/entry.mjs', modulesRoot: 'dist/server',
-  unsafeTriggerHandlers: true,
   assets: { directory: 'dist/client', binding: 'ASSETS', routerConfig: { has_user_worker: true } },
   compatibilityDate: '2026-07-20', compatibilityFlags: ['nodejs_compat'],
   d1Databases: ['DB'], r2Buckets: ['BUCKET', 'FILES'], kvNamespaces: ['SESSION'],
