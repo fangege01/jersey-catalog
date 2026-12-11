@@ -24,7 +24,8 @@ export async function requestJson(url: string, init: RequestInit, fetcher: Fetch
   safeErrorCodes?: ReadonlySet<string>) {
   let res: Response;
   try {
-    res = await fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(12_000) });
+    // Workers supports manual/follow, and credentials must stay on the original host.
+    res = await fetcher(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(12_000) });
   } catch {
     throw new SearchError(503, 'provider_unreachable', evidence);
   }

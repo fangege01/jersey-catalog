@@ -42,7 +42,7 @@ export async function connectGoogle(client: GoogleClient, code: string, verifier
 
 export async function revokeGoogle(refresh: string, fetcher: Fetch = fetch) {
   const r = await fetcher('https://oauth2.googleapis.com/revoke', {
-    method: 'POST', body: new URLSearchParams({ token: refresh }), signal: AbortSignal.timeout(12_000), redirect: 'error',
+    method: 'POST', body: new URLSearchParams({ token: refresh }), signal: AbortSignal.timeout(12_000), redirect: 'manual',
   });
   await r.body?.cancel();
   if (!r.ok) throw new SearchError(r.status, 'google_revoke_failed');

@@ -66,6 +66,15 @@ describe('Search Intelligence read-only adapters', () => {
     await expect(connectGoogle(google,'code','verifier','https://site.example/callback',fetcher)).rejects.toThrow(/^google_invalid_client$/);
   });
 
+  it('refuses a provider redirect without forwarding OAuth credentials', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null,{
+      status:307,headers:{Location:'https://other.example/'},
+    }));
+    await expect(connectGoogle(google,'code','verifier','https://site.example/callback',fetcher)).rejects.toThrow(/^provider_http_307$/);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][1]?.redirect).toBe('manual');
+  });
+
   it('checks Bing property verification and refuses non-allowlisted methods', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response({d:[{Url:'https://www.fxfsource.com/',IsVerified:true}]}))
       .mockResolvedValueOnce(response({d:{IsIndexed:true}}));
