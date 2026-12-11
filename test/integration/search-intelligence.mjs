@@ -5,19 +5,38 @@ import { Miniflare } from 'miniflare';
 import { unstable_splitSqlQuery } from 'wrangler';
 import { hashPassword } from '../../src/features/auth/password.ts';
 
-const mf = new Miniflare({
+const fixtureClientId = 'fxf-fixture.apps.googleusercontent.com';
+const fixtureClientSecret = 'fixture-client-secret-' + randomUUID();
+const fixtureProvider = 'export default { async fetch(request) {' +
+  'const url = new URL(request.url);' +
+  'if (url.origin === "https://oauth2.googleapis.com") {' +
+    'const fields = await request.formData();' +
+    'if (url.pathname === "/revoke") return new Response(null, {status:fields.get("token") === "fixture-refresh" ? 200 : 400});' +
+    'const valid = fields.get("client_id") === ' + JSON.stringify(fixtureClientId) +
+      ' && fields.get("client_secret") === ' + JSON.stringify(fixtureClientSecret) + ' && ' +
+      '(fields.get("code") === "fixture-code" && fields.has("code_verifier") || fields.get("refresh_token") === "fixture-refresh");' +
+    'return valid ? Response.json({access_token:"fixture-access",refresh_token:"fixture-refresh",token_type:"Bearer",scope:"https://www.googleapis.com/auth/webmasters.readonly"}) : Response.json({error:"invalid_client"},{status:401});' +
+  '}' +
+  'if(url.origin === "https://www.googleapis.com" && request.headers.get("authorization") === "Bearer fixture-access") {' +
+    'if(url.pathname.endsWith("/searchAnalytics/query")) return Response.json({rows:[{clicks:1,impressions:2,ctr:0.5,position:3}]});' +
+    'return Response.json({siteUrl:"sc-domain:fxfsource.com",permissionLevel:"siteOwner"});' +
+  '}' +
+  'return new Response(null,{status:502});' +
+'} };';
+const mf = new Miniflare({workers:[{
+  name:'search-center', outboundService:'google-fixture-provider',
   host: '127.0.0.1', port: 0, modules: true, scriptPath: 'dist/server/entry.mjs', modulesRoot: 'dist/server',
   unsafeTriggerHandlers: true,
   assets: { directory: 'dist/client', binding: 'ASSETS', routerConfig: { has_user_worker: true } },
   compatibilityDate: '2026-07-20', compatibilityFlags: ['nodejs_compat'],
   d1Databases: ['DB'], r2Buckets: ['BUCKET', 'FILES'], kvNamespaces: ['SESSION'],
   bindings: { AUTH_SECRET: randomUUID(), SECRETS_KEK: randomBytes(32).toString('base64'),
-    GOOGLE_SEARCH_CLIENT_ID:'fixture', GOOGLE_SEARCH_CLIENT_SECRET:'fixture', SEARCH_INTELLIGENCE_SCHEDULE:'1',
+    SEARCH_INTELLIGENCE_SCHEDULE:'1',
     CANONICAL_ORIGIN:'https://search.example' },
-});
+},{name:'google-fixture-provider',modules:true,script:fixtureProvider,compatibilityDate:'2026-07-20'}]});
 
 try {
-  const db = await mf.getD1Database('DB');
+  const db = await mf.getD1Database('DB','search-center');
   for (const name of readdirSync('migrations').filter(name => name.endsWith('.sql')).sort()) {
     const sql = readFileSync('migrations/' + name, 'utf8');
     await db.batch(unstable_splitSqlQuery(sql).map(statement => db.prepare(statement)));
@@ -49,11 +68,43 @@ try {
   }
   const rejectedOAuth = await get(api + 'oauth-callback?code=wrong&state=foreign',authenticated);
   assert.match(rejectedOAuth.headers.get('location'),/oauth_state_invalid/);
+  assert.match((await post('oauth-start',{view:'connections'})).headers.get('location'),/google_web_client_not_configured/);
+  const clientId = fixtureClientId;
+  const clientSecret = fixtureClientSecret;
+  assert.equal((await send(api + 'google-client',{clientId,clientSecret})).status,401);
+  assert.equal((await send(api + 'google-client',{clientId,clientSecret},{cookie,origin:'https://other.example'})).status,403);
+  assert.match((await post('google-client',{clientId,clientSecret})).headers.get('location'),/google_web_client_saved/);
+  const secretBlob = await db.prepare("SELECT value FROM settings WHERE key='enc:search_google_oauth_client'").first('value');
+  assert.ok(secretBlob && !secretBlob.includes(clientSecret));
+  const pageAfterSettings = await (await get(dashboard + '?view=connections',authenticated)).text();
+  assert.ok(!pageAfterSettings.includes(clientSecret));
+  assert.match(pageAfterSettings,/未连接/u);
   const oauth = await post('oauth-start',{view:'connections'});
   const googleUrl = new URL(oauth.headers.get('location'));
   assert.equal(googleUrl.hostname,'accounts.google.com');
+  assert.equal(googleUrl.searchParams.get('client_id'),clientId);
   assert.equal(googleUrl.searchParams.get('scope'),'https://www.googleapis.com/auth/webmasters.readonly');
   assert.match(oauth.headers.getSetCookie().join(','),/HttpOnly/i);
+  const oauthState = oauth.headers.getSetCookie().find(value => value.startsWith('fxf_search_oauth=')).split(';')[0];
+  const rejected = await get(api + 'oauth-callback?'+new URLSearchParams({state:googleUrl.searchParams.get('state'),error:'access_denied'}),
+    {cookie:cookie + '; ' + oauthState});
+  assert.match(rejected.headers.get('location'),/google_oauth_access_denied/);
+  const startAgain = await post('oauth-start',{view:'connections'});
+  const freshState = new URL(startAgain.headers.get('location')).searchParams.get('state');
+  const freshCookie = startAgain.headers.getSetCookie().find(value => value.startsWith('fxf_search_oauth=')).split(';')[0];
+  const connected = await get(api + 'oauth-callback?'+new URLSearchParams({state:freshState,code:'fixture-code'}),
+    {cookie:cookie + '; ' + freshCookie});
+  assert.match(connected.headers.get('location'),/google_connected/);
+  const refreshBlob = await db.prepare("SELECT secret FROM search_intelligence_connections WHERE provider='google'").first('secret');
+  assert.ok(refreshBlob && !refreshBlob.includes('fixture-refresh'));
+  assert.match((await post('google-client',{clientId,clientSecret})).headers.get('location'),/google_disconnect_first/);
+  await post('google-metrics',{view:'google',start:'2026-11-24',end:'2026-12-07',dimension:'total'});
+  await post('process-next');
+  const metrics = await db.prepare("SELECT status,result_json FROM search_intelligence_evidence WHERE source='google'").first();
+  assert.equal(metrics.status,200);
+  assert.equal(JSON.parse(metrics.result_json).rows[0].impressions,2);
+  assert.match((await post('disconnect',{view:'connections',provider:'google'})).headers.get('location'),/notice=saved/);
+  assert.equal(await db.prepare("SELECT secret FROM search_intelligence_connections WHERE provider='google'").first('secret'),null);
 
   const hiddenKey = 'testing-key-' + randomUUID();
   let res = await post('connect',{view:'connections',provider:'openai',credential:hiddenKey,model:'fixture'});

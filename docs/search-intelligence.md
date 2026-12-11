@@ -17,11 +17,14 @@ storefront changes.
    For a loopback instance on port 8798, register
    http://127.0.0.1:8798/api/admin/search-intelligence/oauth-callback separately.
    The callback uses the exact origin in the browser. Enable Search Console API
-   in the same Google Cloud project. Set GOOGLE_SEARCH_CLIENT_ID and
-   GOOGLE_SEARCH_CLIENT_SECRET via approved Worker configuration.
+   in the same Google Cloud project. After launch, save the Web client ID and
+   secret in Connections → Google. The secret is encrypted and never displayed
+   again. Existing Worker-provided client credentials remain available as a fallback.
    Verify the existing SECRETS_KEK binding is present without rotating it.
    The same-origin callback checks PKCE, state and administrator session.
    Authorize webmasters.readonly on sc-domain:fxfsource.com from the UI.
+   Use a separate Google Cloud project for testing revocation, which can affect
+   other clients registered in the same project.
 3. Verify one historical date range, then a single URL Inspection, before
    enabling bulk or recurring jobs. Google Search Analytics results only
    contain rows the service returns. Google coverage reports can be imported

@@ -20,7 +20,8 @@ export async function readLimited(response: Response, limit = 500_000) {
   }
 }
 
-export async function requestJson(url: string, init: RequestInit, fetcher: Fetch = fetch, evidence?: Record<string, unknown>) {
+export async function requestJson(url: string, init: RequestInit, fetcher: Fetch = fetch, evidence?: Record<string, unknown>,
+  safeErrorCodes?: ReadonlySet<string>) {
   let res: Response;
   try {
     res = await fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(12_000) });
@@ -28,7 +29,12 @@ export async function requestJson(url: string, init: RequestInit, fetcher: Fetch
     throw new SearchError(503, 'provider_unreachable', evidence);
   }
   if (!res.ok) {
-    await res.body?.cancel();
+    if (safeErrorCodes) {
+      const payload = await readLimited(res, 8192).then(text => JSON.parse(text)).catch(() => null);
+      if (typeof payload?.error === 'string' && safeErrorCodes.has(payload.error)) {
+        throw new SearchError(res.status, 'google_' + payload.error, evidence);
+      }
+    } else await res.body?.cancel();
     throw new SearchError(res.status, 'provider_http_' + res.status, evidence);
   }
   try {

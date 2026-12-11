@@ -21,7 +21,8 @@ export type SecretName =
   | 'turnstile_secret_key'
   | 'lnbits_api_key'
   | 'phoenixd_password'
-  | 'deepseek_product_key';
+  | 'deepseek_product_key'
+  | 'search_google_oauth_client';
 
 export const SECRET_NAMES: readonly SecretName[] = [
   'stripe_secret_key',

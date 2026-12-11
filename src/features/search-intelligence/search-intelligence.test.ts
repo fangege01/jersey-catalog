@@ -59,6 +59,13 @@ describe('Search Intelligence read-only adapters', () => {
     expect((fetcher.mock.calls[1][1]?.body as URLSearchParams).get('token')).toBe('refresh');
   });
 
+  it('reports the Google error code while withholding the provider description', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      error:'invalid_client', error_description:'must-not-echo',
+    },{status:401}));
+    await expect(connectGoogle(google,'code','verifier','https://site.example/callback',fetcher)).rejects.toThrow(/^google_invalid_client$/);
+  });
+
   it('checks Bing property verification and refuses non-allowlisted methods', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response({d:[{Url:'https://www.fxfsource.com/',IsVerified:true}]}))
       .mockResolvedValueOnce(response({d:{IsIndexed:true}}));

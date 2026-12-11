@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
+import { setSecret } from '../../../../features/secrets/store';
 import { aiPlatforms, dateWindow, fxfUrl, googleDimensions, platforms, publicUrl, recordKinds, SearchError, site, starterPrompts, stringField, summarizeAnswer, type Platform } from '../../../../features/search-intelligence/domain';
 import { connection, connectionSecret, disconnect, enqueue, getEvidence, imports, records, saveRecord, storeConnection } from '../../../../features/search-intelligence/db';
 import { importCrawlerCsv, importSearchCsv, quoteCsv } from '../../../../features/search-intelligence/analysis';
@@ -31,11 +32,17 @@ export const GET: APIRoute = async ({ params, url, cookies, locals }) => {
     const cookie = cookies.get(oauthCookie)?.value;
     cookies.delete(oauthCookie, { path: callbackPath });
     try {
-      const [state, verifier, admin] = (cookie ?? '').split('.');
-      const code = url.searchParams.get('code');
-      if (!state || state !== url.searchParams.get('state') || !code || !verifier
+      const [state, verifier, admin, clientTag] = (cookie ?? '').split('.');
+      if (!state || state !== url.searchParams.get('state') || !verifier
         || admin !== await hashText(locals.adminEmail ?? cookies.get('admin_session')?.value ?? '')) throw new SearchError(400, 'oauth_state_invalid');
-      const grant = await connectGoogle(googleClient(), code, verifier, callback(url.origin));
+      const oauthError = url.searchParams.get('error');
+      if (oauthError === 'access_denied') throw new SearchError(403, 'google_oauth_access_denied');
+      if (oauthError) throw new SearchError(400, 'google_oauth_provider_error');
+      const code = url.searchParams.get('code');
+      if (!code) throw new SearchError(400, 'google_oauth_code_missing');
+      const client = await googleClient();
+      if (await hashText(JSON.stringify(client)) !== clientTag) throw new SearchError(409, 'google_oauth_client_changed');
+      const grant = await connectGoogle(client, code, verifier, callback(url.origin));
       await storeConnection(env.DB, env.SECRETS_KEK, 'google', grant.refresh, { property: 'sc-domain:fxfsource.com', permission: grant.permission });
       return result('connections', 'google_connected');
     } catch (error) {
@@ -89,15 +96,26 @@ export const POST: APIRoute = async ({ params, url, request, cookies, locals }) 
         return item.name === prompt && !item.archived;
       })) throw new SearchError(400, 'save_prompt_first');
     };
+    if (action === 'google-client') {
+      if (!env.SECRETS_KEK) throw new SearchError(503, 'secret_vault_disabled');
+      if ((await connection(db, 'google'))?.secret) throw new SearchError(409, 'google_disconnect_first');
+      const clientId = get('clientId', 256);
+      const clientSecret = get('clientSecret', 1024);
+      if (!/^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) throw new SearchError(400, 'google_client_id_invalid');
+      await setSecret(db, 'search_google_oauth_client', JSON.stringify({ clientId, clientSecret }));
+      return result('connections', 'google_web_client_saved');
+    }
     if (action === 'oauth-start') {
       if (!env.SECRETS_KEK) throw new SearchError(503, 'secret_vault_disabled');
-      const client = googleClient();
+      if ((await connection(db, 'google'))?.secret) throw new SearchError(409, 'google_disconnect_first');
+      const client = await googleClient();
       const state = crypto.randomUUID();
       const verifier = crypto.randomUUID() + crypto.randomUUID();
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
       const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
       const admin = await hashText(locals.adminEmail ?? cookies.get('admin_session')?.value ?? '');
-      cookies.set(oauthCookie, [state, verifier, admin].join('.'), { httpOnly: true, secure: true, path: callbackPath, sameSite: 'lax', maxAge: 600 });
+      const clientTag = await hashText(JSON.stringify(client));
+      cookies.set(oauthCookie, [state, verifier, admin, clientTag].join('.'), { httpOnly: true, secure: true, path: callbackPath, sameSite: 'lax', maxAge: 600 });
       return new Response(null, {status: 303, headers: { ...noStore, Location: googleAuthUrl(client.clientId, callback(url.origin), challenge, state) }});
     }
     if (action === 'connect' || action === 'disconnect') {

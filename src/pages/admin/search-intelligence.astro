@@ -4,6 +4,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import { connectionList, evidenceRows, records, type EvidenceRow } from '../../features/search-intelligence/db';
 import { aiPlatforms, googleDimensions, platforms, recentWindow, starterPrompts, validDate } from '../../features/search-intelligence/domain';
 import { bingMethods } from '../../features/search-intelligence/providers';
+import { googleClient } from '../../features/search-intelligence/jobs';
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const sections = {
   overview: '总览', google: 'Google', bing: 'Bing', geo: 'AI 搜索', crawlers: '爬虫',
@@ -16,6 +17,17 @@ type KeywordEvidence = { id: string; period: string; query: string; page: string
 const requested = Astro.url.searchParams.get('view') ?? '';
 const view = (Object.hasOwn(sections, requested) ? requested : 'overview') as Section;
 const notice = Astro.url.searchParams.get('notice');
+const notices: Record<string, string> = {
+  google_web_client_saved:'Google 客户端已保存，请继续授权。',
+  google_web_client_not_configured:'请先保存 Google Web OAuth 客户端。',
+  google_client_id_invalid:'Google Client ID 格式无效。',
+  google_disconnect_first:'请先断开已有 Google 授权。',
+  google_oauth_access_denied:'Google 返回访问被拒绝。',
+  google_invalid_client:'Google 拒绝了客户端凭据，请核对 Client ID 和 Client Secret。',
+  google_invalid_grant:'Google 拒绝了授权码或刷新令牌。',
+  google_redirect_uri_mismatch:'Google 拒绝了当前回调地址。',
+  google_revoke_failed:'Google 未确认撤销。后台保留既有授权状态。',
+};
 const query = (name: string) => Astro.url.searchParams.get(name) ?? '';
 const date = (name: string) => validDate(query(name)) ? query(name) : null;
 const range = recentWindow(28);
@@ -59,6 +71,8 @@ const connectionLabel = (provider: string) => {
   if (!row?.configured) return '未连接';
   return row.last_error ? '最近作业失败' : row.last_success ? '已取得 API 响应' : provider === 'google' || provider === 'bing' ? '已核实资源权限' : '凭据已保存，待采集验证';
 };
+const googleClientConfigured = storageAvailable && view === 'connections'
+  && await googleClient().then(() => true, () => false);
 const currentTotal = evidence.find(row => row.source === 'google' && row.kind === 'metrics' && row.status === 200
   && decode(row.request_json)?.dimensions?.length === 0 && decode(row.result_json)?.rows?.[0]);
 const total = currentTotal ? decode(currentTotal.result_json).rows[0] : null;
@@ -98,7 +112,7 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
       {Object.entries(sections).map(([key, label]) => <a href={'?view=' + key} aria-current={key === view ? 'page' : undefined}>{label}</a>)}
     </nav>
     {!storageAvailable ? <p role="alert">搜索增长数据暂不可用。请核实当前环境的 D1 迁移和数据库访问。</p> : <>
-      {notice && <p role="status" class="notice">操作结果 · {notice}</p>}
+      {notice && <p role="status" class="notice">操作结果 · {Object.hasOwn(notices,notice) ? notices[notice] : notice}</p>}
       {view === 'overview' && <>
         <h2>Google 网页搜索表现</h2>
         <p>{currentTotal ? currentTotal.window_start + ' 至 ' + currentTotal.window_end : '尚未取得有记录的全站数据'}</p>
@@ -238,9 +252,18 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
       {view === 'connections' && <div class="forms">{platforms.map(provider => <section class="panel">
         <h2>{provider}</h2><p>{connectionLabel(provider)}</p>
         {connections.find(row => row.provider === provider)?.last_error && <p>{connections.find(row => row.provider === provider)?.last_error}</p>}
+        {provider === 'google' && !connections.some(row => row.provider === 'google' && row.configured) &&
+          <form method="post" action={action('google-client')}>
+            {googleClientConfigured && <p>客户端已配置，等待 Google 授权。可在此更换客户端。</p>}
+            <p>在 Google Cloud 建立 Web OAuth 客户端并登记以下重定向地址。</p>
+            <code>{Astro.url.origin + '/api/admin/search-intelligence/oauth-callback'}</code>
+            <label>Google Client ID<input name="clientId" autocomplete="off" maxlength="256" required/></label>
+            <label>Google Client Secret<input type="password" name="clientSecret" autocomplete="off" maxlength="1024" required/></label>
+            <button>保存 Google 客户端</button>
+          </form>}
         <form method="post" action={action(provider === 'google' ? 'oauth-start' : 'connect')}>
           <input type="hidden" name="provider" value={provider}/><input type="hidden" name="view" value={view}/>
-          {provider === 'google' ? <p>仅申请 webmasters.readonly。OAuth 回调绑定当前站点。</p> :
+          {provider === 'google' ? <p>保存客户端后，可通过 Google 官方页面授权 webmasters.readonly。</p> :
             <><label>API 凭据<input type="password" name="credential" autocomplete="off" maxlength="4096" required/></label>
               {provider !== 'bing' && <label>支持网页搜索的模型 ID<input name="model" maxlength="100" required/></label>}</>}
           <button>{provider === 'google' ? '连接 Google' : '验证或保存凭据'}</button>
@@ -249,6 +272,7 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
           <input type="hidden" name="provider" value={provider}/><input type="hidden" name="view" value={view}/><button>断开连接</button>
         </form>}
         {provider !== 'google' && <p>断开连接清除后台凭据。平台密钥由管理员在平台侧撤销。</p>}
+        {provider === 'google' && <p>断开连接会向 Google 请求撤销授权。若需测试撤销，请使用独立 Google Cloud 项目，避免影响共享项目的其他客户端。</p>}
       </section>)}</div>}
       {(view === 'overview' || view === 'reports') && <section>
         <h2>最近采集作业</h2>{jobs.length ? <ul>{jobs.map(job => <li>{job.provider} · {job.kind} · {job.state} · 尝试 {job.attempts}{job.error ? ' · ' + job.error : ''}</li>)}</ul> : <p>尚无采集作业。</p>}

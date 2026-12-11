@@ -1,12 +1,17 @@
 import { env } from 'cloudflare:workers';
+import { getSecret } from '../secrets/store';
 import { aiPlatforms, googleDimensions, recentWindow, SearchError, type AiPlatform } from './domain';
 import { claim, connection, connectionList, connectionSecret, enqueue, evidenceRows, finish, prune, records, retry, type Job } from './db';
 import { bingData, googleData, observe } from './providers';
 import { productHealth, technicalAudit } from './analysis';
 
-export function googleClient() {
-  if (!env.GOOGLE_SEARCH_CLIENT_ID || !env.GOOGLE_SEARCH_CLIENT_SECRET) throw new SearchError(409, 'google_web_client_not_configured');
-  return { clientId: env.GOOGLE_SEARCH_CLIENT_ID, clientSecret: env.GOOGLE_SEARCH_CLIENT_SECRET };
+export async function googleClient() {
+  const saved = await getSecret(env.DB, 'search_google_oauth_client');
+  if (saved) return JSON.parse(saved) as { clientId: string; clientSecret: string };
+  if (env.GOOGLE_SEARCH_CLIENT_ID && env.GOOGLE_SEARCH_CLIENT_SECRET) {
+    return { clientId: env.GOOGLE_SEARCH_CLIENT_ID, clientSecret: env.GOOGLE_SEARCH_CLIENT_SECRET };
+  }
+  throw new SearchError(409, 'google_web_client_not_configured');
 }
 
 export async function queueGoogleWindow(start: string, end: string, dimension = '', offset = '0', fresh = '') {
@@ -25,7 +30,7 @@ async function perform(job: Job) {
   if (job.provider === 'google' || job.provider === 'bing') {
     const row = await connection(env.DB, job.provider);
     const secret = await connectionSecret(row, env.SECRETS_KEK);
-    if (job.provider === 'google') return googleData(googleClient(), secret, job.kind, input);
+    if (job.provider === 'google') return googleData(await googleClient(), secret, job.kind, input);
     return bingData(secret, input.method, input.url);
   }
   if (!(aiPlatforms as readonly string[]).includes(job.provider)) throw new SearchError(400, 'invalid_provider');

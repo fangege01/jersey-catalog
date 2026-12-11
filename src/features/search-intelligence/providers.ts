@@ -3,6 +3,7 @@ import { requestJson, type Fetch } from './http';
 
 const googleApi = 'https://www.googleapis.com/webmasters/v3/sites/' + encodeURIComponent(property);
 const tokenEndpoint = 'https://oauth2.googleapis.com/token';
+const tokenErrors = new Set(['invalid_client', 'invalid_grant', 'unauthorized_client', 'invalid_scope', 'redirect_uri_mismatch']);
 export type GoogleClient = { clientId: string; clientSecret: string };
 type Grant = { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; token_type?: string };
 const bearer = (token: string) => ({ Authorization: 'Bearer ' + token });
@@ -20,7 +21,7 @@ export function googleAuthUrl(clientId: string, redirect: string, challenge: str
 async function googleGrant(client: GoogleClient, fields: Record<string, string>, fetcher: Fetch) {
   const { raw } = await requestJson(tokenEndpoint, {
     method: 'POST', body: new URLSearchParams({ client_id: client.clientId, client_secret: client.clientSecret, ...fields }),
-  }, fetcher);
+  }, fetcher, undefined, tokenErrors);
   const grant = raw as Grant;
   if (!grant.access_token || grant.token_type?.toLowerCase() !== 'bearer'
     || (grant.scope !== undefined && grant.scope.trim() !== scope)) throw new SearchError(502, 'invalid_google_grant');
