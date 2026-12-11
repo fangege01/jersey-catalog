@@ -108,6 +108,30 @@ try {
       assert.deepEqual(entity.contactPoint, { '@id': contact['@id'] });
     }
   }
+  for (const [route, kind, expected] of [
+    ['/products', 'catalog', ['How to request a bulk jersey quote', 'Product links:', 'Quantity per style:', 'Size Breakdown:']],
+    ['/pages/custom', 'custom', ['Custom soccer jersey orders for clubs and teams', 'Club or team:', 'Team Order Quantity:', 'Custom Names & Numbers:', 'Sponsor Logo:']],
+    ['/zh/products', 'catalog', ['如何询问球衣批发报价', '商品链接：', '尺码分布：']],
+    ['/zh/pages/custom', 'custom', ['俱乐部与球队球衣定制', '队服总件数：', '赞助商标志：']],
+  ]) {
+    const result = await read(route);
+    assert.equal(result.status, 200, route);
+    const html = await result.text();
+    const section = html.match(new RegExp(`<section[^>]*data-procurement-guide="${kind}"[^>]*>[\\s\\S]*?</section>`))?.[0];
+    assert.ok(section, route);
+    const quote = new URL(section.match(/href="(https:\/\/wa\.me\/[^"]+)"/)?.[1] ?? '');
+    assert.equal(quote.pathname, '/12025550123', route);
+    assert.match(section, /data-whatsapp-inquiry/);
+    assert.ok(section.includes(expected[0]), route);
+    const message = quote.searchParams.get('text');
+    for (const label of expected.slice(1)) assert.ok(message.includes(label), route);
+    const canonical = site + (kind === 'catalog' ? '/products' : '/pages/custom');
+    assert.ok(message.endsWith(canonical), route);
+    if (route.startsWith('/zh/')) assert.match(html, /<meta name="robots" content="noindex"/);
+    if (kind === 'custom') assert.match(html, /Custom Teamwear fixture\./);
+  }
+  const filteredCatalog = await (await read('/products?sort=price')).text();
+  assert.doesNotMatch(filteredCatalog, /data-procurement-guide="catalog"/);
   assert.match(home.match(/href="\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /9\.00[\s\S]*?USD \/ pc[\s\S]*?200\+ pcs/);
   const chineseHome = await (await read('/zh')).text();
   assert.match(chineseHome.match(/href="\/zh\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /9\.00[\s\S]*?USD \/ 件[\s\S]*?200\+ 件/);

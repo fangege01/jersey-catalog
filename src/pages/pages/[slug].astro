@@ -10,6 +10,8 @@ import { renderMarkdown, markdownExcerpt } from '../../features/pages/markdown';
 import { translations } from '../../features/i18n/db';
 import { normalizePageLayout, pageLayoutStyle } from '../../features/pages/layouts';
 import { displayFxfBrand, FXF_BRAND } from '../../features/site-content/brand';
+import { publicOrigin } from '../../features/http/origin';
+import ProcurementGuide from '../../features/site-content/ProcurementGuide.astro';
 
 const { slug } = Astro.params;
 const page = slug ? await getPublishedPageBySlug(env.DB, slug) : null;
@@ -48,10 +50,15 @@ const html = renderMarkdown(body, {
 });
 const description = markdownExcerpt(body);
 const layout = normalizePageLayout(page.layout);
+const customGuide = slug === 'custom' && config.storeName === FXF_BRAND && config.features.catalogOnly
+  && import.meta.env.MINSHOP_THEME === 'teal';
 ---
 
 <Layout title={title} description={description}>
   <ContentPage
     model={{ title, html, layout, layoutStyle: pageLayoutStyle(layout) }}
-  />
+  >
+    {customGuide && <ProcurementGuide kind="custom"
+      canonical={new URL('/pages/custom', publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN)).href} />}
+  </ContentPage>
 </Layout>

@@ -10,6 +10,9 @@ import { listPublicCategories } from '../../features/categories/db';
 import { collectionQuery, loadCollectionProducts } from '../../features/categories/collections';
 import { queryHref } from '../../pagination';
 import { addCacheTags, productCacheTags } from '../../features/cache/tags';
+import { getConfig } from '../../config';
+import { FXF_BRAND } from '../../features/site-content/brand';
+import ProcurementGuide from '../../features/site-content/ProcurementGuide.astro';
 
 /**
  * The catalog's own URL.
@@ -39,10 +42,14 @@ const [catalog, categories] = await Promise.all([
 if (teal && catalog && query.page > catalog.totalPages) return new Response('Not found', { status: 404 });
 if (catalog) addCacheTags(Astro.response.headers, productCacheTags(catalog.products.map((product) => product.public_id)));
 if (teal && query.facetView) Astro.response.headers.set('cache-control', 'private, no-store');
+const config = getConfig();
+const showGuide = !query.facetView && query.page === 1 && config.storeName === FXF_BRAND && config.features.catalogOnly;
 ---
 
 <Layout title={copy?.seoTitle ?? title} exactTitle={!!copy} description={copy?.seoDescription} canonical={canonical}
   robots={teal && query.facetView ? 'noindex, follow' : undefined}>
   {catalog ? <CollectionView {origin} {categories} {catalog} heading={title} intro={copy?.intro}
-    allLabel={copy?.allLabel} emptyText={copy?.emptyText} /> : <ProductList heading={title} copy={copy} />}
+    allLabel={copy?.allLabel} emptyText={copy?.emptyText}>
+    {showGuide && <ProcurementGuide slot="guide" kind="catalog" {canonical} />}
+  </CollectionView> : <ProductList heading={title} copy={copy} />}
 </Layout>
