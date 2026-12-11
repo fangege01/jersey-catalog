@@ -44,7 +44,7 @@ export async function revokeGoogle(refresh: string, fetcher: Fetch = fetch) {
     method: 'POST', body: new URLSearchParams({ token: refresh }), signal: AbortSignal.timeout(12_000), redirect: 'error',
   });
   await r.body?.cancel();
-  if (!r.ok && r.status !== 400) throw new SearchError(r.status, 'google_revoke_failed');
+  if (!r.ok) throw new SearchError(r.status, 'google_revoke_failed');
 }
 
 export type Evidence = {

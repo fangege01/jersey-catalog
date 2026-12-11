@@ -60,11 +60,11 @@ export async function enqueue(db: D1Database, provider: string, kind: string, in
 }
 
 export async function claim(db: D1Database, id?: string) {
-  return db.prepare(`UPDATE search_intelligence_jobs SET state='running',attempts=attempts+1,lease=?,lease_until=unixepoch()+240
+  return db.prepare(`UPDATE search_intelligence_jobs SET state='running',attempts=attempts+1,last_attempt_at=unixepoch(),lease=?,lease_until=unixepoch()+240
     WHERE id=(SELECT id FROM search_intelligence_jobs WHERE (? IS NULL OR id=?) AND attempts<3
        AND ((state='pending' AND scheduled_at<=unixepoch()) OR (kind<>'geo-api' AND state='running' AND lease_until<=unixepoch()))
        AND (kind<>'geo-api' OR (SELECT COUNT(*) FROM search_intelligence_jobs
-          WHERE kind='geo-api' AND attempts>0 AND scheduled_at>=unixepoch()-86400)<12)
+          WHERE kind='geo-api' AND last_attempt_at>=unixepoch()-86400)<12)
        ORDER BY scheduled_at,id LIMIT 1)
     RETURNING id,kind,provider,input,lease,attempts,state`).bind(crypto.randomUUID(), id ?? null, id ?? null).first<Job>();
 }

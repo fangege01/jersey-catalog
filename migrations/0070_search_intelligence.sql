@@ -14,6 +14,7 @@ CREATE TABLE search_intelligence_jobs (
   input TEXT NOT NULL CHECK (json_valid(input)),
   state TEXT NOT NULL CHECK (state IN ('pending','running','completed','failed')),
   attempts INTEGER NOT NULL DEFAULT 0,
+  last_attempt_at INTEGER,
   scheduled_at INTEGER NOT NULL DEFAULT (unixepoch()),
   lease TEXT,
   lease_until INTEGER,
@@ -22,6 +23,7 @@ CREATE TABLE search_intelligence_jobs (
   finished_at INTEGER
 );
 CREATE INDEX search_intelligence_job_claim ON search_intelligence_jobs(state, scheduled_at, lease_until);
+CREATE INDEX search_intelligence_paid_attempts ON search_intelligence_jobs(last_attempt_at) WHERE kind='geo-api';
 CREATE TABLE search_intelligence_evidence (
   id TEXT PRIMARY KEY,
   fingerprint TEXT UNIQUE,

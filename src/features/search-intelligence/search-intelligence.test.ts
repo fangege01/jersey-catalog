@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { auditHtml, classifyCrawler, csvRows, importCrawlerCsv, importSearchCsv, productScore, quoteCsv, technicalAudit } from './analysis';
 import { dateWindow, fxfUrl, property, recentWindow, scope, summarizeAnswer } from './domain';
-import { bingData, connectGoogle, googleAuthUrl, googleData, observe } from './providers';
+import { bingData, connectGoogle, googleAuthUrl, googleData, observe, revokeGoogle } from './providers';
 import { readLimited, requestJson } from './http';
 
 const page = 'https://www.fxfsource.com/products/soccer-kit';
@@ -49,6 +49,14 @@ describe('Search Intelligence read-only adapters', () => {
     }));
     const inspected = await googleData(google,'stored-refresh','inspection',{url:page},fetcher);
     expect(inspected.result).toMatchObject({googleCanonical:page});
+  });
+
+  it('requires Google to acknowledge OAuth revocation', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:400}))
+      .mockResolvedValueOnce(new Response(null,{status:200}));
++    await expect(revokeGoogle('refresh',fetcher)).rejects.toThrow('google_revoke_failed');
+    await expect(revokeGoogle('refresh',fetcher)).resolves.toBeUndefined();
+    expect((fetcher.mock.calls[1][1]?.body as URLSearchParams).get('token')).toBe('refresh');
   });
 
   it('checks Bing property verification and refuses non-allowlisted methods', async () => {

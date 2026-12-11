@@ -104,6 +104,20 @@ try {
   assert.equal((await get(cron)).status,200);
   assert.equal((await get(cron)).status,200);
   assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM search_intelligence_jobs WHERE dedupe_key LIKE 'report:%'").first('n'),1);
+  // Scheduling time is unrelated to the time a delayed paid job consumes quota.
+  await db.batch(Array.from({length:12}, (_,index) => db.prepare(`INSERT INTO search_intelligence_jobs
+    (id,kind,provider,input,state,attempts,last_attempt_at,scheduled_at)
+    VALUES(?,'geo-api','openai','{}','completed',1,unixepoch(),unixepoch()-172800)`).bind('paid-' + index)));
+  await db.prepare(`INSERT INTO search_intelligence_jobs(id,kind,provider,input,state,scheduled_at)
+    VALUES('paid-waiting','geo-api','openai','{}','pending',unixepoch()-100000)`).run();
+  assert.match((await post('process-next')).headers.get('location'),/no_job_available/);
+  assert.equal(await db.prepare("SELECT attempts FROM search_intelligence_jobs WHERE id='paid-waiting'").first('attempts'),0);
+  await db.prepare("UPDATE search_intelligence_jobs SET last_attempt_at=unixepoch()-90000 WHERE id='paid-0'").run();
+  assert.match((await post('process-next')).headers.get('location'),/notice=processed/);
+  const claimed = await db.prepare("SELECT attempts,last_attempt_at,error FROM search_intelligence_jobs WHERE id='paid-waiting'").first();
+  assert.equal(claimed.attempts,1);
+  assert.ok(claimed.last_attempt_at > Math.floor(Date.now()/1000)-60);
+  assert.equal(claimed.error,'provider_not_connected');
   console.log('Search Intelligence: 12 admin views, isolated migration, admin and CSRF, OAuth boundary, encrypted credential, authenticated evidence export, job replay and Cron idempotence.');
 } finally {
   await mf.dispose();

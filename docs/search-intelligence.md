@@ -14,7 +14,9 @@ storefront changes.
 2. Configure a dedicated Google OAuth **Web application** client, with the
    website origin and the exact redirect:
    https://www.fxfsource.com/api/admin/search-intelligence/oauth-callback .
-   Use the isolated origin for isolated validation. Enable Search Console API
+   For a loopback instance on port 8798, register
+   http://127.0.0.1:8798/api/admin/search-intelligence/oauth-callback separately.
+   The callback uses the exact origin in the browser. Enable Search Console API
    in the same Google Cloud project. Set GOOGLE_SEARCH_CLIENT_ID and
    GOOGLE_SEARCH_CLIENT_SECRET via approved Worker configuration.
    Verify the existing SECRETS_KEK binding is present without rotating it.
