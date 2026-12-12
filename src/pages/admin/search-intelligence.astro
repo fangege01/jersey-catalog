@@ -256,7 +256,7 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
           <form method="post" action={action('google-client')}>
             {googleClientConfigured && <p>客户端已配置，等待 Google 授权。可在此更换客户端。</p>}
             <p>在 Google Cloud 建立 Web OAuth 客户端并登记以下重定向地址。</p>
-            <code>{Astro.url.origin + '/api/admin/search-intelligence/oauth-callback'}</code>
+            <code class="oauth-callback">{Astro.url.origin + '/api/admin/search-intelligence/oauth-callback'}</code>
             <label>Google Client ID<input name="clientId" autocomplete="off" maxlength="256" required/></label>
             <label>Google Client Secret<input type="password" name="clientSecret" autocomplete="off" maxlength="1024" required/></label>
             <button>保存 Google 客户端</button>
@@ -319,13 +319,14 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
   .intel h1,.intel h2,.intel p{margin:.3rem 0}.intel-nav{display:flex;flex-wrap:wrap;gap:.45rem}
   .intel-nav a{display:block;border:1px solid #c7d2d5;border-radius:.45rem;padding:.42rem .75rem;color:#173e48}
   .intel-nav a[aria-current]{background:#164e55;color:white;border-color:#164e55}
-  .intel form{display:grid;align-content:start;gap:.65rem}.intel .filter{display:flex;justify-content:flex-start;margin-bottom:.8rem}
+  .intel form{display:grid;align-content:start;gap:.65rem;min-width:0}.intel .filter{display:flex;justify-content:flex-start;margin-bottom:.8rem}
   .intel label{display:grid;gap:.25rem}.intel label.check{display:flex;align-items:center;gap:.45rem}
   .intel :is(input:not([type=checkbox]),textarea,select){width:100%;border:1px solid #aabcc0;border-radius:.4rem;padding:.4rem;background:white}
   .intel button{justify-self:start;padding:.43rem .7rem;background:#164e55;color:white;border-radius:.4rem}
   .forms,.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.8rem}
   .panel,.forms>form,.metrics>div,.notice{background:white;border:1px solid #d8e1e2;border-radius:.65rem;padding:1rem;min-width:0}
   .panel summary{cursor:pointer;font-weight:650}.panel form+form{margin-top:.8rem}.metrics strong{display:block;font-size:1.15rem}
+  .oauth-callback{min-width:0;max-width:100%;overflow-wrap:anywhere}
   .evidence{margin-bottom:.55rem}.scroll{overflow:auto}.intel td,.intel th{padding:.4rem;border-bottom:1px solid #e6ebec;text-align:left;min-width:6rem}
   .intel pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}.intel input[type=hidden]{display:none}
   .trend{display:grid;gap:.3rem}.trend>div{display:grid;grid-template-columns:6.5rem minmax(3rem,1fr) minmax(7rem,auto);gap:.45rem;align-items:center;font-size:.85rem}.trend meter{width:100%;accent-color:#164e55}
