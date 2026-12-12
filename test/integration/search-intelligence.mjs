@@ -120,6 +120,11 @@ try {
   const metrics = await db.prepare("SELECT status,result_json FROM search_intelligence_evidence WHERE source='google' AND kind='metrics'").first();
   assert.equal(metrics.status,200);
   assert.equal(JSON.parse(metrics.result_json).rows[0].impressions,2);
+  assert.match((await post('google-verify',{view:'google'})).headers.get('location'),/notice=queued/);
+  await post('process-next');
+  const googleState = await (await get(dashboard+'?view=google',authenticated)).text();
+  assert.match(googleState,/网站资源已验证/);
+  assert.match(googleState,/已取得真实搜索数据/);
   assert.match((await post('google-increment',{view:'google'})).headers.get('location'),/notice=queued/);
   assert.match((await post('google-increment',{view:'google'})).headers.get('location'),/no_new_google_window/);
   assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM search_intelligence_jobs WHERE provider='google' AND state='pending'").first('n'),7);

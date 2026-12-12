@@ -4,8 +4,9 @@ type Props = {
   platform: Parameters<typeof searchPlatformStatus>[0];
   status: ReturnType<typeof searchPlatformStatus>;
   data?: ReturnType<typeof performanceView>;
+  clientConfigured?: boolean;
 };
-const {platform,status,data} = Astro.props;
+const {platform,status,data,clientConfigured} = Astro.props;
 const timestamp = (value: number) => new Intl.DateTimeFormat('zh-CN',{
   timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'medium',
 }).format(value*1000);
@@ -17,7 +18,10 @@ const max = Math.max(1,...(data?.trend ?? []).map(row => row.impressions));
 <section class="search-platform">
   <h2>{!data ? platform : platform === 'google' ? 'Google Search Console' : 'Bing Webmaster'}</h2>
   <p class:list={['state',{bad:status.label === '授权失效'}]}>{status.label}</p>
+  {platform === 'google' && <p>OAuth 客户端 · {clientConfigured ? '已配置' : '未取得配置'}</p>}
   {status.configured && <dl>
+    {platform === 'google' && <div><dt>OAuth 授权</dt><dd>{status.label === '授权失效' ? '授权失效'
+      : status.currentAuth?.ok ? '当前凭据已取得 API 成功回执' : '历史授权已完成，当前可用性待验证'}</dd></div>}
     <div><dt>资源</dt><dd>{status.config.property ?? '未取得'}{status.config.permission ? ' · ' + status.config.permission : ''}</dd></div>
     <div><dt>当前凭据验证</dt><dd>{status.verified?.verified && status.verified.ok ? '网站资源已验证' : status.verified ? status.verified.state : '待重新验证'}</dd></div>
     {check && <div><dt>{status.verified ? '网站验证记录' : '历史网站验证'}</dt><dd><a href={evidence(check.id)}>{timestamp(check.at)}</a></dd></div>}

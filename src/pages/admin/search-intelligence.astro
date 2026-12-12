@@ -92,7 +92,7 @@ const connectionLabel = (provider: string) => {
   return row.last_error ? '最近作业失败' : row.last_success ? '已取得 API 响应' : provider === 'google' || provider === 'bing' ? '已核实资源权限' : '凭据已保存，待采集验证';
 };
 const searchStatus = (provider: SearchPlatform) => searchPlatformStatus(provider,connections.find(row => row.provider === provider),searchHistory[provider]);
-const googleClientConfigured = storageAvailable && view === 'connections'
+const googleClientConfigured = storageAvailable && (view === 'connections' || view === 'google')
   && await googleClient().then(() => true, () => false);
 const currentTotal = evidence.find(row => row.source === 'google' && row.kind === 'metrics' && row.status === 200
   && decode(row.request_json)?.dimensions?.length === 0 && decode(row.result_json)?.rows?.[0]);
@@ -195,7 +195,7 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
           <label class="check"><input type="checkbox" name="confirm" required/>确认消耗 Bing URL 提交配额</label><button>提交 URL</button>
         </> : <p>提交默认关闭。搜索表现、Sitemap 和 URL 检查不受影响。</p>}
       </form></div>}
-      {(view === 'google' || view === 'bing') && <SearchPlatformPanel platform={view} status={searchStatus(view)} data={performanceView(evidence,range.start,range.end)}/>}
+      {(view === 'google' || view === 'bing') && <SearchPlatformPanel platform={view} status={searchStatus(view)} data={performanceView(evidence,range.start,range.end)} clientConfigured={googleClientConfigured}/>}
       {view === 'crawlers' && <form class="panel" method="post" action={action('cloudflare-crawlers')}>
         <h2>Cloudflare Workers Logs</h2><input type="hidden" name="view" value={view}/>
         <p>查询过去一小时最多 100 个事件，只留爬虫路径、时间、状态和识别依据。采样结果不代表抓取总量。Google-Extended 是 robots 控制 token。</p>
@@ -332,7 +332,7 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
         })}</div>
       </>}
       {view === 'connections' && <div class="forms">{platforms.map(provider => <section class="panel">
-        {provider === 'google' || provider === 'bing' ? <SearchPlatformPanel platform={provider} status={searchStatus(provider)}/> :
+        {provider === 'google' || provider === 'bing' ? <SearchPlatformPanel platform={provider} status={searchStatus(provider)} clientConfigured={googleClientConfigured}/> :
           <><h2>{provider}</h2><p>{connectionLabel(provider)}</p></>}
         {connections.find(row => row.provider === provider)?.last_error && <p>{connections.find(row => row.provider === provider)?.last_error}</p>}
         {provider === 'google' && !connections.some(row => row.provider === 'google' && row.configured) &&
