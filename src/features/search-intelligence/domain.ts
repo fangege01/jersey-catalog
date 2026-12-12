@@ -56,6 +56,17 @@ export function stringField(value: unknown, max: number, required = true) {
 }
 
 export const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && URLDate(value) === value;
+
+export function bingDate(value: unknown) {
+  if (typeof value !== 'string') return null;
+  const day = value.slice(0,10);
+  if (validDate(day) && (value.length === 10 || (value[10] === 'T' && Number.isFinite(Date.parse(value))))) return day;
+  const microsoft = /^\/Date\((-?\d+)(?:([+-])(\d{2})(\d{2}))?\)\/$/.exec(value);
+  if (!microsoft) return null;
+  const offset = microsoft[2] ? (microsoft[2] === '-' ? -1 : 1) * (Number(microsoft[3])*60 + Number(microsoft[4])) * 60_000 : 0;
+  const timestamp = Number(microsoft[1]) + offset;
+  return Number.isFinite(timestamp) && Math.abs(timestamp) <= 8.64e15 ? new Date(timestamp).toISOString().slice(0,10) : null;
+}
 function URLDate(value: string) {
   const date = new Date(value + 'T00:00:00Z');
   return Number.isNaN(date.valueOf()) ? '' : date.toISOString().slice(0, 10);

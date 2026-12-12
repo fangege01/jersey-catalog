@@ -121,6 +121,10 @@ declare namespace Cloudflare {
     GOOGLE_SEARCH_CLIENT_ID?: string;
     GOOGLE_SEARCH_CLIENT_SECRET?: string;
     SEARCH_INTELLIGENCE_SCHEDULE?: string;
+    SEARCH_INTELLIGENCE_BING_SUBMIT?: string;
+    SEARCH_INTELLIGENCE_PAID_SCHEDULE?: string;
+    SEARCH_CLOUDFLARE_LOGS_ACCOUNT_ID?: string;
+    SEARCH_CLOUDFLARE_LOGS_TOKEN?: string;
     AI_SECRETS_KEK_PREVIOUS?: string;
     AI_PRODUCT_QUEUE?: Queue<{ kind: 'drain' }>;
     // Cloudflare Email Sending binding — present only when a sender domain is

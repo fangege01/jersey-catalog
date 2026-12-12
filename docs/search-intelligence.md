@@ -30,8 +30,8 @@ storefront changes.
    contain rows the service returns. Google coverage reports can be imported
    as CSV. They are distinct from URL Inspection and search performance.
 4. Supply an official Bing Webmaster API key via the authenticated UI.
-   Bing's API key is not scope-limited by the provider, so the integration
-   allowlists only read-only calls and checks FXF site ownership before storage.
+   Bing's API key is not scope-limited by the provider, so collection uses an
+   explicit read-only allowlist and checks FXF site ownership before storage.
    An operator should own the credentials and revoke keys at the provider when
    rotating or disconnecting. Google revocation is wired to its OAuth endpoint.
 5. Connect each AI provider independently with a supported search-capable
@@ -40,9 +40,61 @@ storefront changes.
    indicate that a search was executed or an account verified.
 6. Background work is off without SEARCH_INTELLIGENCE_SCHEDULE=1. The existing
    5-minute Cron is reused. Enable individual schedules from Reports & Alerts
-   after reviewing sources and, for AI, obtaining billing permission. While
+   after reviewing sources. Scheduled paid API calls also require
+   SEARCH_INTELLIGENCE_PAID_SCHEDULE=1 and billing approval on the schedule. While
    recurring work is off, run authorized tasks manually from the admin UI.
    The issue log remains available through job statuses and exports.
+
+## Free-mode operation
+
+- In Google, queue a historical window (up to 90 days) or use the seven-day
+  incremental action. The latter checks saved finalized windows for each
+  dimension and fills gaps within that lookback, using the Pacific-time
+  estimate for the last complete day. Empty results remain evidence of a
+  completed request, with metrics unavailable. Follow the displayed cursor
+  for additional rows. The Google Coverage CSV and individual URL Inspection
+  remain distinct sources.
+- In Bing, select the official read method for traffic, queries, pages,
+  sitemap feeds, crawl stats, URL info or submission quota. API date coverage
+  varies; fall back to a label- and date-stamped genuine Bing export if data
+  are missing. URL submission is off unless SEARCH_INTELLIGENCE_BING_SUBMIT=1.
+  An administrator confirms each public URL and the system checks Bing quota
+  before attempting a submit. It records at most one attempt per URL per UTC
+  day and does not automatically retry an uncertain outcome.
+- In Crawlers, supply SEARCH_CLOUDFLARE_LOGS_ACCOUNT_ID and provision
+  SEARCH_CLOUDFLARE_LOGS_TOKEN as a Worker Secret scoped to Workers
+  Observability Read. The query is temporary and reads up to 100 events in
+  the preceding hour from the production Worker. It does not enumerate WAF
+  blocks or provide a census. Events without UA, timestamp, status or a
+  usable website URL cannot identify an agent. Count actual observations by
+  role and verification level. Google-Extended is evaluated in robots.txt
+  only. A Cloudflare verified-bot signal identifies an event as a verified
+  bot, while the specific platform still depends on available identity
+  evidence. CSV import remains usable without a Worker log credential.
+- In Technical Audit, check an FXF public HTTP response, raw SSR, robots
+  policy, metadata, schema, links and a sample of up to six first-party
+  images. Content rules show what was observed for theme, entities, contact,
+  headings, FAQs and procurement. Rules are local heuristics and cannot
+  establish a search ranking, citation or supply capability. Pick
+  robots.txt, sitemap.xml or llms.txt as the URL to inspect those files.
+- For browser layout evidence, set FXF_BROWSER_DRIVER_MODULE to an installed
+  Playwright module and, optionally, FXF_CHROMIUM_EXECUTABLE to Chromium.
+  Run `node --experimental-strip-types scripts/capture-search-intelligence-browser.mjs https://www.fxfsource.com/`
+  and import the emitted JSON in Technical Audit. It records eight widths
+  (320–1440), HTTP status, horizontal layout and one navigation measurement
+  per width. Keep the browser result separate from field Core Web Vitals.
+- In Keywords, saved mappings are matched to platform evidence by exact
+  query. Google page-query and authorized Bing CSV can support a page
+  match. Query-only data do not establish which page ranks. Competitor
+  HTML is administrator-supplied public source for a registered domain;
+  only its summary is stored, with no server fetch to arbitrary hosts.
+- In Reports, select 7, 28 or 90 days and create a snapshot. Google requires
+  an exact finalized total for that window, while Bing requires explicit
+  daily rows that cover it. Incomplete data are labeled unavailable.
+  Crawler trends are sampled and source-separated. The report keeps
+  source IDs and bounded findings, and exports CSV or JSON. The general
+  queue button only processes free jobs. A separate paid workflow remains
+  available with an explicit confirmation.
 
 ## Storage and evidence
 
