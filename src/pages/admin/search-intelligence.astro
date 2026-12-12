@@ -1,6 +1,8 @@
 ---
 import { env } from 'cloudflare:workers';
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import SearchPlatformPanel from '../../features/search-intelligence/SearchPlatformPanel.astro';
+import { performanceView, searchEvidenceKinds, searchPlatformStatus, type SearchPlatform } from '../../features/search-intelligence/search-platform';
 import { connectionList, evidenceRows, records, type EvidenceRow } from '../../features/search-intelligence/db';
 import { aiPlatforms, bingDate, googleDimensions, platforms, recentWindow, starterPrompts, validDate } from '../../features/search-intelligence/domain';
 import { bingMethods } from '../../features/search-intelligence/providers';
@@ -36,10 +38,10 @@ const notices: Record<string, string> = {
 };
 const query = (name: string) => Astro.url.searchParams.get(name) ?? '';
 const date = (name: string) => validDate(query(name)) ? query(name) : null;
-const range = recentWindow(28);
+const range = { start:date('since') ?? recentWindow(28).start, end:date('until') ?? recentWindow(28).end };
 const kinds: Partial<Record<Section, string[]>> = {
   overview: ['metrics','geo-api','geo-consumer','audit','product-health','report-snapshot'],
-  google: ['metrics','sitemaps','inspection','index-export'], bing: ['bing-api','bing-export','bing-verification','bing-url-submit'],
+  google: [...searchEvidenceKinds.google,'index-export'], bing: [...searchEvidenceKinds.bing,'bing-export','bing-url-submit'],
   geo: ['geo-api','geo-consumer'], crawlers: ['crawler','cloudflare-crawlers'], audit: ['audit','browser-audit'], products: ['product-health'],
   reports: ['report-snapshot'], opportunities: ['metrics','inspection','audit','geo-api','geo-consumer','bing-export'],
   keywords: ['metrics','bing-api','bing-export'], competitors: ['geo-api','geo-consumer','competitor-html'],
@@ -51,6 +53,7 @@ let prompts: Awaited<ReturnType<typeof records>> = [];
 let connections: Awaited<ReturnType<typeof connectionList>> = [];
 let jobs: {provider: string; kind: string; state: string; attempts: number; error: string | null}[] = [];
 let keywordAudits: EvidenceRow[] = [];
+let searchHistory: Record<SearchPlatform,EvidenceRow[]> = {google:[],bing:[]};
 let storageAvailable = true;
 const source = [...platforms,'google-index','cloudflare','local','reports'].includes(query('source')) ? query('source') : null;
 const page = Math.min(100, Math.max(1, Number.parseInt(query('p'), 10) || 1));
@@ -60,10 +63,18 @@ try {
     view in recordKind ? records(env.DB, recordKind[view as keyof typeof recordKind]) : [],
     view === 'geo' || view === 'reports' ? records(env.DB, 'prompt') : [],
     connectionList(env.DB),
-    view === 'overview' || view === 'reports' ? env.DB.prepare('SELECT provider,kind,state,attempts,error FROM search_intelligence_jobs ORDER BY created_at DESC,id LIMIT 25')
+    ['overview','reports','google','bing'].includes(view) ? env.DB.prepare(`SELECT provider,kind,state,attempts,error FROM search_intelligence_jobs
+      WHERE (? NOT IN ('google','bing') OR provider=?) ORDER BY created_at DESC,id LIMIT 25`).bind(view,view)
       .all<typeof jobs[number]>().then(r => r.results) : [],
   ]);
   if (view === 'keywords') keywordAudits = await evidenceRows(env.DB, ['audit'], date('since'), date('until'), 'local', 40);
+  if (['overview','connections','google','bing'].includes(view)) {
+    const [google,bing] = await Promise.all([
+      evidenceRows(env.DB,searchEvidenceKinds.google,null,null,'google',60),
+      evidenceRows(env.DB,searchEvidenceKinds.bing,null,null,'bing',60),
+    ]);
+    searchHistory = {google,bing};
+  }
 } catch {
   storageAvailable = false;
   Astro.response.status = 503;
@@ -75,11 +86,13 @@ const decode = (raw: string | null) => JSON.parse(raw ?? 'null');
 const display = (value: unknown) => value == null ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
 const promptChoices = [...new Set([...starterPrompts, ...prompts.map(row => decode(row.payload)).filter(item => !item.archived).map(item => item.name as string)])];
 const connectionLabel = (provider: string) => {
+  if (provider === 'google' || provider === 'bing') return searchStatus(provider).label;
   const row = connections.find(item => item.provider === provider);
   if (!row?.configured) return '未连接';
   return row.last_error ? '最近作业失败' : row.last_success ? '已取得 API 响应' : provider === 'google' || provider === 'bing' ? '已核实资源权限' : '凭据已保存，待采集验证';
 };
-const googleClientConfigured = storageAvailable && view === 'connections'
+const searchStatus = (provider: SearchPlatform) => searchPlatformStatus(provider,connections.find(row => row.provider === provider),searchHistory[provider]);
+const googleClientConfigured = storageAvailable && (view === 'connections' || view === 'google')
   && await googleClient().then(() => true, () => false);
 const currentTotal = evidence.find(row => row.source === 'google' && row.kind === 'metrics' && row.status === 200
   && decode(row.request_json)?.dimensions?.length === 0 && decode(row.result_json)?.rows?.[0]);
@@ -157,6 +170,7 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
           <label>下一批起始行<input type="number" min="0" max="25000" name="offset" value="0"/></label>
           <label class="check"><input type="checkbox" name="fresh"/>包含尚未定稿的数据</label><button>加入采集队列</button>
           <button formaction={action('google-increment')} formnovalidate>补采最近七个预期完整日</button>
+          <button formaction={action('google-verify')} formnovalidate>重新验证已保存的 OAuth</button>
         </form>
         <form method="post" action={action('google-inspect')}><h2>Google URL Inspection</h2><input type="hidden" name="view" value={view}/>
           <label>正式 URL<input name="url" type="url" required placeholder="https://www.fxfsource.com/products/…"/></label><button>加入检查队列</button>
@@ -167,6 +181,13 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
         <h2>Bing Webmaster API</h2><p>时间范围取决于 Bing 各接口实际返回的数据。</p><input type="hidden" name="view" value={view}/>
         <label>数据类型<select name="method">{bingMethods.filter(m => m !== 'GetUserSites').map(m => <option>{m}</option>)}</select></label>
         <label>检查 URL（仅 GetUrlInfo）<input name="url" type="url"/></label><button>加入采集队列</button>
+        <button formaction={action('bing-verify')} formnovalidate>重新验证已保存的 API Key</button>
+      </form>
+      <form method="post" action={action('bing-performance')}><h2>采集搜索表现</h2><input type="hidden" name="view" value={view}/>
+        <label>开始<input type="date" name="start" value={range.start} required/></label>
+        <label>结束<input type="date" name="end" value={range.end} required/></label>
+        <p>按选择窗口展示 Bing 实际返回的日期。接口只提供支持的指标和记录。</p>
+        <button>加入表现采集队列</button>
       </form>
       <form method="post" action={action('bing-submit')}><h2>提交单个 URL</h2><input type="hidden" name="view" value={view}/>
         {env.SEARCH_INTELLIGENCE_BING_SUBMIT === '1' ? <>
@@ -174,6 +195,7 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
           <label class="check"><input type="checkbox" name="confirm" required/>确认消耗 Bing URL 提交配额</label><button>提交 URL</button>
         </> : <p>提交默认关闭。搜索表现、Sitemap 和 URL 检查不受影响。</p>}
       </form></div>}
+      {(view === 'google' || view === 'bing') && <SearchPlatformPanel platform={view} status={searchStatus(view)} data={performanceView(evidence,range.start,range.end)} clientConfigured={googleClientConfigured}/>}
       {view === 'crawlers' && <form class="panel" method="post" action={action('cloudflare-crawlers')}>
         <h2>Cloudflare Workers Logs</h2><input type="hidden" name="view" value={view}/>
         <p>查询过去一小时最多 100 个事件，只留爬虫路径、时间、状态和识别依据。采样结果不代表抓取总量。Google-Extended 是 robots 控制 token。</p>
@@ -310,7 +332,8 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
         })}</div>
       </>}
       {view === 'connections' && <div class="forms">{platforms.map(provider => <section class="panel">
-        <h2>{provider}</h2><p>{connectionLabel(provider)}</p>
+        {provider === 'google' || provider === 'bing' ? <SearchPlatformPanel platform={provider} status={searchStatus(provider)} clientConfigured={googleClientConfigured}/> :
+          <><h2>{provider}</h2><p>{connectionLabel(provider)}</p></>}
         {connections.find(row => row.provider === provider)?.last_error && <p>{connections.find(row => row.provider === provider)?.last_error}</p>}
         {provider === 'google' && !connections.some(row => row.provider === 'google' && row.configured) &&
           <form method="post" action={action('google-client')}>
@@ -334,7 +357,7 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
         {provider !== 'google' && <p>断开连接清除后台凭据。平台密钥由管理员在平台侧撤销。</p>}
         {provider === 'google' && <p>断开连接会向 Google 请求撤销授权。若需测试撤销，请使用独立 Google Cloud 项目，避免影响共享项目的其他客户端。</p>}
       </section>)}</div>}
-      {(view === 'overview' || view === 'reports') && <section>
+      {['overview','reports','google','bing'].includes(view) && <section>
         <h2>最近采集作业</h2>{jobs.length ? <ul>{jobs.map(job => <li>{job.provider} · {job.kind} · {job.state} · 尝试 {job.attempts}{job.error ? ' · ' + job.error : ''}</li>)}</ul> : <p>尚无采集作业。</p>}
       </section>}
       {kinds[view] && <section>

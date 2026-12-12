@@ -30,9 +30,25 @@ export async function storeConnection(db: D1Database, kek: string | undefined, p
   if (!kek) throw new SearchError(503, 'secret_vault_disabled');
   // Bind ciphertext to its provider so swapped rows cannot replay another credential.
   const blob = await encryptSecret(kek, encode({ provider, secret }));
+  const generation = crypto.randomUUID();
   await db.prepare(`INSERT INTO search_intelligence_connections(provider, config, secret) VALUES(?,?,?)
     ON CONFLICT(provider) DO UPDATE SET config=excluded.config,secret=excluded.secret,
-    last_success=NULL,last_error=NULL,updated_at=unixepoch()`).bind(provider, encode(config), blob).run();
+    last_success=NULL,last_error=NULL,updated_at=unixepoch()`).bind(provider, encode({...config, generation}), blob).run();
+  return generation;
+}
+
+export async function searchGeneration(db: D1Database, row: Connection) {
+  const config = JSON.parse(row.config);
+  if (typeof config.generation === 'string') return config.generation as string;
+  const generation = crypto.randomUUID();
+  const saved = await db.prepare(`UPDATE search_intelligence_connections
+    SET config=json_set(config,'$.generation',?) WHERE provider=? AND secret=? AND config=? RETURNING provider`)
+    .bind(generation,row.provider,row.secret,row.config).first();
+  if (saved) return generation;
+  const current = await connection(db,row.provider);
+  const existing = current?.secret === row.secret ? JSON.parse(current.config).generation : null;
+  if (typeof existing === 'string') return existing as string;
+  throw new SearchError(409,'search_credential_changed');
 }
 
 export async function connectionSecret(row: Connection | null, kek: string | undefined) {
@@ -79,7 +95,9 @@ export async function finish(db: D1Database, job: Job, evidence: Evidence, error
         encode(evidence.raw), encode(evidence.result), evidence.status, job.id, job.lease),
     db.prepare(`UPDATE search_intelligence_connections SET last_error=?,last_success=CASE WHEN ? IS NULL THEN unixepoch() ELSE last_success END
       WHERE provider=? AND EXISTS(SELECT 1 FROM search_intelligence_jobs WHERE id=? AND state='running' AND lease=?)
-      AND secret IS NOT NULL`).bind(error ?? null, error ?? null, job.provider, job.id, job.lease),
+      AND secret IS NOT NULL AND (? IS NULL OR json_extract(config,'$.generation')=?)`)
+      .bind(error ?? null, error ?? null, job.provider, job.id, job.lease,
+        evidence.request.credentialGeneration ?? null, evidence.request.credentialGeneration ?? null),
     db.prepare(`UPDATE search_intelligence_jobs SET state=?,error=?,finished_at=unixepoch(),lease=NULL,lease_until=NULL
       WHERE id=? AND state='running' AND lease=?`).bind(error ? 'failed' : 'completed', error ?? null, job.id, job.lease),
   ]);

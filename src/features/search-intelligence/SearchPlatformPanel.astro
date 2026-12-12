@@ -1,0 +1,67 @@
+---
+import { performanceView, searchPlatformStatus } from './search-platform';
+type Props = {
+  platform: Parameters<typeof searchPlatformStatus>[0];
+  status: ReturnType<typeof searchPlatformStatus>;
+  data?: ReturnType<typeof performanceView>;
+  clientConfigured?: boolean;
+};
+const {platform,status,data,clientConfigured} = Astro.props;
+const timestamp = (value: number) => new Intl.DateTimeFormat('zh-CN',{
+  timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'medium',
+}).format(value*1000);
+const evidence = (id: string) => '/api/admin/search-intelligence/export?id=' + encodeURIComponent(id);
+const history = status.historicalData;
+const check = status.verified ?? status.historicalVerified;
+const max = Math.max(1,...(data?.trend ?? []).map(row => row.impressions));
+---
+<section class="search-platform">
+  <h2>{!data ? platform : platform === 'google' ? 'Google Search Console' : 'Bing Webmaster'}</h2>
+  <p class:list={['state',{bad:status.label === '授权失效'}]}>{status.label}</p>
+  {platform === 'google' && <p>OAuth 客户端 · {clientConfigured ? '已配置' : '未取得配置'}</p>}
+  {status.configured && <dl>
+    {platform === 'google' && <div><dt>OAuth 授权</dt><dd>{status.label === '授权失效' ? '授权失效'
+      : status.currentAuth?.ok ? '当前凭据已取得 API 成功回执' : '历史授权已完成，当前可用性待验证'}</dd></div>}
+    <div><dt>资源</dt><dd>{status.config.property ?? '未取得'}{status.config.permission ? ' · ' + status.config.permission : ''}</dd></div>
+    <div><dt>当前凭据验证</dt><dd>{status.verified?.verified && status.verified.ok ? '网站资源已验证' : status.verified ? status.verified.state : '待重新验证'}</dd></div>
+    {check && <div><dt>{status.verified ? '网站验证记录' : '历史网站验证'}</dt><dd><a href={evidence(check.id)}>{timestamp(check.at)}</a></dd></div>}
+    {status.latest && <div><dt>最近接口结果</dt><dd>{status.latest.method} · {status.latest.state}（{status.latest.status}）<br/><a href={evidence(status.latest.id)}>{timestamp(status.latest.at)}</a></dd></div>}
+    <div><dt>搜索表现</dt><dd>{status.search?.state ?? '尚未取得搜索数据'}
+      {status.search && <span> · <a href={evidence(status.search.id)}>{timestamp(status.search.at)}</a></span>}</dd></div>
+    {history && <div><dt>最近有效数据</dt><dd>{history.metrics.length} 条 · {history.start ?? '开始日期未取得'} 至 {history.end ?? '结束日期未取得'}
+      <br/><a href={evidence(history.id)}>{timestamp(history.at)}（北京时间）</a> · <a href={evidence(history.id)+'&format=csv'}>CSV</a></dd></div>}
+  </dl>}
+  {status.configured && data && <>
+    {status.interfaces.length > 0 && <details><summary>接口状态与证据</summary>
+      <ul>{status.interfaces.map(entry => <li><strong>{entry.method}</strong>
+        {entry.success && <> · <a href={evidence(entry.success.id)}>最近成功 {timestamp(entry.success.at)}</a></>}
+        {entry.failure && <> · <a href={evidence(entry.failure.id)}>最近失败 {timestamp(entry.failure.at)} · {entry.failure.state}（{entry.failure.status}）</a></>}
+        {entry.newest && <> · {entry.newest.request.credentialGeneration === status.config.generation && status.config.generation ? '当前凭据记录' : '历史记录'}</>}
+      </li>)}</ul>
+    </details>}
+    <h3>所选窗口搜索表现</h3>
+    {data.summary ? <dl class="totals">
+      <div><dt>曝光</dt><dd>{data.summary.impressions}</dd></div>
+      <div><dt>点击</dt><dd>{data.summary.clicks}</dd></div>
+      <div><dt>CTR</dt><dd>{data.summary.ctr === null ? '—' : (data.summary.ctr*100).toFixed(2)+'%'}</dd></div>
+      <div><dt>平均排名</dt><dd>{data.summary.position ?? '未返回'}</dd></div>
+    </dl> : <p>未取得覆盖所选窗口的全站数据。</p>}
+    {data.total && <p>{data.total.method} · <a href={evidence(data.total.id)}>采集于 {timestamp(data.total.at)}</a></p>}
+    {data.trend.length > 0 && <><h3>每日曝光趋势</h3><ul class="series">{data.trend.map(day =>
+      <li><span>{day.date}</span><meter value={day.impressions} max={max} aria-label={'曝光 '+day.impressions}></meter>
+      <span>{day.impressions} 曝光 / {day.clicks} 点击</span></li>)}</ul></>}
+    {[{label:'关键词',entry:data.queries},{label:'落地页',entry:data.pages}].map(({label, entry}) => {
+      if (!entry || !entry.metrics.length) return null;
+      return <div><h3>{label}</h3><p><a href={evidence(entry.id)}>{entry.method} · {timestamp(entry.at)}</a></p>
+        <div class="table-wrap"><table><thead><tr><th>关键词或页面</th><th>日期</th><th>曝光</th><th>点击</th><th>CTR</th><th>平均排名</th></tr></thead>
+          <tbody>{entry.metrics.map(row => <tr><td>{row.keys.join(' · ')}</td><td>{row.date ?? '窗口汇总'}</td>
+            <td>{row.impressions}</td><td>{row.clicks}</td><td>{row.ctr === null ? '—' : (row.ctr*100).toFixed(2)+'%'}</td><td>{row.position ?? '—'}</td></tr>)}</tbody></table></div>
+      </div>;
+    })}
+  </>}
+</section>
+<style>
+  .search-platform{min-width:0;max-width:100%;overflow-wrap:anywhere;border:1px solid #ccdadd;border-radius:.65rem;padding:1rem;background:white}
+  h2,h3,p{margin:.25rem 0 .65rem}dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.65rem;margin:.75rem 0}dd{margin:.15rem 0 0}dt{font-weight:650}.state{color:#28545b;background:#edf5f6;border-radius:.35rem;padding:.3rem .55rem;display:inline-block}.bad{color:#982c28;background:#fbefed}
+  .totals dd{font-size:1.25rem;font-weight:650}.series{list-style:none;padding:0}.series li{display:grid;grid-template-columns:minmax(5.5rem,auto) minmax(2rem,1fr) minmax(4rem,auto);gap:.45rem;align-items:center;font-size:.85rem}.series meter{width:100%;accent-color:#164e55}.table-wrap{overflow:auto}th,td{padding:.4rem;text-align:left;border-bottom:1px solid #e6ebec}
+</style>

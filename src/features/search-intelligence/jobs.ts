@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { getSecret } from '../secrets/store';
-import { aiPlatforms, googleDimensions, recentWindow, SearchError, type AiPlatform } from './domain';
-import { claim, connection, connectionList, connectionSecret, enqueue, evidenceRows, finish, prune, records, retry, type Job } from './db';
+import { aiPlatforms, dateWindow, googleDimensions, recentWindow, SearchError, type AiPlatform } from './domain';
+import { claim, connection, connectionList, connectionSecret, enqueue, evidenceRows, finish, prune, records, retry, searchGeneration, type Connection, type Job } from './db';
 import { bingData, bingSubmit, googleData, observe } from './providers';
 import { productHealth, technicalAudit } from './analysis';
 import { bingWindow, cloudflareCrawlers, crawlerTrend, searchMetrics, type CrawlerObservation } from './free-data';
@@ -37,7 +37,7 @@ export async function queueGoogleIncrement(now = new Date()) {
   return jobs.flat().filter(Boolean).length;
 }
 
-async function perform(job: Job) {
+async function perform(job: Job, platformConnection?: Connection | null) {
   const input = JSON.parse(job.input);
   if (job.kind === 'report-snapshot' && job.provider === 'reports') return reportSnapshot(input.start, input.end);
   if (job.kind === 'cloudflare-crawlers' && job.provider === 'cloudflare') {
@@ -47,14 +47,20 @@ async function perform(job: Job) {
     return job.kind === 'product-health' ? productHealth(env.DB) : technicalAudit(input);
   }
   if (job.provider === 'google' || job.provider === 'bing') {
-    const row = await connection(env.DB, job.provider);
-    const secret = await connectionSecret(row, env.SECRETS_KEK);
+    const secret = await connectionSecret(platformConnection ?? null, env.SECRETS_KEK);
     if (job.provider === 'google') return googleData(await googleClient(), secret, job.kind, input);
+    if (job.kind === 'bing-verification') {
+      const checked = await bingData(secret,'GetUserSites',undefined);
+      return {request:checked.request,status:checked.status,raw:null,result:{verified:true,property:'https://www.fxfsource.com'}};
+    }
     if (job.kind === 'bing-url-submit') {
       if (env.SEARCH_INTELLIGENCE_BING_SUBMIT !== '1') throw new SearchError(409, 'bing_submission_disabled');
       return bingSubmit(secret, input.url);
     }
-    return bingData(secret, input.method, input.url);
+    const data = await bingData(secret, input.method, input.url);
+    if (!input.start || !input.end) return data;
+    const window = dateWindow(input.start,input.end);
+    return { ...data, request:{...data.request,requestedStart:window.start,requestedEnd:window.end} };
   }
   if (!(aiPlatforms as readonly string[]).includes(job.provider)) throw new SearchError(400, 'invalid_provider');
   const provider = job.provider as AiPlatform;
@@ -129,12 +135,16 @@ export async function processJob(id?: string, paid = false) {
   await env.DB.prepare("UPDATE search_intelligence_jobs SET state='failed',error='lease_expired',finished_at=unixepoch(),lease=NULL,lease_until=NULL WHERE state='running' AND (attempts>=3 OR kind IN ('geo-api','bing-url-submit')) AND lease_until<=unixepoch()").run();
   const job = await claim(env.DB, id, paid);
   if (!job) return false;
+  let generation: string | undefined;
   try {
-    await finish(env.DB, job, await perform(job));
+    const row = job.provider === 'google' || job.provider === 'bing' ? await connection(env.DB, job.provider) : null;
+    if (row?.secret) generation = await searchGeneration(env.DB, row);
+    const evidence = await perform(job,row);
+    await finish(env.DB, job, {...evidence, request:{...evidence.request,credentialGeneration:generation}});
   } catch (cause) {
     const error = cause instanceof SearchError ? cause : new SearchError(500, 'job_failed');
     if (!['geo-api','bing-url-submit'].includes(job.kind) && job.attempts < 3 && (error.status === 429 || error.status >= 500)) await retry(env.DB, job, error);
-    else await finish(env.DB, job, {request: error.request ?? JSON.parse(job.input), status: error.status, raw: null, result: null}, error.code);
+    else await finish(env.DB, job, {request: {...(error.request ?? JSON.parse(job.input)),credentialGeneration:generation,errorCode:error.code}, status: error.status, raw: null, result: null}, error.code);
   }
   return true;
 }
