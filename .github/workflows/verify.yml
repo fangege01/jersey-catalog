@@ -37,6 +37,12 @@ jobs:
       - name: Install MCP dependencies
         run: npm ci --prefix mcp
 
+      - name: Prepare browser for Search Intelligence layout tests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/fxf-layout" --no-package-lock --no-audit --no-fund playwright-core@1.62.1
+          printf 'FXF_BROWSER_DRIVER_MODULE=%s\n' "$RUNNER_TEMP/fxf-layout/node_modules/playwright-core/index.mjs" >> "$GITHUB_ENV"
+          printf 'FXF_CHROMIUM_EXECUTABLE=%s\n' "$(command -v google-chrome)" >> "$GITHUB_ENV"
+
       - name: Create isolated Wrangler configuration
         run: |
           sed \

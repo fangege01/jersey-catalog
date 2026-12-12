@@ -63,7 +63,11 @@ try {
     const res = await get(dashboard + '?view=' + view,authenticated);
     assert.equal(res.status,200,view);
     assert.equal(res.headers.get('cache-control'),'private, no-store',view);
-    assert.match(await res.text(),/搜索增长中心/u,view);
+    const body = await res.text();
+    assert.match(body,/搜索增长中心/u,view);
+    if (view === 'connections') {
+      assert.match(body, /<code class="oauth-callback[^"]*"[^>]*>[^<]+\/api\/admin\/search-intelligence\/oauth-callback<\/code>/);
+    }
   }
   const rejectedOAuth = await get(api + 'oauth-callback?code=wrong&state=foreign',authenticated);
   assert.match(rejectedOAuth.headers.get('location'),/oauth_state_invalid/);
@@ -129,8 +133,20 @@ try {
   const exported = await (await get(api + 'export?id=' + manualId, authenticated)).json();
   assert.equal(exported.result.domainCited,true);
   assert.equal(exported.result.answer,observed.answer);
+  const csvExport = await get(api + 'export?id=' + manualId + '&format=csv', authenticated);
+  assert.equal(csvExport.status,200);
+  assert.match(csvExport.headers.get('content-type'),/^text\/csv/);
+  assert.match(await csvExport.text(), /FXF <strong> sells jerseys\./);
   assert.equal((await get(api + 'export?id=' + manualId,{ })).status,401);
   assert.match(await (await get(dashboard + '?view=geo',authenticated)).text(),/FXF &lt;strong/);
+  if (process.env.FXF_BROWSER_DRIVER_MODULE) {
+    const { verifySearchIntelligenceLayout } = await import('./search-intelligence-layout.mjs');
+    await verifySearchIntelligenceLayout({
+      browserDriver: process.env.FXF_BROWSER_DRIVER_MODULE,
+      dispatch: (url, init) => mf.dispatchFetch(url, init),
+      cookie, tabs, evidenceId: manualId,
+    });
+  }
   await db.prepare("INSERT INTO products(name,slug,price_cents,active,public_id,seo_title) VALUES('Fixture Jersey','fixture-jersey',1400,1,'prod_aaaaaaaaaaaaaaaaaaaa','Fixture SEO Title')").run();
   await db.prepare("INSERT INTO product_images(product_id,image_key,position,alt) SELECT id,'fixture.webp',0,'Blue jersey' FROM products WHERE slug='fixture-jersey'").run();
   const productsBefore = await db.prepare('SELECT * FROM products ORDER BY id').all();
