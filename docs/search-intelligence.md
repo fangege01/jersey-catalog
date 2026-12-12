@@ -98,6 +98,21 @@ storefront changes.
 
 ## Storage and evidence
 
+Google and Bing connection state is derived from individual evidence records.
+New connections carry a random credential generation. Verification and job
+evidence record the generation used, without including credentials. Legacy
+rows remain available as history. An administrator can revalidate a saved
+Google refresh grant or Bing key from its platform tab without replacing it.
+Temporary failures preserve previous success evidence.
+
+Bing's performance form queues its site traffic, query and page methods once
+per requested window and short deduplication period. The selected dates filter
+the dates actually returned by Bing, not invented API parameters. A site total
+requires explicitly reported data for every day in the window. Query and page
+rows can have provider-reported average impression position; site daily
+traffic has no site-wide average position. Owned search data, reports and
+revalidation remain administrator-initiated when scheduling is off.
+
 Connections store encrypted token/key material using the existing AES-GCM vault
 and retain the last run status without exposing the token. Jobs use a unique
 work identity and lease to avoid concurrent duplicate fetches. Unpaid transient

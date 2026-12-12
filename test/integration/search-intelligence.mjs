@@ -21,6 +21,8 @@ const fixtureProvider = 'export default { async fetch(request) {' +
     'const method = url.pathname.split("/").at(-1);' +
     'if (method === "GetUserSites") return Response.json({d:[{Url:"https://www.fxfsource.com/",IsVerified:true}]});' +
     'if (method === "GetRankAndTrafficStats") return Response.json({d:[{Date:"2026-11-24",Clicks:0,Impressions:0},{Date:"2026-11-25",Clicks:2,Impressions:20}]});' +
+    'if (method === "GetQueryStats") return Response.json({d:[{Date:"2026-11-25",Clicks:2,Impressions:20,Query:"football kit",AvgImpressionPosition:4}]});' +
+    'if (method === "GetPageStats") return Response.json({d:[]});' +
     'if (method === "GetUrlInfo") return Response.json({d:{IsIndexed:true, Echo:url.href}});' +
   '}' +
   'if(url.origin === "https://api.cloudflare.com" && request.headers.get("authorization") === "Bearer fixture-logs-private") {' +
@@ -115,7 +117,7 @@ try {
   assert.match((await post('google-client',{clientId,clientSecret})).headers.get('location'),/google_disconnect_first/);
   await post('google-metrics',{view:'google',start:'2026-11-24',end:'2026-12-07',dimension:'total'});
   await post('process-next');
-  const metrics = await db.prepare("SELECT status,result_json FROM search_intelligence_evidence WHERE source='google'").first();
+  const metrics = await db.prepare("SELECT status,result_json FROM search_intelligence_evidence WHERE source='google' AND kind='metrics'").first();
   assert.equal(metrics.status,200);
   assert.equal(JSON.parse(metrics.result_json).rows[0].impressions,2);
   assert.match((await post('google-increment',{view:'google'})).headers.get('location'),/notice=queued/);
@@ -127,6 +129,24 @@ try {
   const bingKey = 'fixture-bing-private';
   assert.match((await post('connect',{view:'connections',provider:'bing',credential:bingKey})).headers.get('location'),/notice=saved/);
   assert.ok(!(await db.prepare("SELECT secret FROM search_intelligence_connections WHERE provider='bing'").first('secret')).includes(bingKey));
+  const verifyBing = async () => {
+    assert.match((await post('bing-verify',{view:'bing'})).headers.get('location'),/notice=queued/);
+    await post('process-next');
+    assert.equal(await db.prepare(`SELECT COUNT(*) AS n FROM search_intelligence_evidence AS evidence
+      JOIN search_intelligence_connections AS conn ON conn.provider='bing'
+      WHERE evidence.kind='bing-verification' AND evidence.job_id IS NOT NULL AND evidence.status=200
+        AND json_extract(evidence.request_json,'$.credentialGeneration')=json_extract(conn.config,'$.generation')`).first('n'),1);
+  };
+  await verifyBing();
+  const bingRange = {view:'bing',start:'2026-11-24',end:'2026-11-25'};
+  assert.match((await post('bing-performance',bingRange)).headers.get('location'),/notice=queued/);
+  assert.match((await post('bing-performance',bingRange)).headers.get('location'),/already_queued/);
+  for (let i = 0; i < 3; i++) await post('process-next');
+  const bingDashboard = await (await get(dashboard+'?view=bing&since=2026-11-24&until=2026-11-25',authenticated)).text();
+  assert.match(bingDashboard,/网站资源已验证/);
+  assert.match(bingDashboard,/football kit/);
+  assert.match(bingDashboard,/10\.00%/);
+  assert.doesNotMatch(bingDashboard,/fixture-bing-private/);
   assert.match((await post('bing-submit',{view:'bing',url:'https://www.fxfsource.com/products/fixture-jersey',confirm:'on'})).headers.get('location'),/bing_submission_disabled/);
   await post('bing-sync',{view:'bing',method:'GetRankAndTrafficStats'});
   await post('process-next');

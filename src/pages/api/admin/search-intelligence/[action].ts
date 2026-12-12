@@ -43,7 +43,10 @@ export const GET: APIRoute = async ({ params, url, cookies, locals }) => {
       const client = await googleClient();
       if (await hashText(JSON.stringify(client)) !== clientTag) throw new SearchError(409, 'google_oauth_client_changed');
       const grant = await connectGoogle(client, code, verifier, callback(url.origin));
-      await storeConnection(env.DB, env.SECRETS_KEK, 'google', grant.refresh, { property: 'sc-domain:fxfsource.com', permission: grant.permission });
+      const property = 'sc-domain:fxfsource.com';
+      const generation = await storeConnection(env.DB, env.SECRETS_KEK, 'google', grant.refresh, { property, permission: grant.permission });
+      await imports(env.DB,'google','google-authorization',{request:{endpoint:'sites.get',credentialGeneration:generation},
+        status:200,raw:null,result:{property,permission:grant.permission,verified:true}});
       return result('connections', 'google_connected');
     } catch (error) {
       return result('connections', error instanceof SearchError ? error.code : 'oauth_failed');
@@ -144,8 +147,9 @@ export const POST: APIRoute = async ({ params, url, request, cookies, locals }) 
         if (provider === 'google') throw new SearchError(400, 'google_oauth_required');
         if (provider === 'bing') {
           const verified = await bingData(credential, 'GetUserSites', undefined);
-          await storeConnection(db, env.SECRETS_KEK, provider, credential, { property: site });
-          await imports(db, 'bing', 'bing-verification', { ...verified, raw: null, result: { property: site, verified: true } });
+          const generation = await storeConnection(db, env.SECRETS_KEK, provider, credential, { property: site });
+          await imports(db, 'bing', 'bing-verification', { ...verified, request:{...verified.request,credentialGeneration:generation},
+            raw: null, result: { property: site, verified: true } });
         } else {
           const model = get('model', 100);
           if (!/^[a-zA-Z0-9_.-]+$/.test(model)) throw new SearchError(400, 'invalid_model');
@@ -184,6 +188,8 @@ export const POST: APIRoute = async ({ params, url, request, cookies, locals }) 
       return result(view, 'queued');
     }
     if (action === 'google-sitemaps') return queue('google', 'sitemaps', {});
+    if (action === 'google-verify') return queue('google','google-verification',{});
+    if (action === 'bing-verify') return queue('bing','bing-verification',{});
     if (action === 'google-increment') {
       if (!(await connection(db, 'google'))?.secret) throw new SearchError(409, 'provider_not_connected');
       return result(view, await queueGoogleIncrement() ? 'queued' : 'no_new_google_window');
@@ -193,6 +199,15 @@ export const POST: APIRoute = async ({ params, url, request, cookies, locals }) 
       const method = get('method', 60);
       if (method === 'GetUserSites' || !(bingMethods as readonly string[]).includes(method)) throw new SearchError(400, 'invalid_bing_method');
       return queue('bing', 'bing-api', { method, ...(method === 'GetUrlInfo' ? { url: targetUrl() } : {}) });
+    }
+    if (action === 'bing-performance') {
+      if (!(await connection(db,'bing'))?.secret) throw new SearchError(409,'provider_not_connected');
+      const window = dateWindow(get('start',10),get('end',10));
+      const jobs = await Promise.all(['GetRankAndTrafficStats','GetQueryStats','GetPageStats'].map(async method => {
+        const input = {method,...window};
+        return enqueue(db,'bing','bing-api',input,await hashText(JSON.stringify(['bing','bing-api',input,slot])));
+      }));
+      return result(view,jobs.some(Boolean) ? 'queued' : 'already_queued');
     }
     if (action === 'bing-submit') {
       if (env.SEARCH_INTELLIGENCE_BING_SUBMIT !== '1') throw new SearchError(409, 'bing_submission_disabled');
