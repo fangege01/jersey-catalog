@@ -59,14 +59,16 @@ export async function enqueue(db: D1Database, provider: string, kind: string, in
     .bind(id, provider, kind, encode(input), dedupe).first<{ id: string }>();
 }
 
-export async function claim(db: D1Database, id?: string) {
+export async function claim(db: D1Database, id?: string, paid = false) {
   return db.prepare(`UPDATE search_intelligence_jobs SET state='running',attempts=attempts+1,last_attempt_at=unixepoch(),lease=?,lease_until=unixepoch()+240
     WHERE id=(SELECT id FROM search_intelligence_jobs WHERE (? IS NULL OR id=?) AND attempts<3
-       AND ((state='pending' AND scheduled_at<=unixepoch()) OR (kind<>'geo-api' AND state='running' AND lease_until<=unixepoch()))
+       AND (kind<>'bing-url-submit' OR id=?)
+       AND (kind='geo-api')=?
+       AND ((state='pending' AND scheduled_at<=unixepoch()) OR (kind NOT IN ('geo-api','bing-url-submit') AND state='running' AND lease_until<=unixepoch()))
        AND (kind<>'geo-api' OR (SELECT COUNT(*) FROM search_intelligence_jobs
           WHERE kind='geo-api' AND last_attempt_at>=unixepoch()-86400)<12)
        ORDER BY scheduled_at,id LIMIT 1)
-    RETURNING id,kind,provider,input,lease,attempts,state`).bind(crypto.randomUUID(), id ?? null, id ?? null).first<Job>();
+    RETURNING id,kind,provider,input,lease,attempts,state`).bind(crypto.randomUUID(), id ?? null, id ?? null, id ?? null, Number(paid)).first<Job>();
 }
 
 export async function finish(db: D1Database, job: Job, evidence: Evidence, error?: string) {
@@ -101,8 +103,8 @@ export async function imports(db: D1Database, source: string, kind: string, evid
 }
 
 function crawlerIdentity(value: unknown) {
-  const crawler = value as {rows: {verification: string; url: string; at: string; status: number; userAgent: string}[]};
-  return crawler.rows.map(row => [row.url,row.at,row.status,row.userAgent]);
+  const crawler = value as {rows: {url: string; at: string; status: number; agent: string | null}[]};
+  return crawler.rows.map(row => JSON.stringify([row.url,row.at,row.status,row.agent])).sort();
 }
 
 export async function saveRecord(db: D1Database, kind: string, id: string, payload: object) {
@@ -133,10 +135,10 @@ export function getEvidence(db: D1Database, id: string) {
 export async function prune(db: D1Database) {
   await db.batch([
     db.prepare(`UPDATE search_intelligence_jobs SET state='failed',error='lease_expired',finished_at=unixepoch(),lease=NULL,lease_until=NULL
-      WHERE state='running' AND (attempts>=3 OR kind='geo-api') AND lease_until<=unixepoch()`),
+      WHERE state='running' AND (attempts>=3 OR kind IN ('geo-api','bing-url-submit')) AND lease_until<=unixepoch()`),
     db.prepare(`DELETE FROM search_intelligence_jobs WHERE id IN
       (SELECT id FROM search_intelligence_jobs WHERE finished_at<unixepoch()-15552000 LIMIT 100)`),
     db.prepare(`DELETE FROM search_intelligence_evidence WHERE id IN (SELECT id FROM search_intelligence_evidence
-      WHERE recorded_at<unixepoch()-15552000 OR (kind='crawler' AND recorded_at<unixepoch()-2592000) LIMIT 100)`),
+      WHERE recorded_at<unixepoch()-15552000 OR (kind IN ('crawler','cloudflare-crawlers') AND recorded_at<unixepoch()-2592000) LIMIT 100)`),
   ]);
 }

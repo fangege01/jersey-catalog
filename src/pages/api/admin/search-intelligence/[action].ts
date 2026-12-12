@@ -3,10 +3,10 @@ import { env } from 'cloudflare:workers';
 import { setSecret } from '../../../../features/secrets/store';
 import { aiPlatforms, dateWindow, fxfUrl, googleDimensions, platforms, publicUrl, recordKinds, SearchError, site, starterPrompts, stringField, summarizeAnswer, type Platform } from '../../../../features/search-intelligence/domain';
 import { connection, connectionSecret, disconnect, enqueue, getEvidence, imports, records, saveRecord, storeConnection } from '../../../../features/search-intelligence/db';
-import { importCrawlerCsv, importSearchCsv, quoteCsv } from '../../../../features/search-intelligence/analysis';
+import { competitorSnapshot, importBrowserAudit, importCrawlerCsv, importSearchCsv, quoteCsv } from '../../../../features/search-intelligence/analysis';
 import { readLimited } from '../../../../features/search-intelligence/http';
-import { bingData, bingMethods, connectGoogle, googleAuthUrl, revokeGoogle } from '../../../../features/search-intelligence/providers';
-import { googleClient, processJob, queueGoogleWindow } from '../../../../features/search-intelligence/jobs';
+import { bingData, bingMethods, bingSubmissionTarget, connectGoogle, googleAuthUrl, revokeGoogle } from '../../../../features/search-intelligence/providers';
+import { googleClient, processJob, queueGoogleIncrement, queueGoogleWindow } from '../../../../features/search-intelligence/jobs';
 
 const base = '/admin/search-intelligence';
 const callbackPath = '/api/admin/search-intelligence/oauth-callback';
@@ -61,6 +61,21 @@ export const GET: APIRoute = async ({ params, url, cookies, locals }) => {
   const csv = url.searchParams.get('format') === 'csv';
   const csvBody = () => {
     const value = metadata.result;
+    if (row.kind === 'report-snapshot' && value?.search) {
+      const rows = [
+        ...(value.rows ?? []).map((item: object) => ({ section: 'evidence', ...item })),
+        ...value.search.map((item: Record<string,unknown>) => {
+          const {metrics, ...rest} = item;
+          return { section: 'search', ...rest, ...(metrics as object | null) };
+        }),
+        ...value.crawlerSamples.flatMap((sample: {source: string; trend: object[] | null}) => sample.trend?.length
+          ? sample.trend.map(item => ({ section: 'crawler', source: sample.source, ...item }))
+          : [{ section: 'crawler', source: sample.source, state: sample.trend ? 'no_matching_observations' : 'not_obtained' }]),
+        ...value.findings.map((item: object) => ({ section: 'audit', ...item })),
+      ] as Record<string,unknown>[];
+      const columns = [...new Set(rows.flatMap(item => Object.keys(item)))];
+      return [columns.map(quoteCsv), ...rows.map(row => columns.map(key => quoteCsv(row[key])))].map(line => line.join(',')).join('\r\n');
+    }
     const rows: Record<string, unknown>[] = Array.isArray(value) ? value : Array.isArray(value?.rows) ? value.rows : [value ?? { status: metadata.status }];
     const columns = [...new Set(rows.flatMap(item => Object.keys(item ?? {})))];
     return [columns.map(quoteCsv), ...rows.map(row => columns.map(column => quoteCsv(row?.[column])))].map(line => line.join(',')).join('\r\n');
@@ -140,10 +155,14 @@ export const POST: APIRoute = async ({ params, url, request, cookies, locals }) 
       return result(view);
     }
     if (action === 'process-next') return result(view, await processJob() ? 'processed' : 'no_job_available');
+    if (action === 'process-paid-next') {
+      if (!data.has('consent')) throw new SearchError(400, 'paid_observation_confirmation_required');
+      return result(view, await processJob(undefined, true) ? 'processed' : 'no_job_available');
+    }
 
     const slot = Math.floor(Date.now() / 900_000);
     const queue = async (provider: string, kind: string, input: Record<string, string>) => {
-      if (provider !== 'local' && provider !== 'reports' && !(await connection(db, secretName(provider)))?.secret) throw new SearchError(409, 'provider_not_connected');
+      if (!['local','reports','cloudflare'].includes(provider) && !(await connection(db, secretName(provider)))?.secret) throw new SearchError(409, 'provider_not_connected');
       const dedupe = await hashText(JSON.stringify([provider, kind, input, slot]));
       const job = await enqueue(db, provider, kind, input, dedupe);
       return result(view, job ? 'queued' : 'already_queued');
@@ -165,13 +184,52 @@ export const POST: APIRoute = async ({ params, url, request, cookies, locals }) 
       return result(view, 'queued');
     }
     if (action === 'google-sitemaps') return queue('google', 'sitemaps', {});
+    if (action === 'google-increment') {
+      if (!(await connection(db, 'google'))?.secret) throw new SearchError(409, 'provider_not_connected');
+      return result(view, await queueGoogleIncrement() ? 'queued' : 'no_new_google_window');
+    }
     if (action === 'google-inspect') return queue('google', 'inspection', { url: targetUrl() });
     if (action === 'bing-sync') {
       const method = get('method', 60);
       if (method === 'GetUserSites' || !(bingMethods as readonly string[]).includes(method)) throw new SearchError(400, 'invalid_bing_method');
       return queue('bing', 'bing-api', { method, ...(method === 'GetUrlInfo' ? { url: targetUrl() } : {}) });
     }
+    if (action === 'bing-submit') {
+      if (env.SEARCH_INTELLIGENCE_BING_SUBMIT !== '1') throw new SearchError(409, 'bing_submission_disabled');
+      if (!data.has('confirm')) throw new SearchError(400, 'bing_submission_confirmation_required');
+      if (!(await connection(db, 'bing'))?.secret) throw new SearchError(409, 'provider_not_connected');
+      const pageUrl = bingSubmissionTarget(get('url'));
+      const day = new Date().toISOString().slice(0,10);
+      const id = await enqueue(db, 'bing', 'bing-url-submit', { url: pageUrl }, await hashText('bing-submit:' + day + ':' + pageUrl));
+      if (!id) return result(view, 'bing_submission_already_attempted');
+      await processJob(id.id);
+      const job = await db.prepare('SELECT state,error FROM search_intelligence_jobs WHERE id=?').bind(id.id).first<{state:string;error:string|null}>();
+      return result(view, job?.state === 'completed' ? 'bing_submission_accepted' : job?.error ?? 'bing_submission_receipt_unconfirmed');
+    }
+    if (action === 'cloudflare-crawlers') {
+      if (!env.SEARCH_CLOUDFLARE_LOGS_ACCOUNT_ID || !env.SEARCH_CLOUDFLARE_LOGS_TOKEN) throw new SearchError(409, 'cloudflare_logs_not_configured');
+      return queue('cloudflare', 'cloudflare-crawlers', {});
+    }
+    if (action === 'competitor-html') {
+      const page = publicUrl(get('url', 2000));
+      const saved = await records(db, 'competitor');
+      if (!page || page.protocol !== 'https:' || fxfUrl(page.href) || !saved.some(row => {
+        const item = JSON.parse(row.payload);
+        return !item.archived && page.hostname.replace(/^www\./, '') === item.domain;
+      })) throw new SearchError(400, 'unknown_competitor_domain');
+      page.search = '';
+      page.hash = '';
+      await imports(db, 'local', 'competitor-html', competitorSnapshot(page, get('html', 66_000)));
+      return result(view, 'imported');
+    }
     if (action === 'audit') return queue('local', 'audit', { url: targetUrl() });
+    if (action === 'browser-audit') {
+      let browserData: unknown;
+      try { browserData = JSON.parse(get('data', 16000)); }
+      catch { throw new SearchError(400, 'invalid_browser_audit'); }
+      await imports(db, 'local', 'browser-audit', importBrowserAudit(browserData));
+      return result(view, 'imported');
+    }
     if (action === 'product-health') return queue('local', 'product-health', {});
     if (action === 'report') {
       const dates = dateWindow(get('start', 10), get('end', 10));

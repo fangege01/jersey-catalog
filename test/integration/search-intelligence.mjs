@@ -17,6 +17,17 @@ const fixtureProvider = 'export default { async fetch(request) {' +
       '(fields.get("code") === "fixture-code" && fields.has("code_verifier") || fields.get("refresh_token") === "fixture-refresh");' +
     'return valid ? Response.json({access_token:"fixture-access",refresh_token:"fixture-refresh",token_type:"Bearer",scope:"https://www.googleapis.com/auth/webmasters.readonly"}) : Response.json({error:"invalid_client"},{status:401});' +
   '}' +
+  'if(url.origin === "https://ssl.bing.com" && url.searchParams.get("apikey") === "fixture-bing-private") {' +
+    'const method = url.pathname.split("/").at(-1);' +
+    'if (method === "GetUserSites") return Response.json({d:[{Url:"https://www.fxfsource.com/",IsVerified:true}]});' +
+    'if (method === "GetRankAndTrafficStats") return Response.json({d:[{Date:"2026-11-24",Clicks:0,Impressions:0},{Date:"2026-11-25",Clicks:2,Impressions:20}]});' +
+    'if (method === "GetUrlInfo") return Response.json({d:{IsIndexed:true, Echo:url.href}});' +
+  '}' +
+  'if(url.origin === "https://api.cloudflare.com" && request.headers.get("authorization") === "Bearer fixture-logs-private") {' +
+    'const body = await request.json();' +
+    'return Response.json({success:true,result:{events:{events:[{timestamp:body.timeframe.to,$workers:{event:{request:' +
+      '{url:"https://www.fxfsource.com/products/fixture-jersey?private=123",headers:{"user-agent":"OAI-SearchBot/1.0","cf-connecting-ip":"192.0.2.42"}},response:{status:200}}}}]}}});' +
+  '}' +
   'if(url.origin === "https://www.googleapis.com" && request.headers.get("authorization") === "Bearer fixture-access") {' +
     'if(url.pathname.endsWith("/searchAnalytics/query")) return Response.json({rows:[{clicks:1,impressions:2,ctr:0.5,position:3}]});' +
     'return Response.json({siteUrl:"sc-domain:fxfsource.com",permissionLevel:"siteOwner"});' +
@@ -31,6 +42,7 @@ const mf = new Miniflare({unsafeTriggerHandlers:true,workers:[{
   d1Databases: ['DB'], r2Buckets: ['BUCKET', 'FILES'], kvNamespaces: ['SESSION'],
   bindings: { AUTH_SECRET: randomUUID(), SECRETS_KEK: randomBytes(32).toString('base64'),
     SEARCH_INTELLIGENCE_SCHEDULE:'1',
+    SEARCH_CLOUDFLARE_LOGS_ACCOUNT_ID:'a'.repeat(32), SEARCH_CLOUDFLARE_LOGS_TOKEN:'fixture-logs-private',
     CANONICAL_ORIGIN:'https://search.example' },
 },{name:'google-fixture-provider',modules:true,script:fixtureProvider,compatibilityDate:'2026-07-20'}]});
 
@@ -106,8 +118,37 @@ try {
   const metrics = await db.prepare("SELECT status,result_json FROM search_intelligence_evidence WHERE source='google'").first();
   assert.equal(metrics.status,200);
   assert.equal(JSON.parse(metrics.result_json).rows[0].impressions,2);
+  assert.match((await post('google-increment',{view:'google'})).headers.get('location'),/notice=queued/);
+  assert.match((await post('google-increment',{view:'google'})).headers.get('location'),/no_new_google_window/);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM search_intelligence_jobs WHERE provider='google' AND state='pending'").first('n'),7);
   assert.match((await post('disconnect',{view:'connections',provider:'google'})).headers.get('location'),/notice=saved/);
   assert.equal(await db.prepare("SELECT secret FROM search_intelligence_connections WHERE provider='google'").first('secret'),null);
+
+  const bingKey = 'fixture-bing-private';
+  assert.match((await post('connect',{view:'connections',provider:'bing',credential:bingKey})).headers.get('location'),/notice=saved/);
+  assert.ok(!(await db.prepare("SELECT secret FROM search_intelligence_connections WHERE provider='bing'").first('secret')).includes(bingKey));
+  assert.match((await post('bing-submit',{view:'bing',url:'https://www.fxfsource.com/products/fixture-jersey',confirm:'on'})).headers.get('location'),/bing_submission_disabled/);
+  await post('bing-sync',{view:'bing',method:'GetRankAndTrafficStats'});
+  await post('process-next');
+  await post('bing-sync',{view:'bing',method:'GetUrlInfo',url:'https://www.fxfsource.com/products/fixture-jersey'});
+  await post('process-next');
+  const inspected = await db.prepare("SELECT id FROM search_intelligence_evidence WHERE kind='bing-api' AND json_extract(request_json,'$.method')='GetUrlInfo'").first('id');
+  const bingExport = await (await get(api + 'export?id=' + inspected,authenticated)).text();
+  assert.match(bingExport,/IsIndexed/);
+  assert.doesNotMatch(bingExport,/fixture-bing-private/);
+
+  assert.equal((await send(api + 'cloudflare-crawlers',{})).status,401);
+  assert.match((await post('cloudflare-crawlers',{view:'crawlers'})).headers.get('location'),/notice=queued/);
+  assert.match((await post('cloudflare-crawlers',{view:'crawlers'})).headers.get('location'),/already_queued/);
+  await post('process-next');
+  const crawl = await db.prepare("SELECT id,result_json FROM search_intelligence_evidence WHERE kind='cloudflare-crawlers'").first();
+  assert.equal(JSON.parse(crawl.result_json).rows[0].agent,'OAI-SearchBot');
+  assert.doesNotMatch(await (await get(api + 'export?id=' + crawl.id,authenticated)).text(),/private=123|192\.0\.2\.42|fixture-logs-private|OAI-SearchBot\/1/);
+  assert.match((await post('record',{view:'competitors',kind:'competitor',name:'Fixture competitor',domain:'example.test'})).headers.get('location'),/notice=saved/);
+  assert.match((await post('competitor-html',{view:'competitors',url:'https://example.test/page',html:'<title>Kits</title><main><h2>Public Heading</h2></main>'})).headers.get('location'),/notice=imported/);
+  const competitor = await db.prepare("SELECT response_json,result_json FROM search_intelligence_evidence WHERE kind='competitor-html'").first();
+  assert.equal(competitor.response_json,'null');
+  assert.deepEqual(JSON.parse(competitor.result_json).headings,['Public Heading']);
 
   const hiddenKey = 'testing-key-' + randomUUID();
   let res = await post('connect',{view:'connections',provider:'openai',credential:hiddenKey,model:'fixture'});
@@ -164,6 +205,10 @@ try {
   await post('report',{view:'reports',...dates});
   await post('process-next');
   assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM search_intelligence_evidence WHERE kind='report-snapshot'").first('n'),1);
+  const reportId = await db.prepare("SELECT id FROM search_intelligence_evidence WHERE kind='report-snapshot'").first('id');
+  const report = await (await get(api + 'export?id=' + reportId,authenticated)).json();
+  assert.ok(report.result.search.every(row => row.state === 'not_obtained' && row.metrics === null));
+  assert.match(await (await get(api + 'export?id=' + reportId + '&format=csv',authenticated)).text(),/"Google"/);
   const instant = Date.now();
   await post('record',{view:'reports',kind:'schedule',name:'reports',target:'reports',interval:'daily',active:'on'});
   const cron = '/cdn-cgi/handler/scheduled?' + new URLSearchParams({ time:String(instant), cron:'*/5 * * * *' });
@@ -179,7 +224,9 @@ try {
   assert.match((await post('process-next')).headers.get('location'),/no_job_available/);
   assert.equal(await db.prepare("SELECT attempts FROM search_intelligence_jobs WHERE id='paid-waiting'").first('attempts'),0);
   await db.prepare("UPDATE search_intelligence_jobs SET last_attempt_at=unixepoch()-90000 WHERE id='paid-0'").run();
-  assert.match((await post('process-next')).headers.get('location'),/notice=processed/);
+  assert.match((await post('process-next')).headers.get('location'),/no_job_available/);
+  assert.match((await post('process-paid-next')).headers.get('location'),/paid_observation_confirmation_required/);
+  assert.match((await post('process-paid-next',{consent:'on'})).headers.get('location'),/notice=processed/);
   const claimed = await db.prepare("SELECT attempts,last_attempt_at,error FROM search_intelligence_jobs WHERE id='paid-waiting'").first();
   assert.equal(claimed.attempts,1);
   assert.ok(claimed.last_attempt_at > Math.floor(Date.now()/1000)-60);

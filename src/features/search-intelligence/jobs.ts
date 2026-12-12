@@ -2,8 +2,9 @@ import { env } from 'cloudflare:workers';
 import { getSecret } from '../secrets/store';
 import { aiPlatforms, googleDimensions, recentWindow, SearchError, type AiPlatform } from './domain';
 import { claim, connection, connectionList, connectionSecret, enqueue, evidenceRows, finish, prune, records, retry, type Job } from './db';
-import { bingData, googleData, observe } from './providers';
+import { bingData, bingSubmit, googleData, observe } from './providers';
 import { productHealth, technicalAudit } from './analysis';
+import { bingWindow, cloudflareCrawlers, crawlerTrend, searchMetrics, type CrawlerObservation } from './free-data';
 
 export async function googleClient() {
   const saved = await getSecret(env.DB, 'search_google_oauth_client');
@@ -14,16 +15,34 @@ export async function googleClient() {
   throw new SearchError(409, 'google_web_client_not_configured');
 }
 
-export async function queueGoogleWindow(start: string, end: string, dimension = '', offset = '0', fresh = '') {
+export async function queueGoogleWindow(start: string, end: string, dimension = '', offset = '0', fresh = '', slot = Math.floor(Date.now() / 900_000)) {
   const dimensions = dimension ? [dimension] : Object.keys(googleDimensions);
-  const slot = Math.floor(Date.now() / 900_000);
-  await Promise.all(dimensions.map(item => enqueue(env.DB, 'google', 'metrics', { start, end, dimension: item, offset, fresh },
+  return Promise.all(dimensions.map(item => enqueue(env.DB, 'google', 'metrics', { start, end, dimension: item, offset, fresh },
     'google:' + [start, end, item, offset, fresh, slot].join(':'))));
+}
+
+export async function queueGoogleIncrement(now = new Date()) {
+  const { start, end } = recentWindow(7, now);
+  const jobs = await Promise.all(Object.entries(googleDimensions).map(async ([dimension, keys]) => {
+    const { results } = await env.DB.prepare(`SELECT DISTINCT window_start,window_end FROM search_intelligence_evidence
+      WHERE source='google' AND kind='metrics' AND status=200 AND window_start<=? AND window_end>=?
+        AND json_extract(request_json,'$.dataState')='final' AND json_extract(request_json,'$.startRow')=0
+        AND json(json_extract(request_json,'$.dimensions'))=json(?)
+      ORDER BY window_end DESC LIMIT 60`)
+      .bind(end, start, JSON.stringify(keys)).all<{window_start:string;window_end:string}>();
+    const missing = Array.from({length:7},(_, offset) => new Date(Date.parse(start) + offset * 86400000).toISOString().slice(0,10))
+      .filter(date => !results.some(row => row.window_start <= date && date <= row.window_end));
+    return missing.length ? queueGoogleWindow(missing[0], missing.at(-1)!, dimension) : [];
+  }));
+  return jobs.flat().filter(Boolean).length;
 }
 
 async function perform(job: Job) {
   const input = JSON.parse(job.input);
   if (job.kind === 'report-snapshot' && job.provider === 'reports') return reportSnapshot(input.start, input.end);
+  if (job.kind === 'cloudflare-crawlers' && job.provider === 'cloudflare') {
+    return cloudflareCrawlers(env.SEARCH_CLOUDFLARE_LOGS_ACCOUNT_ID ?? '', env.SEARCH_CLOUDFLARE_LOGS_TOKEN ?? '');
+  }
   if (job.provider === 'local') {
     return job.kind === 'product-health' ? productHealth(env.DB) : technicalAudit(input);
   }
@@ -31,6 +50,10 @@ async function perform(job: Job) {
     const row = await connection(env.DB, job.provider);
     const secret = await connectionSecret(row, env.SECRETS_KEK);
     if (job.provider === 'google') return googleData(await googleClient(), secret, job.kind, input);
+    if (job.kind === 'bing-url-submit') {
+      if (env.SEARCH_INTELLIGENCE_BING_SUBMIT !== '1') throw new SearchError(409, 'bing_submission_disabled');
+      return bingSubmit(secret, input.url);
+    }
     return bingData(secret, input.method, input.url);
   }
   if (!(aiPlatforms as readonly string[]).includes(job.provider)) throw new SearchError(400, 'invalid_provider');
@@ -50,7 +73,7 @@ async function perform(job: Job) {
 }
 
 async function reportSnapshot(start: string, end: string) {
-  const kinds = ['metrics','bing-api','bing-export','inspection','index-export','geo-api','geo-consumer','crawler','audit','product-health'];
+  const kinds = ['metrics','bing-api','bing-export','inspection','index-export','geo-api','geo-consumer','crawler','cloudflare-crawlers','audit','browser-audit','product-health','competitor-html'];
   const observations = await Promise.all(kinds.map(kind => evidenceRows(env.DB, [kind], start, end, null, 101)));
   const sources = kinds.map((kind, index) => {
     const rows = observations[index];
@@ -68,18 +91,49 @@ async function reportSnapshot(start: string, end: string) {
   });
   const connectionIssues = (await connectionList(env.DB)).filter(row => !row.configured || row.last_error)
     .map(row => ({ provider: row.provider, lastError: row.last_error, connected: !!row.configured }));
-  return { request: { start, end, semantics: 'evidence_sample_counts' }, status: 200, raw: null, result: { rows: sources, connectionIssues }, start, end };
+  const read = (kind: string) => observations[kinds.indexOf(kind)].slice(0,100).filter(row => row.status === 200);
+  const google = read('metrics').find(row => row.window_start === start && row.window_end === end
+    && JSON.parse(row.request_json).dataState === 'final' && JSON.parse(row.request_json).dimensions?.length === 0);
+  const googleTotal = JSON.parse(google?.result_json ?? 'null')?.rows?.[0];
+  const bing = read('bing-api').filter(row => JSON.parse(row.request_json).method === 'GetRankAndTrafficStats').map(row => {
+    const data = JSON.parse(row.result_json ?? 'null');
+    return { id: row.id, metrics: Array.isArray(data) ? bingWindow(data,start,end) : null };
+  }).find(row => row.metrics);
+  const crawlerSamples = ['crawler','cloudflare-crawlers'].map(kind => {
+    const sources = read(kind);
+    const unique = new Map<string, CrawlerObservation>();
+    for (const row of sources) {
+      for (const event of (JSON.parse(row.result_json ?? 'null')?.rows ?? []) as CrawlerObservation[]) {
+        const key = JSON.stringify([event.url,event.at,event.status,event.agent]);
+        if (!unique.has(key)) unique.set(key, event);
+      }
+    }
+    return { source: kind, evidenceIds: sources.map(row => row.id), trend: sources.length ? crawlerTrend([...unique.values()],start,end) : null };
+  });
+  const findings = read('audit').flatMap(row => {
+    const data = JSON.parse(row.result_json ?? 'null');
+    return (data?.issues ?? []).map((issue: {severity: string}) => ({
+      ...issue, url: data.url, evidenceId: row.id, priority: issue.severity === 'high' ? 'P1' : issue.severity === 'medium' ? 'P2' : 'P3',
+    }));
+  }).slice(0,100);
+  const gscMetrics = searchMetrics(googleTotal?.clicks, googleTotal?.impressions, googleTotal?.position);
+  const search = [
+    { platform: 'Google', state: gscMetrics ? 'available' : 'not_obtained', metrics: gscMetrics, evidenceId: google?.id ?? null },
+    { platform: 'Bing', state: bing?.metrics ? 'available' : 'not_obtained', metrics: bing?.metrics ?? null, evidenceId: bing?.id ?? null },
+  ];
+  return { request: { start, end, semantics: 'exact_final_google_window_and_explicit_bing_daily_coverage' },
+    status: 200, raw: null, result: { rows: sources, search, crawlerSamples, findings, connectionIssues }, start, end };
 }
 
-export async function processJob(id?: string) {
-  await env.DB.prepare("UPDATE search_intelligence_jobs SET state='failed',error='lease_expired',finished_at=unixepoch(),lease=NULL,lease_until=NULL WHERE state='running' AND kind='geo-api' AND lease_until<=unixepoch()").run();
-  const job = await claim(env.DB, id);
+export async function processJob(id?: string, paid = false) {
+  await env.DB.prepare("UPDATE search_intelligence_jobs SET state='failed',error='lease_expired',finished_at=unixepoch(),lease=NULL,lease_until=NULL WHERE state='running' AND (attempts>=3 OR kind IN ('geo-api','bing-url-submit')) AND lease_until<=unixepoch()").run();
+  const job = await claim(env.DB, id, paid);
   if (!job) return false;
   try {
     await finish(env.DB, job, await perform(job));
   } catch (cause) {
     const error = cause instanceof SearchError ? cause : new SearchError(500, 'job_failed');
-    if (job.kind !== 'geo-api' && job.attempts < 3 && (error.status === 429 || error.status >= 500)) await retry(env.DB, job, error);
+    if (!['geo-api','bing-url-submit'].includes(job.kind) && job.attempts < 3 && (error.status === 429 || error.status >= 500)) await retry(env.DB, job, error);
     else await finish(env.DB, job, {request: error.request ?? JSON.parse(job.input), status: error.status, raw: null, result: null}, error.code);
   }
   return true;
@@ -111,7 +165,8 @@ export async function scheduledSearchIntelligence() {
       for (const method of ['GetRankAndTrafficStats','GetQueryStats','GetPageStats','GetFeeds','GetCrawlStats']) {
         await enqueue(env.DB, 'bing', 'bing-api', { method }, 'auto-bing:' + day + ':' + method);
       }
-    } else if ((aiPlatforms as readonly string[]).includes(schedule.target) && schedule.billingApproved) {
+    } else if (env.SEARCH_INTELLIGENCE_PAID_SCHEDULE === '1'
+      && (aiPlatforms as readonly string[]).includes(schedule.target) && schedule.billingApproved) {
       const provider = schedule.target as AiPlatform;
       if (!(await connection(env.DB, provider))?.secret) continue;
       const { prompt, country, language } = schedule;
@@ -124,4 +179,5 @@ export async function scheduledSearchIntelligence() {
     }
   }
   await processJob();
+  if (env.SEARCH_INTELLIGENCE_PAID_SCHEDULE === '1') await processJob(undefined, true);
 }

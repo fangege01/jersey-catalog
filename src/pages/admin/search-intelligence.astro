@@ -2,9 +2,10 @@
 import { env } from 'cloudflare:workers';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { connectionList, evidenceRows, records, type EvidenceRow } from '../../features/search-intelligence/db';
-import { aiPlatforms, googleDimensions, platforms, recentWindow, starterPrompts, validDate } from '../../features/search-intelligence/domain';
+import { aiPlatforms, bingDate, googleDimensions, platforms, recentWindow, starterPrompts, validDate } from '../../features/search-intelligence/domain';
 import { bingMethods } from '../../features/search-intelligence/providers';
 import { googleClient } from '../../features/search-intelligence/jobs';
+import { crawlerTrend, searchMetrics, type CrawlerObservation } from '../../features/search-intelligence/free-data';
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const sections = {
   overview: '总览', google: 'Google', bing: 'Bing', geo: 'AI 搜索', crawlers: '爬虫',
@@ -13,7 +14,7 @@ const sections = {
 };
 type Section = keyof typeof sections;
 type EvidenceItem = Record<string, unknown>;
-type KeywordEvidence = { id: string; period: string; query: string; page: string | null; impressions: number; clicks: number };
+type KeywordEvidence = { id: string; platform: string; period: string; query: string; page: string | null; impressions: number | null; clicks: number | null };
 const requested = Astro.url.searchParams.get('view') ?? '';
 const view = (Object.hasOwn(sections, requested) ? requested : 'overview') as Section;
 const notice = Astro.url.searchParams.get('notice');
@@ -27,16 +28,21 @@ const notices: Record<string, string> = {
   google_invalid_grant:'Google 拒绝了授权码或刷新令牌。',
   google_redirect_uri_mismatch:'Google 拒绝了当前回调地址。',
   google_revoke_failed:'Google 未确认撤销。后台保留既有授权状态。',
+  no_new_google_window:'最近七个预期完整日已覆盖，或同一采集已排队。',
+  cloudflare_logs_not_configured:'尚未配置 Cloudflare 日志读取权限。仍可导入真实导出日志。',
+  bing_submission_disabled:'Bing URL 提交未启用。',
+  bing_submission_accepted:'Bing 接受了本次 URL 提交。收录状态待核验。',
+  bing_submission_already_attempted:'同一 URL 今天已经发起过提交，已阻止重复请求。',
 };
 const query = (name: string) => Astro.url.searchParams.get(name) ?? '';
 const date = (name: string) => validDate(query(name)) ? query(name) : null;
 const range = recentWindow(28);
 const kinds: Partial<Record<Section, string[]>> = {
   overview: ['metrics','geo-api','geo-consumer','audit','product-health','report-snapshot'],
-  google: ['metrics','sitemaps','inspection','index-export'], bing: ['bing-api','bing-export','bing-verification'],
-  geo: ['geo-api','geo-consumer'], crawlers: ['crawler'], audit: ['audit'], products: ['product-health'],
+  google: ['metrics','sitemaps','inspection','index-export'], bing: ['bing-api','bing-export','bing-verification','bing-url-submit'],
+  geo: ['geo-api','geo-consumer'], crawlers: ['crawler','cloudflare-crawlers'], audit: ['audit','browser-audit'], products: ['product-health'],
   reports: ['report-snapshot'], opportunities: ['metrics','inspection','audit','geo-api','geo-consumer','bing-export'],
-  keywords: ['metrics'], competitors: ['geo-api','geo-consumer'],
+  keywords: ['metrics','bing-api','bing-export'], competitors: ['geo-api','geo-consumer','competitor-html'],
 };
 const recordKind = { keywords: 'keyword', competitors: 'competitor', opportunities: 'opportunity', reports: 'schedule' } as const;
 let evidence: EvidenceRow[] = [];
@@ -44,6 +50,7 @@ let saved: Awaited<ReturnType<typeof records>> = [];
 let prompts: Awaited<ReturnType<typeof records>> = [];
 let connections: Awaited<ReturnType<typeof connectionList>> = [];
 let jobs: {provider: string; kind: string; state: string; attempts: number; error: string | null}[] = [];
+let keywordAudits: EvidenceRow[] = [];
 let storageAvailable = true;
 const source = [...platforms,'google-index','cloudflare','local','reports'].includes(query('source')) ? query('source') : null;
 const page = Math.min(100, Math.max(1, Number.parseInt(query('p'), 10) || 1));
@@ -56,6 +63,7 @@ try {
     view === 'overview' || view === 'reports' ? env.DB.prepare('SELECT provider,kind,state,attempts,error FROM search_intelligence_jobs ORDER BY created_at DESC,id LIMIT 25')
       .all<typeof jobs[number]>().then(r => r.results) : [],
   ]);
+  if (view === 'keywords') keywordAudits = await evidenceRows(env.DB, ['audit'], date('since'), date('until'), 'local', 40);
 } catch {
   storageAvailable = false;
   Astro.response.status = 503;
@@ -90,10 +98,22 @@ const trend = (decode(latestTrend?.result_json ?? null)?.rows ?? []).filter((row
 const maxImpressions = Math.max(1, ...trend.map(row => row.impressions));
 const ratio = (count: number, total: number) => total ? count + ' / ' + total + '（' + (100 * count / total).toFixed(1) + '%）' : '尚无有效回答';
 const keywordEvidence: KeywordEvidence[] = view === 'keywords' ? evidence.flatMap(row => {
+  const data = decode(row.result_json);
+  if (row.source === 'bing') {
+    if (row.kind === 'bing-export') return (data?.rows ?? []).map((item: {query: string; url: string | null; impressions: number | null; clicks: number | null}) =>
+      ({ id: row.id, platform: 'Bing CSV', period: (row.window_start ?? '—') + ' 至 ' + (row.window_end ?? '—'), query: item.query,
+        page: item.url, impressions: item.impressions, clicks: item.clicks }));
+    if (decode(row.request_json)?.method !== 'GetQueryStats' || !Array.isArray(data)) return [];
+    return data.filter(item => typeof item?.Query === 'string').map(item => {
+      const metrics = searchMetrics(item.Clicks,item.Impressions,null);
+      return { id: row.id, platform: 'Bing API', period: bingDate(item.Date) ?? '接口未返回日期', query: item.Query,
+        page: null, impressions: metrics?.impressions ?? null, clicks: metrics?.clicks ?? null };
+    });
+  }
   const dimensions = decode(row.request_json)?.dimensions?.join();
   if (dimensions !== 'query' && dimensions !== 'page,query') return [];
   return (decode(row.result_json)?.rows ?? []).map((item: { keys: string[]; clicks: number; impressions: number }) => ({
-    id: row.id, period: row.window_start + ' 至 ' + row.window_end, query: item.keys?.at(-1),
+    id: row.id, platform: 'Google API', period: row.window_start + ' 至 ' + row.window_end, query: item.keys?.at(-1),
     page: dimensions === 'page,query' ? item.keys?.[0] : null, impressions: item.impressions, clicks: item.clicks,
   }));
 }) : [];
@@ -106,7 +126,7 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
   <div class="intel">
     <header class="intel-title">
       <div><h1>搜索增长中心</h1><p>FXF · fxfsource.com</p></div>
-      {storageAvailable && <form method="post" action={action('process-next')}><input type="hidden" name="view" value={view}/><button>处理下一项采集作业</button></form>}
+      {storageAvailable && <form method="post" action={action('process-next')}><input type="hidden" name="view" value={view}/><button>处理下一项免费采集作业</button></form>}
     </header>
     <nav aria-label="搜索增长模块" class="intel-nav">
       {Object.entries(sections).map(([key, label]) => <a href={'?view=' + key} aria-current={key === view ? 'page' : undefined}>{label}</a>)}
@@ -136,6 +156,7 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
           <label>维度<select name="dimension"><option value="">全部七种</option>{Object.keys(googleDimensions).map(d => <option>{d}</option>)}</select></label>
           <label>下一批起始行<input type="number" min="0" max="25000" name="offset" value="0"/></label>
           <label class="check"><input type="checkbox" name="fresh"/>包含尚未定稿的数据</label><button>加入采集队列</button>
+          <button formaction={action('google-increment')} formnovalidate>补采最近七个预期完整日</button>
         </form>
         <form method="post" action={action('google-inspect')}><h2>Google URL Inspection</h2><input type="hidden" name="view" value={view}/>
           <label>正式 URL<input name="url" type="url" required placeholder="https://www.fxfsource.com/products/…"/></label><button>加入检查队列</button>
@@ -146,7 +167,19 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
         <h2>Bing Webmaster API</h2><p>时间范围取决于 Bing 各接口实际返回的数据。</p><input type="hidden" name="view" value={view}/>
         <label>数据类型<select name="method">{bingMethods.filter(m => m !== 'GetUserSites').map(m => <option>{m}</option>)}</select></label>
         <label>检查 URL（仅 GetUrlInfo）<input name="url" type="url"/></label><button>加入采集队列</button>
+      </form>
+      <form method="post" action={action('bing-submit')}><h2>提交单个 URL</h2><input type="hidden" name="view" value={view}/>
+        {env.SEARCH_INTELLIGENCE_BING_SUBMIT === '1' ? <>
+          <label>正式规范 URL<input type="url" name="url" required/></label>
+          <label class="check"><input type="checkbox" name="confirm" required/>确认消耗 Bing URL 提交配额</label><button>提交 URL</button>
+        </> : <p>提交默认关闭。搜索表现、Sitemap 和 URL 检查不受影响。</p>}
       </form></div>}
+      {view === 'crawlers' && <form class="panel" method="post" action={action('cloudflare-crawlers')}>
+        <h2>Cloudflare Workers Logs</h2><input type="hidden" name="view" value={view}/>
+        <p>查询过去一小时最多 100 个事件，只留爬虫路径、时间、状态和识别依据。采样结果不代表抓取总量。Google-Extended 是 robots 控制 token。</p>
+        {env.SEARCH_CLOUDFLARE_LOGS_ACCOUNT_ID && env.SEARCH_CLOUDFLARE_LOGS_TOKEN
+          ? <button>加入日志采集队列</button> : <p>未配置日志只读权限。</p>}
+      </form>}
       {(view === 'bing' || view === 'google' || view === 'crawlers') && <details class="panel"><summary>导入平台导出 CSV</summary>
         <form method="post" action={action('import')}><input type="hidden" name="view" value={view}/>
           <input type="hidden" name="source" value={view === 'bing' ? 'bing' : view === 'google' ? 'google-index' : 'cloudflare'}/>
@@ -186,6 +219,12 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
             <label>观察备注或失败原因<input name="note"/></label><button>保存消费者证据</button>
           </form>
         </div>
+        <details class="panel"><summary>处理已批准的付费作业</summary>
+          <form method="post" action={action('process-paid-next')}><input type="hidden" name="view" value={view}/>
+            <label class="check"><input type="checkbox" name="consent" required/>确认执行一项可能产生费用的 API 作业</label>
+            <button>处理一项付费作业</button>
+          </form>
+        </details>
         <details class="panel"><summary>保存自定义搜索问题</summary>
           <form method="post" action={action('record')}><input type="hidden" name="kind" value="prompt"/><input type="hidden" name="view" value={view}/>
             <label>问题<input name="name" required/></label><label>备注<input name="note"/></label><button>保存问题</button>
@@ -199,6 +238,10 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
       </>}
       {view === 'audit' && <div class="forms"><form method="post" action={action('audit')}><h2>检查正式公开页面</h2><input type="hidden" name="view" value={view}/>
         <label>URL<input name="url" type="url" value="https://www.fxfsource.com/" required/></label><button>加入审计队列</button>
+      </form>
+      <form method="post" action={action('browser-audit')}><h2>浏览器实测</h2><input type="hidden" name="view" value={view}/>
+        <p>导入八个视口的真实浏览器 JSON。导航计时属于实验室采样。</p>
+        <label>采集结果<textarea name="data" maxlength="16000" rows="5" required></textarea></label><button>保存浏览器证据</button>
       </form></div>}
       {view === 'products' && <div class="forms"><form method="post" action={action('product-health')}><h2>商品 SEO 字段检查</h2><p>评分基于 D1 字段完整度，满分 100。真实抓取和表现见 Google 与技术审计。</p><input type="hidden" name="view" value={view}/><button>加入检查队列</button></form></div>}
       {(view === 'keywords' || view === 'competitors' || view === 'opportunities') && <>
@@ -209,13 +252,30 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
           </>}
           <label>证据或备注<textarea name="note"></textarea></label><button>保存记录</button>
         </form></div>
+        {view === 'competitors' && <form class="panel" method="post" action={action('competitor-html')}>
+          <h2>分析已登记对手的公开页面</h2><input type="hidden" name="view" value={view}/>
+          <label>公开页面 URL<input type="url" name="url" required/></label>
+          <label>公开页面 HTML<textarea name="html" maxlength="66000" rows="5" required></textarea></label>
+          <button>分析并保存摘要</button>
+        </form>}
         {saved.map(row => {
           const item = decode(row.payload);
           const matches = keywordEvidence.filter(entry => entry.query?.toLowerCase() === item.name.toLowerCase()
             && (!item.target || !entry.page || entry.page === item.target)).slice(0, 12);
+          const audit = view === 'keywords' && item.target ? keywordAudits.find(row => row.status === 200 && decode(row.request_json)?.url === item.target) : null;
+          const signals = audit ? decode(audit.result_json) : null;
+          const targetTerm = String(item.name).normalize('NFKC').toLowerCase();
+          const coverage = signals ? [signals.title, signals.contentAnalysis?.evidence?.theme, ...(signals.h2 ?? [])]
+            .filter((value): value is string => typeof value === 'string')
+            .some(value => value.normalize('NFKC').toLowerCase().includes(targetTerm)) : null;
           return <details class="panel"><summary>{item.name}</summary><pre>{JSON.stringify(item, null, 2)}</pre>
-            {view === 'keywords' && (matches.length ? <ul>{matches.map(entry => <li>{entry.period} · {entry.page ?? '查询词全站汇总'} · {entry.impressions} 曝光 / {entry.clicks} 点击 <a href={action('export') + '?id=' + entry.id}>证据</a></li>)}</ul>
+            {view === 'keywords' && (matches.length ? <ul>{matches.map(entry => <li>{entry.platform} · {entry.period} · {entry.page ?? '查询词全站汇总'} · {entry.impressions ?? '未取得'} 曝光 / {entry.clicks ?? '未取得'} 点击 <a href={action('export') + '?id=' + entry.id}>证据</a></li>)}</ul>
               : <p>当前证据中没有匹配的查询词数据。</p>)}
+            {view === 'keywords' && <p>{!item.target ? '为该采购意图选择最匹配的现有页面。' : matches.some(entry => entry.page === item.target)
+              ? '已观察到目标页匹配该查询。可检查相关分类或业务页是否已有指向目标页的描述性内链。'
+              : '尚无该关键词与指定页面的实测匹配。先补采页面 × 查询数据，再判断是否调整内链。'}</p>}
+            {view === 'keywords' && item.target && <p>{coverage === null ? '尚未取得目标页标题覆盖证据。' :
+              <>{coverage ? '目标页标题或主标题含该短语。' : '审计中的标题未出现该短语，可核对同义表达与采购意图。'} <a href={action('export') + '?id=' + audit?.id}>页面证据</a></>}</p>}
             {view === 'competitors' && ['geo-api','geo-consumer'].map(kind => {
               const observations = validGeo(kind);
               const count = observations.filter(observation => decode(observation.result_json).competitors?.some((c: {domain: string}) => c.domain === item.domain)).length;
@@ -232,8 +292,8 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
       {view === 'reports' && <>
         <p>调度 {env.SEARCH_INTELLIGENCE_SCHEDULE === '1' ? '已启用' : '未启用'}。作业失败及来源异常可在此复核。</p>
         <form method="post" action={action('report')}><input type="hidden" name="view" value={view}/>
-          <label>报告起始日<input type="date" name="start" value={range.start} required/></label>
-          <label>报告结束日<input type="date" name="end" value={range.end} required/></label><button>加入报告队列</button>
+          <label>报告起始日<input type="date" name="start" value={date('since') ?? range.start} required/></label>
+          <label>报告结束日<input type="date" name="end" value={date('until') ?? range.end} required/></label><button>加入报告队列</button>
         </form>
         <div class="forms">{['google','bing','audit','reports',...aiPlatforms].map(target => {
           const existing = decode(saved.find(row => row.id === 'schedule-' + target)?.payload ?? null);
@@ -303,6 +363,10 @@ const geoGaps = [...validGeo('geo-api'), ...validGeo('geo-consumer')].filter(row
             {data?.nextOffset && <p>此批次尚未结束。下一次起始行 {data.nextOffset}。</p>}
             {data?.connectionIssues?.length > 0 && <pre>{JSON.stringify(data.connectionIssues, null, 2)}</pre>}
             {data?.prefixSources?.length > 0 && <pre>{JSON.stringify(data.prefixSources, null, 2)}</pre>}
+            {data?.search && <><h3>搜索表现</h3>{data.search.map((entry: {platform:string; metrics:unknown}) => <p>{entry.platform} · {entry.metrics ? display(entry.metrics) : '未取得完整窗口数据'}</p>)}
+              <h3>爬虫趋势与问题优先级</h3><pre>{JSON.stringify({ crawlerSamples: data.crawlerSamples, findings: data.findings },null,2)}</pre></>}
+            {row.kind === 'cloudflare-crawlers' && data && <p>样本 {data.sampledEvents} 条，{data.eventsWithUserAgent} 条含 UA。{data.capped ? '已达到采样上限。' : ''}</p>}
+            {view === 'crawlers' && Array.isArray(data?.rows) && <pre>{JSON.stringify(crawlerTrend(data.rows as CrawlerObservation[],row.window_start ?? '',row.window_end ?? ''),null,2)}</pre>}
             {items.length > 0 ? <div class="scroll"><table><thead><tr>{primary.map(key => <th>{key}</th>)}</tr></thead><tbody>
               {items.slice(0,20).map(item => <tr>{primary.map(key => <td>{display(item[key])}</td>)}</tr>)}
             </tbody></table>{items.length > 20 && <p>页面显示前 20 行。下载可查看这批的全部 {items.length} 行。</p>}</div>

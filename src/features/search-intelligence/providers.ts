@@ -1,4 +1,4 @@
-import { dateWindow, fxfUrl, googleDimensions, property, publicUrl, scope, SearchError, site, summarizeAnswer, type AiPlatform, type Citation } from './domain';
+import { bingDate, dateWindow, fxfUrl, googleDimensions, property, publicUrl, scope, SearchError, site, summarizeAnswer, type AiPlatform, type Citation } from './domain';
 import { requestJson, type Fetch } from './http';
 
 const googleApi = 'https://www.googleapis.com/webmasters/v3/sites/' + encodeURIComponent(property);
@@ -89,7 +89,7 @@ export async function googleData(client: GoogleClient, refresh: string, kind: st
     aggregation: response.raw.responseAggregationType ?? null, metadata: response.raw.metadata ?? null } };
 }
 
-export const bingMethods = ['GetUserSites', 'GetRankAndTrafficStats', 'GetQueryStats', 'GetPageStats', 'GetFeeds', 'GetCrawlStats', 'GetUrlInfo'] as const;
+export const bingMethods = ['GetUserSites', 'GetRankAndTrafficStats', 'GetQueryStats', 'GetPageStats', 'GetFeeds', 'GetCrawlStats', 'GetUrlInfo', 'GetUrlSubmissionQuota'] as const;
 export async function bingData(key: string, method: string, inspection: string | undefined, fetcher: Fetch = fetch): Promise<Evidence> {
   if (!(bingMethods as readonly string[]).includes(method)) throw new SearchError(400, 'invalid_bing_method');
   const url = new URL('https://ssl.bing.com/webmaster/api.svc/json/' + method);
@@ -102,13 +102,43 @@ export async function bingData(key: string, method: string, inspection: string |
   }
   const request = { method, siteUrl: site + '/', ...(inspection ? { url: inspection } : {}) };
   const response = await requestJson(url.href, {}, fetcher, request);
-  const result = response.raw.d;
+  const raw = JSON.parse(JSON.stringify(response.raw).replaceAll(encodeURIComponent(key), '[redacted]')
+    .replaceAll(JSON.stringify(key).slice(1,-1), '[redacted]'));
+  const result = raw.d;
   if (result === undefined || result === null) throw new SearchError(502, 'invalid_bing_response', request);
   if (method === 'GetUserSites' && (!Array.isArray(result) || !result.some(x =>
     publicUrl(x?.Url)?.origin === site && x.IsVerified === true))) {
     throw new SearchError(403, 'bing_verified_site_not_available', request);
   }
-  return { request, ...response, result };
+  const dates = Array.isArray(result) ? result.map(item => bingDate(item?.Date)).filter((day): day is string => day !== null).sort() : [];
+  return { request, status: response.status, raw, result, start: dates[0], end: dates.at(-1) };
+}
+
+export function bingSubmissionTarget(value: unknown) {
+  const page = fxfUrl(value);
+  if (page?.origin !== site || page.search || page.hash
+    || !/^\/(?:$|products(?:\/[a-z0-9-]+)?$|collections\/[a-z0-9-]+\/$|about$|factory$|contact$|pages\/custom$)/.test(page.pathname)) {
+    throw new SearchError(400, 'bing_submission_requires_public_canonical_url');
+  }
+  return page.href;
+}
+
+export async function bingSubmit(key: string, value: unknown, fetcher: Fetch = fetch): Promise<Evidence> {
+  const page = bingSubmissionTarget(value);
+  const quota = await bingData(key, 'GetUrlSubmissionQuota', undefined, fetcher);
+  const remaining = quota.result as { DailyQuota?: number; MonthlyQuota?: number };
+  if (!Number.isSafeInteger(remaining?.DailyQuota) || remaining.DailyQuota! < 1
+    || !Number.isSafeInteger(remaining?.MonthlyQuota) || remaining.MonthlyQuota! < 1) {
+    throw new SearchError(409, 'bing_submission_quota_unavailable');
+  }
+  const request = { method: 'SubmitUrl', siteUrl: site + '/', url: page };
+  const endpoint = new URL('https://ssl.bing.com/webmaster/api.svc/json/SubmitUrl');
+  endpoint.searchParams.set('apikey', key);
+  const { status, raw } = await requestJson(endpoint.href, {
+    method: 'POST', headers: jsonHeaders, body: JSON.stringify({ siteUrl: request.siteUrl, url: page }),
+  }, fetcher, request);
+  if (!raw || !Object.hasOwn(raw, 'd') || raw.d !== null) throw new SearchError(502, 'bing_submission_receipt_unconfirmed', request);
+  return { request, status, raw: null, result: { accepted: true, indexing: 'unconfirmed' } };
 }
 
 type ObservationInput = { prompt: string; country: string; language: string; model: string };

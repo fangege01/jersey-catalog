@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { auditHtml, classifyCrawler, csvRows, importCrawlerCsv, importSearchCsv, productScore, quoteCsv, technicalAudit } from './analysis';
+import { auditHtml, classifyCrawler, contentSignals, csvRows, importBrowserAudit, importCrawlerCsv, importSearchCsv, productScore, quoteCsv, robotsAccess, technicalAudit } from './analysis';
+import { auditedViewports } from './audit-targets';
 import { dateWindow, fxfUrl, property, recentWindow, scope, summarizeAnswer } from './domain';
-import { bingData, connectGoogle, googleAuthUrl, googleData, observe, revokeGoogle } from './providers';
+import { bingData, bingSubmit, connectGoogle, googleAuthUrl, googleData, observe, revokeGoogle } from './providers';
 import { readLimited, requestJson } from './http';
+import { bingWindow, cloudflareCrawlers, crawlerTrend } from './free-data';
 
 const page = 'https://www.fxfsource.com/products/soccer-kit';
 const google = {clientId:'sample', clientSecret:'sample-secret'};
@@ -105,6 +107,73 @@ describe('Search Intelligence read-only adapters', () => {
 });
 
 describe('Search Intelligence evidence and safety', () => {
+  it('reports exact Bing day coverage and retains explicit zeroes without imputing missing dates', () => {
+    const rows = [{ Date:'/Date(1796342400000)/', Clicks:0, Impressions:0 }, { Date:'2026-12-05', Clicks:2, Impressions:20 }];
+    expect(bingWindow(rows,'2026-12-04','2026-12-05')).toEqual({clicks:2,impressions:20,ctr:0.1,position:null});
+    expect(bingWindow(rows,'2026-12-03','2026-12-05')).toBeNull();
+    expect(bingWindow([...rows, rows[1]],'2026-12-04','2026-12-05')).toBeNull();
+  });
+
+  it('calls Bing SubmitUrl once only with a valid first-party URL and usable quota', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response({d:{DailyQuota:1,MonthlyQuota:3}}))
+      .mockResolvedValueOnce(response({d:null}));
+    await expect(bingSubmit('isolated-key', page + '?private=true', fetcher)).rejects.toThrow('bing_submission_requires_public_canonical_url');
+    expect(fetcher).not.toHaveBeenCalled();
+    const evidence = await bingSubmit('isolated-key', page, fetcher);
+    expect(evidence.result).toEqual({accepted:true,indexing:'unconfirmed'});
+    expect(JSON.stringify(evidence)).not.toContain('isolated-key');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toMatchObject({url:page});
+    fetcher.mockResolvedValueOnce(response({d:{DailyQuota:0,MonthlyQuota:3}}));
+    await expect(bingSubmit('isolated-key', page, fetcher)).rejects.toThrow('bing_submission_quota_unavailable');
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it('retains only sanitized observed crawler events and separates UA from verified bot evidence', async () => {
+    const now = new Date('2026-12-09T12:00:00Z');
+    const event = (url: string, userAgent: string, verified?: boolean) => ({ timestamp: now.valueOf(), $workers: { event: {
+      request:{ url, headers:{'user-agent':userAgent,'cf-connecting-ip':'192.0.2.44'}, cf:{botManagement:{verifiedBot:verified}} },
+      response:{status:403},
+    } } });
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({success:true,result:{events:{events:[
+      event(page + '?secret=here','GPTBot/1',true),
+      event(page,'PerplexityBot/1'),
+      event('https://www.fxfsource.com/admin','GPTBot/1'),
+      event(page,'Google-Extended'),
+      event(page,'ordinary browser'),
+    ]}}}));
+    const evidence = await cloudflareCrawlers('a'.repeat(32),'cloudflare-test-key',now,fetcher);
+    expect(evidence.raw).toBeNull();
+    expect(JSON.stringify(evidence)).not.toMatch(/secret=here|192\.0\.2\.44|cloudflare-test-key|GPTBot\/1/);
+    const result = evidence.result as {rows: Parameters<typeof crawlerTrend>[0]};
+    expect(result.rows).toMatchObject([
+      {url:page,agent:'GPTBot',role:'ai-training',verification:'cloudflare_verified_bot_identity_unconfirmed',status:403},
+      {url:page,agent:'PerplexityBot',role:'ai-search',verification:'user_agent_only',status:403},
+    ]);
+    expect(crawlerTrend(result.rows,'2026-12-09','2026-12-09')).toHaveLength(2);
+    expect((fetcher.mock.calls[0][1]?.headers as {Authorization:string}).Authorization).toBe('Bearer cloudflare-test-key');
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).dry).toBe(true);
+  });
+
+  it('extracts rule-based GEO evidence and handles bot-specific robots rules', () => {
+    const geo = contentSignals('<main><h1>FXF Kits</h1><h2>Bulk order</h2>Size breakdown and quantities <a href="https://wa.me/test">Contact</a></main>',
+      ['Organization'], ['/products']);
+    expect(geo).toMatchObject({maximum:6,evidence:{theme:'FXF Kits',sizing:true,contactEvidence:true}});
+    const policy = robotsAccess('User-agent: *\nDisallow: /admin\n\nUser-agent: GPTBot\nDisallow: /products/*\nAllow: /products/demo$\n\nUser-agent: Google-Extended\nDisallow: /', '/products/demo');
+    expect(policy.find(row => row.agent === 'GPTBot')).toMatchObject({allowed:true,matched:'/products/demo$'});
+    expect(policy.find(row => row.agent === 'Google-Extended')).toMatchObject({allowed:false,role:'robots_control_token_only'});
+  });
+
+  it('imports typed browser evidence without copying unknown or identifying fields', () => {
+    const sample = {url:page, observedAt:'2026-12-01T00:00:00Z', rows:auditedViewports.map(width => ({
+      width, viewportWidth:width, documentWidth:width === 320 ? 321 : width, status:200, navigationMs:400, secret:'drop this',
+    }))};
+    const result = importBrowserAudit(sample);
+    expect(result.result).toMatchObject({provenance:'administrator_supplied_browser_lab',rows:[{horizontalOverflow:true},...auditedViewports.slice(1).map(() => ({horizontalOverflow:false}))]});
+    expect(JSON.stringify(result)).not.toContain('drop this');
+    expect(() => importBrowserAudit({...sample, rows:sample.rows.slice(1)})).toThrow('invalid_browser_audit');
+  });
+
   it('blocks oversized responses and does not include credential-bearing request URLs in errors', async () => {
     await expect(readLimited(new Response('abcdefgh'),4)).rejects.toThrow('response_too_large');
     await expect(requestJson('https://example.test/?key=sensitive', {}, vi.fn<typeof fetch>().mockResolvedValue(new Response(null,{status:429}))))
@@ -140,7 +209,7 @@ describe('Search Intelligence evidence and safety', () => {
     await expect(technicalAudit({url:'https://www.fxfsource.com/admin'},fetcher)).rejects.toThrow('audit_scope_restricted');
     expect(fetcher).not.toHaveBeenCalled();
     const markup = '<title>Kit</title><meta name="description" content="Description"><link rel="canonical" href="' + page +
-      '"><meta property="og:url" content="' + page + '"><h1>Kit</h1><script type="application/ld+json">{"@graph":[{"@type":"Product"},{"@type":"BreadcrumbList"}]}</script>';
+      '"><meta property="og:url" content="' + page + '"><main><h1>Kit</h1></main><script type="application/ld+json">{"@graph":[{"@type":"Product"},{"@type":"BreadcrumbList"}]}</script>';
     expect(auditHtml(page,markup,200,null,null)).toMatchObject({schema:['Product','BreadcrumbList'],issues:[]});
     expect(auditHtml(page,markup,200,'noindex',null).issues).toMatchObject([{code:'index_directive'}]);
     expect(auditHtml(page,'',301,null,page + '/').issues[0].evidence).toMatchObject({status:301});
