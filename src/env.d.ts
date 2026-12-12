@@ -118,6 +118,9 @@ declare namespace Cloudflare {
     // in D1 — set it with `wrangler secret put SECRETS_KEK` (e.g.
     // `openssl rand -base64 32`); provision-cf/-local set it automatically.
     SECRETS_KEK?: string;
+    GOOGLE_SEARCH_CLIENT_ID?: string;
+    GOOGLE_SEARCH_CLIENT_SECRET?: string;
+    SEARCH_INTELLIGENCE_SCHEDULE?: string;
     AI_SECRETS_KEK_PREVIOUS?: string;
     AI_PRODUCT_QUEUE?: Queue<{ kind: 'drain' }>;
     // Cloudflare Email Sending binding — present only when a sender domain is
