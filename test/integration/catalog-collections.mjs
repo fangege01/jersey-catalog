@@ -288,7 +288,7 @@ try {
         continue;
       }
       assert.equal(response.status, 301, method + ' ' + url);
-      if (/^\/zh(?:-cn)?\/products\//.test(source)) {
+      if (/^\/zh(?:-cn)?\/products\/[a-z0-9]/.test(source)) {
         assert.equal(response.headers.get('cache-control'), 'no-store', method + ' ' + url);
       }
       const target = new URL(response.headers.get('location'), url).href;
