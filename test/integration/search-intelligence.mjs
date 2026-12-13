@@ -175,6 +175,28 @@ try {
   const bingExport = await (await get(api + 'export?id=' + inspected,authenticated)).text();
   assert.equal(JSON.parse(bingExport).result.HttpStatus,0);
   assert.doesNotMatch(bingExport,/fixture-bing-private/);
+  for (const [source, id] of [
+    ['bing', inspected],
+    ['google', await db.prepare("SELECT id FROM search_intelligence_evidence WHERE source='google' AND kind='metrics' AND status=200").first('id')],
+  ]) {
+    assert.ok(id, source);
+    const [json, csv] = await Promise.all(['', '&format=csv'].map(format => get(api + 'export?id=' + id + format, authenticated)));
+    assert.equal(json.status, 200);
+    assert.equal(csv.status, 200);
+    assert.equal(json.headers.get('content-disposition'), 'attachment; filename="fxf-evidence-' + id + '.json"');
+    assert.equal(csv.headers.get('content-disposition'), 'attachment; filename="fxf-evidence-' + id + '.csv"');
+    assert.match(json.headers.get('content-type'), /^application\/json/);
+    assert.match(csv.headers.get('content-type'), /^text\/csv/);
+    assert.equal(csv.headers.get('x-content-type-options'), 'nosniff');
+    const [jsonBody, csvBody] = await Promise.all([json.text(), csv.text()]);
+    assert.equal(JSON.parse(jsonBody).id, id);
+    assert.equal(JSON.parse(jsonBody).source, source);
+    assert.ok(csvBody.includes('"' + id + '","' + source + '"'));
+    for (const body of [jsonBody, csvBody]) {
+      assert.doesNotMatch(body, /fixture-access|fixture-refresh|fixture-bing-private/);
+      assert.ok(!body.includes(fixtureClientSecret));
+    }
+  }
   await post('bing-sync',{view:'bing',method:'GetFeeds'});
   await post('process-next');
   const bingDetails = await (await get(dashboard+'?view=bing',authenticated)).text();
