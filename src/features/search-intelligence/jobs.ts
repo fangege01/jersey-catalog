@@ -51,7 +51,11 @@ async function perform(job: Job, platformConnection?: Connection | null) {
     if (job.provider === 'google') return googleData(await googleClient(), secret, job.kind, input);
     if (job.kind === 'bing-verification') {
       const checked = await bingData(secret,'GetUserSites',undefined);
-      return {request:checked.request,status:checked.status,raw:null,result:{verified:true,property:'https://www.fxfsource.com'}};
+      return {request:checked.request,status:checked.status,
+        raw:{d:(checked.result as {Url:string;IsVerified:boolean}[])
+          .filter(row => row?.Url === 'https://www.fxfsource.com' || row?.Url === 'https://www.fxfsource.com/')
+          .map(({Url,IsVerified}) => ({Url,IsVerified}))},
+        result:{verified:true,property:'https://www.fxfsource.com'}};
     }
     if (job.kind === 'bing-url-submit') {
       if (env.SEARCH_INTELLIGENCE_BING_SUBMIT !== '1') throw new SearchError(409, 'bing_submission_disabled');

@@ -79,13 +79,23 @@ describe('Search Intelligence read-only adapters', () => {
 
   it('checks Bing property verification and refuses non-allowlisted methods', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response({d:[{Url:'https://www.fxfsource.com/',IsVerified:true}]}))
-      .mockResolvedValueOnce(response({d:{IsIndexed:true}}));
+      .mockResolvedValueOnce(response({d:{Url:page,HttpStatus:200}}));
     const check = await bingData('secret','GetUserSites',undefined,fetcher);
     expect(JSON.stringify(check.request)).not.toContain('secret');
     const item = await bingData('secret','GetUrlInfo',page,fetcher);
-    expect(item.result).toEqual({IsIndexed:true});
+    expect(item.result).toEqual({Url:page,HttpStatus:200});
     await expect(bingData('secret','SubmitUrl',page,fetcher)).rejects.toThrow('invalid_bing_method');
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects malformed inspection and sitemap responses without labeling them empty or usable', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(grant))
+      .mockResolvedValueOnce(response({inspectionResult:{indexStatusResult:{}}}))
+      .mockResolvedValueOnce(response(grant)).mockResolvedValueOnce(response({sitemap:[{}]}))
+      .mockResolvedValueOnce(response({d:{}}));
+    await expect(googleData(google,'refresh','inspection',{url:page},fetcher)).rejects.toThrow('missing_inspection_result');
+    await expect(googleData(google,'refresh','sitemaps',{},fetcher)).rejects.toThrow('invalid_google_sitemaps');
+    await expect(bingData('secret','GetFeeds',undefined,fetcher)).rejects.toThrow('invalid_bing_feeds');
   });
 
   it.each(Object.keys(responses) as (keyof typeof responses)[])('reads search evidence and direct citations from %s', async provider => {

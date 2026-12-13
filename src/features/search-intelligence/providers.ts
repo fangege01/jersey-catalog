@@ -62,12 +62,19 @@ export async function googleData(client: GoogleClient, refresh: string, kind: st
     if (siteUrl !== property || !['siteOwner','siteFullUser','siteRestrictedUser'].includes(permissionLevel)) {
       throw new SearchError(403, 'google_property_not_available', request);
     }
-    return { request, status: response.status, raw: null, result: {property, permission:permissionLevel, verified:true} };
+    return { request, status: response.status, raw: {siteUrl, permissionLevel},
+      result: {property, permission:permissionLevel, verified:true, refreshSucceeded:true, scope:grant.scope ?? null} };
   }
   if (kind === 'sitemaps') {
     const request = { endpoint: 'sitemaps', property };
     const response = await requestJson(googleApi + '/sitemaps', { headers: auth }, fetcher, request);
-    return { request, ...response, result: response.raw.sitemap ?? [] };
+    const raw = response.raw;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)
+      || (raw.sitemap !== undefined && (!Array.isArray(raw.sitemap)
+        || raw.sitemap.some((item: {path?: unknown} | null) => typeof item?.path !== 'string')))) {
+      throw new SearchError(502, 'invalid_google_sitemaps', request);
+    }
+    return { request, ...response, result: raw.sitemap ?? [] };
   }
   if (kind === 'inspection') {
     const url = fxfUrl(input.url);
@@ -77,7 +84,10 @@ export async function googleData(client: GoogleClient, refresh: string, kind: st
       method: 'POST', headers: { ...auth, ...jsonHeaders }, body: JSON.stringify(request),
     }, fetcher, request);
     const result = response.raw.inspectionResult?.indexStatusResult;
-    if (!result || typeof result !== 'object') throw new SearchError(502, 'missing_inspection_result', request);
+    if (!result || typeof result !== 'object' || Array.isArray(result)
+      || ![result.verdict,result.coverageState,result.lastCrawlTime].some(value => typeof value === 'string')) {
+      throw new SearchError(502, 'missing_inspection_result', request);
+    }
     return { request, ...response, result };
   }
   const { start, end } = dateWindow(input.start, input.end);
@@ -92,7 +102,10 @@ export async function googleData(client: GoogleClient, refresh: string, kind: st
   const response = await requestJson(googleApi + '/searchAnalytics/query', {
     method: 'POST', headers: { ...auth, ...jsonHeaders }, body: JSON.stringify(request),
   }, fetcher, request);
-  const rows = response.raw.rows ?? [];
+  if (!response.raw || typeof response.raw !== 'object' || Array.isArray(response.raw)) {
+    throw new SearchError(502, 'invalid_metrics_rows', request);
+  }
+  const rows = response.raw.rows === undefined ? [] : response.raw.rows;
   if (!Array.isArray(rows) || rows.some(row => !row || ![row.clicks,row.impressions,row.ctr,row.position].every(
     value => typeof value === 'number' && Number.isFinite(value) && value >= 0))) throw new SearchError(502, 'invalid_metrics_rows', request);
   return { request, ...response, start, end, result: { rows, nextOffset: rows.length === 500 && cursor < 25_000 ? cursor + 500 : null,
@@ -116,13 +129,17 @@ export async function bingData(key: string, method: string, inspection: string |
     .replaceAll(JSON.stringify(key).slice(1,-1), '[redacted]'));
   const result = raw.d;
   if (result === undefined || result === null) throw new SearchError(502, 'invalid_bing_response', request);
+  if (method === 'GetFeeds' && (!Array.isArray(result)
+    || result.some(row => typeof row?.Url !== 'string'))) throw new SearchError(502, 'invalid_bing_feeds', request);
+  if (method === 'GetUrlInfo' && (typeof result !== 'object' || Array.isArray(result)
+    || typeof result.Url !== 'string')) throw new SearchError(502, 'invalid_bing_url_info', request);
   if (['GetRankAndTrafficStats','GetQueryStats','GetPageStats'].includes(method) &&
     (!Array.isArray(result) || result.some(row => !row || !bingDate(row.Date) ||
       ![row.Clicks,row.Impressions].every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0)))) {
     throw new SearchError(502,'invalid_bing_metrics_rows',request);
   }
   if (method === 'GetUserSites' && (!Array.isArray(result) || !result.some(x =>
-    publicUrl(x?.Url)?.origin === site && x.IsVerified === true))) {
+    publicUrl(x?.Url)?.href === site + '/' && x.IsVerified === true))) {
     throw new SearchError(403, 'bing_verified_site_not_available', request);
   }
   const dates = Array.isArray(result) ? result.map(item => bingDate(item?.Date)).filter((day): day is string => day !== null).sort() : [];
