@@ -288,6 +288,9 @@ try {
         continue;
       }
       assert.equal(response.status, 301, method + ' ' + url);
+      if (/^\/zh(?:-cn)?\/products\//.test(source)) {
+        assert.equal(response.headers.get('cache-control'), 'no-store', method + ' ' + url);
+      }
       const target = new URL(response.headers.get('location'), url).href;
       assert.equal(target, site + destination, method + ' ' + url);
       await response.body?.cancel();
@@ -345,7 +348,10 @@ try {
   await db.prepare(`INSERT INTO storefront_translations (locale, entity, public_id, title, slug, publication_json, revision)
     VALUES ('zh-CN', 'product', 'prod_aaaaaaaaaa', '阿根廷球衣', 'old-zh-argentina', ?, 1)`).bind(reviewCopy).run();
   await db.prepare("UPDATE storefront_translations SET slug='zh-argentina' WHERE slug='old-zh-argentina'").run();
+  await db.prepare(`INSERT INTO product_slug_redirects (old_slug, product_id)
+    SELECT 'former--argentina-fixture', id FROM products WHERE slug = 'argentina-fixture'`).run();
   await expectLegacy('/zh/products/former-argentina-fixture' + oldProductQuery, '/products/argentina-fixture' + oldProductQuery);
+  await expectLegacy('/zh/products/former--argentina-fixture' + oldProductQuery, '/products/argentina-fixture' + oldProductQuery);
   await expectLegacy('/zh-cn/products/old-zh-argentina', '/products/argentina-fixture');
   await expectLegacy('/zh-cn/products/zh-argentina' + oldProductQuery, '/products/argentina-fixture' + oldProductQuery);
   await db.prepare("DELETE FROM storefront_translations WHERE entity='product' AND public_id='prod_aaaaaaaaaa'").run();

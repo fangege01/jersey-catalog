@@ -90,15 +90,21 @@ export default {
         const path = source.pathname.slice(chinesePrefix.length) || '/';
         const destination = new URL(publicOrigin(source.origin, env.CANONICAL_ORIGIN));
         destination.search = source.search;
-        const product = path.match(/^\/products\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/)?.[1];
+        const product = path.match(/^\/products\/([a-z0-9][a-z0-9-]*)\/?$/)?.[1];
         if (product) {
+          if (chinesePrefix === '/zh-cn' && (product.length > 75 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(product))) {
+            return new Response(null, { status: 404 });
+          }
           const slug = chinesePrefix === '/zh'
             ? await activeProductSlug(env.DB, product)
             : (await publishedProductTranslation(env.DB, product, 'localized')
               ?? await redirectedProductTranslation(env.DB, product))?.english_slug;
           if (!slug) return new Response(null, { status: 404 });
           destination.pathname = productDetailPath(slug);
-          return Response.redirect(destination.href, 301);
+          // A product may be renamed again. Resolve its current slug on each request.
+          return new Response(null, { status: 301, headers: {
+            location: destination.href, 'cache-control': 'no-store',
+          } });
         }
         if (chinesePrefix !== '/zh' || !isTrafficPath(path)) return new Response(null, { status: 404 });
 
