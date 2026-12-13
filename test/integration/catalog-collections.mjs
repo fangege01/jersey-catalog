@@ -247,13 +247,6 @@ try {
   assert.equal(canonicalProduct.status, 200);
   const productTag = 'rel="canonical" href="' + site + '/products/argentina-fixture"';
   assert.equal((await canonicalProduct.text()).split(productTag).length - 1, 1);
-  const chinesePath = '/zh/collections/national-teams/';
-  const chinesePage = await read(chinesePath);
-  assert.equal(chinesePage.status, 200);
-  assert.equal(chinesePage.headers.get('x-robots-tag'), 'noindex');
-  const chineseHtml = await chinesePage.text();
-  assert.equal((chineseHtml.match(/rel="canonical"/g) ?? []).length, 1);
-  assert.ok(chineseHtml.includes('rel="canonical" href="' + site + chinesePath + '"'));
   assert.match(productHtml, /BreadcrumbList/);
   assert.match(productHtml, /National Team Jerseys.+Argentina.+Argentina Fixture Jersey/s);
   assert.match(productHtml, /"@type":"Product"/);
@@ -295,6 +288,9 @@ try {
         continue;
       }
       assert.equal(response.status, 301, method + ' ' + url);
+      if (/^\/zh(?:-cn)?\/products\/[a-z0-9]/.test(source)) {
+        assert.equal(response.headers.get('cache-control'), 'no-store', method + ' ' + url);
+      }
       const target = new URL(response.headers.get('location'), url).href;
       assert.equal(target, site + destination, method + ' ' + url);
       await response.body?.cancel();
@@ -317,9 +313,17 @@ try {
     VALUES ('Custom Teamwear', 'custom', 'Custom Teamwear fixture.', 1, 'page_businesscanon')`).run();
   const quoteQuery = '?product_id=jersey-1&ref=one%2Btwo&ref=three';
   const businessSitemap = await html('/sitemap.xml');
+  assert.doesNotMatch(businessSitemap, /<loc>[^<]+\/zh(?:-cn)?(?:\/|<)/);
+  for (const [source, destination] of [
+    ['/zh', '/'], ['/zh/', '/'], ['/zh/products', '/products'], ['/zh/products/', '/products'],
+    ['/zh/search?q=fixture', '/search?q=fixture'],
+    ['/zh/collections/national-teams/', '/collections/national-teams/'],
+    ['/zh/category/legacy-football?year=2026', '/collections/legacy-football/?year=2026'],
+  ]) await expectLegacy(source, destination);
   for (const path of ['/contact', '/about', '/factory', '/pages/custom']) {
     await expectLegacy(path + '/', path);
     await expectLegacy(path + '/' + quoteQuery, path + quoteQuery);
+    await expectLegacy('/zh' + path + '/' + quoteQuery, path + quoteQuery);
     const page = await html(path + quoteQuery);
     assert.deepEqual([...page.matchAll(/<link rel="canonical" href="([^"]+)"/g)].map((m) => m[1]), [site + path]);
     assert.deepEqual([...page.matchAll(/<meta property="og:url" content="([^"]+)"/g)].map((m) => m[1]), [site + path]);
@@ -334,7 +338,8 @@ try {
   }
   for (const oldPath of ['/product/no-such-product', '/products/no-such-product', '/zh/products/no-such-product',
     '/zh-cn/products/no-such-product', '/categories/no-such-category', '/products/category/no-such-category',
-    '/es/products/no-such-product']) await expectLegacy(oldPath);
+    '/es/products/no-such-product', '/zh-cn', '/zh-cn/', '/zh-cn/products', '/zh-cn/products/argentina-fixture',
+    '/zh/pages/no-such-page', '/zh/admin/products', '/zh/collections/national-teams/?page=99']) await expectLegacy(oldPath);
 
   const reviewCopy = JSON.stringify({ copy: {
     name: '阿根廷球衣', h1: '阿根廷球衣', intro: '球衣介绍', description: '球衣说明',
@@ -343,8 +348,12 @@ try {
   await db.prepare(`INSERT INTO storefront_translations (locale, entity, public_id, title, slug, publication_json, revision)
     VALUES ('zh-CN', 'product', 'prod_aaaaaaaaaa', '阿根廷球衣', 'old-zh-argentina', ?, 1)`).bind(reviewCopy).run();
   await db.prepare("UPDATE storefront_translations SET slug='zh-argentina' WHERE slug='old-zh-argentina'").run();
-  await expectLegacy('/zh/products/former-argentina-fixture' + oldProductQuery, '/zh-cn/products/zh-argentina' + oldProductQuery);
-  await expectLegacy('/zh-cn/products/old-zh-argentina', '/zh-cn/products/zh-argentina');
+  await db.prepare(`INSERT INTO product_slug_redirects (old_slug, product_id)
+    SELECT 'former--argentina-fixture', id FROM products WHERE slug = 'argentina-fixture'`).run();
+  await expectLegacy('/zh/products/former-argentina-fixture' + oldProductQuery, '/products/argentina-fixture' + oldProductQuery);
+  await expectLegacy('/zh/products/former--argentina-fixture' + oldProductQuery, '/products/argentina-fixture' + oldProductQuery);
+  await expectLegacy('/zh-cn/products/old-zh-argentina', '/products/argentina-fixture');
+  await expectLegacy('/zh-cn/products/zh-argentina' + oldProductQuery, '/products/argentina-fixture' + oldProductQuery);
   await db.prepare("DELETE FROM storefront_translations WHERE entity='product' AND public_id='prod_aaaaaaaaaa'").run();
   const englishFilters = '/collections/national-teams/?team=Argentina&year=2026&type=Player&sleeve=Short+sleeve&tag=Home';
   const filtered = await html(englishFilters);
@@ -381,7 +390,7 @@ try {
     const select = body.match(new RegExp('<select\\b[^>]*\\bname="' + name + '"[^>]*>([\\s\\S]*?)</select>'))?.[1] ?? '';
     return [...select.matchAll(/<option\b[^>]*\bvalue="([^"]*)"[^>]*>/g)].map(match => match[1]);
   };
-  for (const path of ['/products', '/collections/national-teams/', '/zh/collections/national-teams/']) {
+  for (const path of ['/products', '/collections/national-teams/']) {
     const page = await html(path);
     assert.deepEqual(optionsFor(page, 'sleeve'), ['', 'Long sleeve', 'Short sleeve', 'Sleeveless']);
     assert.equal(optionsFor(page, 'team').filter(team => team.toLowerCase() === 'argentina').length, 1);
@@ -391,7 +400,7 @@ try {
     }
     assert.ok(!types.includes('Training Shirt') && !types.includes('Special Edition Football Jersey') && !types.includes('dark-edition-jersey'));
     assert.ok(!types.includes('third-jersey') && !types.includes('training-apparel') && !types.includes('training-jacket'));
-    assert.match(page, path.startsWith('/zh') ? /<optgroup\b[^>]*\blabel="训练服"/ : /<optgroup\b[^>]*\blabel="Training Wear"/);
+    assert.match(page, /<optgroup\b[^>]*\blabel="Training Wear"/);
     assert.doesNotMatch(page, /<select\b[^>]*\bname="tag"/);
     for (const type of ['Training Jersey', 'Training Shirt', 'training-shirt']) {
       const matched = await html(path + '?' + new URLSearchParams({ type, sleeve: 'Short Sleeve', team: 'ARGENTINA' }));
@@ -435,7 +444,7 @@ try {
   }));
   const productLinks = (page) => new Set([...page.matchAll(/href="(?:\/zh)?\/products\/((?:extra-shirt-\d+)|argentina-fixture)"/g)].map(match => match[1]));
   await addShirts(0, 20);
-  for (const path of ['/products', '/zh/products', '/collections/argentina/', '/zh/collections/argentina/']) {
+  for (const path of ['/products', '/collections/argentina/']) {
     const first = await html(path);
     assert.equal(productLinks(first).size, 21, path);
     assert.doesNotMatch(first, /rel="next"/);
@@ -444,16 +453,18 @@ try {
   await addShirts(20, 1);
   assert.equal(productLinks(await html('/products?page=2')).size, 1);
   await addShirts(21, 4);
-  for (const path of ['/products', '/zh/products', '/collections/argentina/', '/zh/collections/argentina/']) {
+  for (const path of ['/products', '/collections/argentina/']) {
     const first = productLinks(await html(path));
     const next = productLinks(await html(path + '?page=2'));
     assert.equal(first.size, 21, path);
     assert.equal(next.size, 5, path);
     assert.equal(new Set([...first, ...next]).size, 26, path);
   }
-  const filteredPage = '/zh/products?team=Paging+Team&sort=price&dir=asc';
+  const filteredPage = '/products?team=Paging+Team&sort=price&dir=asc';
+  await expectLegacy('/zh' + filteredPage + '&page=2', filteredPage + '&page=2');
+  await expectLegacy('/zh' + filteredPage + '&page=99');
   const filteredFirst = await html(filteredPage);
-  assert.match(filteredFirst, /href="\/zh\/products\?team=Paging\+Team&amp;sort=price&amp;dir=asc&amp;page=2"[^>]*rel="next"/);
+  assert.match(filteredFirst, /href="\/products\?team=Paging\+Team&amp;sort=price&amp;dir=asc&amp;page=2"[^>]*rel="next"/);
   assert.equal(productLinks(filteredFirst).size, 21);
   assert.deepEqual([...productLinks(await html(filteredPage + '&page=2'))], ['extra-shirt-21', 'extra-shirt-22', 'extra-shirt-23', 'extra-shirt-24']);
   assert.equal(productLinks(await html('/search?q=Extra+Shirt')).size, 21);
@@ -470,16 +481,13 @@ try {
   await html('/collections/argentina/?page=3', 404);
   await db.prepare("INSERT INTO storefront_translations (locale,entity,public_id,title,body) VALUES ('zh-CN','category',?,?,?)")
     .bind(root.public_id, '国家队球衣', '国家队系列介绍。').run();
-  const zh = await html('/zh/collections/national-teams/');
-  assert.match(zh, /国家队球衣/);
-  assert.match(zh, /国家队系列介绍。/);
-  assert.match(zh, /name="robots" content="noindex"/);
-  assert.match(zh, /href="\/zh\/collections\/argentina\//);
-  assert.match(zh, /action="\/zh\/collections\/national-teams\//);
+  await expectLegacy('/zh/collections/national-teams/', '/collections/national-teams/');
+  const currentEnglish = await html('/collections/national-teams/');
+  assert.doesNotMatch(currentEnglish, /国家队球衣|国家队系列介绍。|(?:href|action)="\/zh\/|hreflang="zh/);
 
   const old = (url) => read(url).then((response) => [response.status, response.headers.get('location')]);
   assert.deepEqual(await old('/category/legacy-football?year=2026'), [301, '/collections/legacy-football/?year=2026']);
-  assert.deepEqual(await old('/zh/categories/argentina?tag=Home'), [301, '/zh/collections/argentina/?tag=Home']);
+  await expectLegacy('/zh/categories/argentina?tag=Home', '/collections/argentina/?tag=Home');
   assert.deepEqual(await old('/collections/argentina'), [301, '/collections/argentina/']);
   assert.equal(await edit(root, { ...rootFields, description: 'Updated national team collection.' }), '/admin/categories');
   const editedCollection = await html('/collections/national-teams/');
@@ -548,13 +556,11 @@ try {
   assert.match(bilingualForm, /type="url" readonly[^>]*data-category-canonical/);
   assert.match(bilingualForm, /href="https:\/\/www\.fxfsource\.com\/collections\/training-wear\/"/);
   assert.match(await html('/collections/training-wear/'), /<title>Soccer Training Wear<\/title>/);
-  const localizedTraining = await html('/zh/collections/training-wear/');
-  assert.match(localizedTraining, /<title>足球训练服系列<\/title>/);
-  assert.match(localizedTraining, /name="description" content="查看适合球队的足球训练服。"/);
-  assert.match(localizedTraining, /查看训练服系列。/);
-  assert.match(await html('/zh'), /href="\/zh\/collections\/training-wear\/"[^>]*>训练服/);
+  await expectLegacy('/zh/collections/training-wear/', '/collections/training-wear/');
   assert.equal(await edit(training, { name_zh: '足球训练服', description_zh: '更新后的介绍。', seo_title_zh: '训练服新品' }), '/admin/categories');
-  assert.match(await html('/zh/collections/training-wear/'), /<title>训练服新品<\/title>/);
+  const editedBilingualForm = await html('/admin/categories/' + training.public_id + '/edit');
+  assert.match(editedBilingualForm, /name="seo_title_zh"[^>]*value="训练服新品"/);
+  assert.match(editedBilingualForm, /更新后的介绍。/);
   assert.match(await html('/collections/training-wear/'), /<title>Soccer Training Wear<\/title>/);
   assert.equal((await collection('training-wear')).description, bilingual.description);
 
@@ -564,9 +570,8 @@ try {
   assert.match(await resultLocation('/api/admin/categories', { name_zh: ' ' }), /error=/);
   assert.match(await resultLocation('/api/admin/categories', { name_zh: '国家队训练服' }), /error=/);
   assert.equal(await edit(training, { ...bilingual, name_zh: '', seo_title_zh: '', meta_description_zh: '' }), '/admin/categories');
-  const clearedTraining = await html('/zh/collections/training-wear/');
-  assert.match(clearedTraining, /Training Wear/);
-  assert.doesNotMatch(clearedTraining, /足球训练服系列|查看适合球队的足球训练服。/);
+  const clearedTraining = await html('/admin/categories/' + training.public_id + '/edit');
+  assert.doesNotMatch(clearedTraining, /足球训练服系列|训练服新品/);
   assert.match(await html('/collections/training-wear/'), /<title>Soccer Training Wear<\/title>/);
   assert.equal(await edit(youth, { ...youthFields, name: 'Youth Training Tops' }), '/admin/categories');
   assert.match(await html('/collections/youth-training/'), /Youth Training Tops/);

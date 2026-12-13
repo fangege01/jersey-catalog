@@ -13,6 +13,9 @@ import { canonicalHostRedirect, publicOrigin } from './features/http/origin';
 import { archivedCatalogPath, archivedPages, businessPageSlashAliases, canResolveLegacyRedirect, hasLegacyCatalogQuery } from './features/http/legacy-paths';
 import { getPublishedPageBySlug } from './features/pages/db';
 import { scheduledSearchIntelligence } from './features/search-intelligence/jobs';
+import { isTrafficPath } from './features/analytics/events';
+import { activeProductSlug, productDetailPath } from './features/products/slug';
+import { publishedProductTranslation, redirectedProductTranslation } from './features/i18n/productPublication';
 
 /**
  * Worker entrypoint.
@@ -82,6 +85,44 @@ export default {
     const target = request.method === 'OPTIONS' ? null : canonicalHostRedirect(request.url, env.CANONICAL_ORIGIN);
     if (request.method === 'GET' || request.method === 'HEAD') {
       const source = new URL(request.url);
+      const chinesePrefix = source.pathname.match(/^\/(zh-cn|zh)(?=\/|$)/)?.[0];
+      if (chinesePrefix) {
+        const path = source.pathname.slice(chinesePrefix.length) || '/';
+        const destination = new URL(publicOrigin(source.origin, env.CANONICAL_ORIGIN));
+        destination.search = source.search;
+        const product = path.match(/^\/products\/([a-z0-9][a-z0-9-]*)\/?$/)?.[1];
+        if (product) {
+          if (chinesePrefix === '/zh-cn' && (product.length > 75 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(product))) {
+            return new Response(null, { status: 404 });
+          }
+          const slug = chinesePrefix === '/zh'
+            ? await activeProductSlug(env.DB, product)
+            : (await publishedProductTranslation(env.DB, product, 'localized')
+              ?? await redirectedProductTranslation(env.DB, product))?.english_slug;
+          if (!slug) return new Response(null, { status: 404 });
+          destination.pathname = productDetailPath(slug);
+          // A product may be renamed again. Resolve its current slug on each request.
+          return new Response(null, { status: 301, headers: {
+            location: destination.href, 'cache-control': 'no-store',
+          } });
+        }
+        if (chinesePrefix !== '/zh' || !isTrafficPath(path)) return new Response(null, { status: 404 });
+
+        // Reuse English routing to check published pages, category aliases and page bounds.
+        destination.pathname = businessPageSlashAliases.get(path) ?? path.replace(/^\/(products|search)\/$/, '/$1');
+        const response = await handle(new Request(destination, request), bindings, context);
+        const location = response.status === 301 ? response.headers.get('location') : null;
+        const final = location ? new URL(location, destination) : destination;
+        if ((response.status === 200 || location) && final.origin === destination.origin && isTrafficPath(final.pathname)) {
+          await response.body?.cancel();
+          return Response.redirect(final.href, 301);
+        }
+        if (location) {
+          await response.body?.cancel();
+          return new Response(null, { status: 404 });
+        }
+        return response;
+      }
       const businessPage = businessPageSlashAliases.get(source.pathname);
       if (businessPage) {
         if (businessPage === '/pages/custom' && !(await getPublishedPageBySlug(env.DB, 'custom'))) {

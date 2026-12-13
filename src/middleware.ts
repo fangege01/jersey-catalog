@@ -28,7 +28,7 @@ import {
 import { addCacheTags, responseCacheTags } from './features/cache/tags';
 import { normalizeSearchQuery } from './features/search/query';
 import { getConfig } from './config';
-import { isIndexableStorefrontLocale, localizedHref, storefrontLanguage } from './features/i18n/locale';
+import { isIndexableStorefrontLocale, storefrontLanguage } from './features/i18n/locale';
 import { isPurchasePath } from './features/storefront/catalogMode';
 import { isForbiddenFormOrigin } from './features/auth/formOrigin';
 
@@ -330,18 +330,5 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
   response = adminMutationResponse(context.request, response);
   const noindex = !isIndexableStorefrontLocale(storefrontLanguage(context.originPathname));
-  if (context.originPathname.startsWith('/zh') && context.locals.storeLocale === 'zh-CN' &&
-      context.url.pathname.startsWith('/zh') && response.headers.get('content-type')?.includes('text/html')) {
-    return withSecurityHeaders(new HTMLRewriter()
-      .on('a[href]:not([data-language-switch])', { element(element) {
-        const href = element.getAttribute('href');
-        if (href) element.setAttribute('href', localizedHref(href, 'zh-CN'));
-      } })
-      .on('form[method="GET"][action], form[method="get"][action]', { element(element) {
-        const action = element.getAttribute('action');
-        if (action) element.setAttribute('action', localizedHref(action, 'zh-CN'));
-      } })
-      .transform(response), noindex);
-  }
   return withSecurityHeaders(response, noindex);
 });

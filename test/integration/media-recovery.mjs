@@ -119,7 +119,7 @@ try {
   const proven=await(await get('/admin/media?origin=legacy_import')).text();
   assert.match(proven,/Unexpected name\.webp/);
   assert.doesNotMatch(proven,/import-journal\.webp/);
-  for (const path of ['/','/zh','/about','/zh/about','/products/gallery-jersey']) {
+  for (const path of ['/','/about','/products/gallery-jersey']) {
     const response=await get(path);
     assert.equal(response.status,200,path);
     const html=await response.text();
