@@ -38,6 +38,8 @@ describe('search platform evidence', () => {
     expect(state.label).toBe('授权失效');
     expect(state.historicalData?.metrics).toHaveLength(1);
     expect(searchErrorClass(403)).toBe('访问被拒绝');
+    expect(searchErrorClass(401,'google_invalid_client')).toBe('授权配置错误');
+    expect(searchErrorClass(400,'google_invalid_grant')).toBe('授权失效');
     expect(searchErrorClass(429)).toContain('限额');
     expect(searchErrorClass(503,'provider_unreachable')).toContain('网络');
   });
@@ -49,9 +51,30 @@ describe('search platform evidence', () => {
       {Date:'2026-11-12',Query:'kit',Clicks:1,Impressions:10,AvgImpressionPosition:5},
       {Date:'2026-11-14',Query:'excluded',Clicks:2,Impressions:20},
     ],{method:'GetQueryStats'},200,'bing');
-    const view = performanceView([traffic,query],'2026-11-12','2026-11-13');
+    const view = performanceView('bing',[traffic,query],'2026-11-12','2026-11-13');
     expect(view.summary).toEqual({clicks:3,impressions:30,ctr:0.1,position:null});
     expect(view.queries?.metrics.map(row => row.keys)).toEqual([['kit']]);
-    expect(performanceView([traffic],'2026-11-12','2026-11-14').summary).toBeNull();
+    expect(performanceView('bing',[traffic],'2026-11-12','2026-11-14').summary).toBeNull();
+  });
+  it('keeps providers isolated even when both are in the same evidence list', () => {
+    const google = evidence('metrics',{rows:[metric]},{...criteria,dimensions:[]});
+    const bing = evidence('bing-api',[],{method:'GetRankAndTrafficStats'},200,'bing');
+    const rows = [google,bing];
+    expect(performanceView('google',rows,'2026-11-12','2026-11-13').summary?.position).toBe(8);
+    const view = performanceView('bing',rows,'2026-11-12','2026-11-13');
+    expect(view.summary).toBeNull();
+    expect(view.total?.state).toBe('接口成功，暂无记录');
+    expect(searchPlatformStatus('bing',connection,rows).historicalData).toBeUndefined();
+  });
+  it('shows current inspection errors without substituting historical success for the same URL', () => {
+    const request = {inspectionUrl:metric.keys[0],credentialGeneration:'current'};
+    const failed = evidence('inspection',null,request,403);
+    const previous = evidence('inspection',{coverageState:'Submitted and indexed'},request);
+    const empty = evidence('metrics',{rows:[]},criteria);
+    const legacy = evidence('metrics',{rows:[metric]},{dimensions:['page']});
+    const state = searchPlatformStatus('google',connection,[failed,previous,empty,legacy]);
+    expect(state.index).toEqual([expect.objectContaining({state:'访问被拒绝'})]);
+    expect(state.search?.state).toBe('接口成功，暂无记录');
+    expect(state.historicalData?.metrics).toHaveLength(1);
   });
 });

@@ -23,7 +23,8 @@ const fixtureProvider = 'export default { async fetch(request) {' +
     'if (method === "GetRankAndTrafficStats") return Response.json({d:[{Date:"2026-11-24",Clicks:0,Impressions:0},{Date:"2026-11-25",Clicks:2,Impressions:20}]});' +
     'if (method === "GetQueryStats") return Response.json({d:[{Date:"2026-11-25",Clicks:2,Impressions:20,Query:"football kit",AvgImpressionPosition:4}]});' +
     'if (method === "GetPageStats") return Response.json({d:[]});' +
-    'if (method === "GetUrlInfo") return Response.json({d:{IsIndexed:true, Echo:url.href}});' +
+    'if (method === "GetFeeds") return Response.json({d:[{Url:"https://www.fxfsource.com/sitemap.xml",Status:"Success",UrlCount:108}]});' +
+    'if (method === "GetUrlInfo") return Response.json({d:{Url:url.searchParams.get("url"),HttpStatus:0, Echo:url.href}});' +
   '}' +
   'if(url.origin === "https://api.cloudflare.com" && request.headers.get("authorization") === "Bearer fixture-logs-private") {' +
     'const body = await request.json();' +
@@ -32,7 +33,11 @@ const fixtureProvider = 'export default { async fetch(request) {' +
   '}' +
   'if(url.origin === "https://www.googleapis.com" && request.headers.get("authorization") === "Bearer fixture-access") {' +
     'if(url.pathname.endsWith("/searchAnalytics/query")) return Response.json({rows:[{clicks:1,impressions:2,ctr:0.5,position:3}]});' +
+    'if(url.pathname.endsWith("/sitemaps")) return Response.json({sitemap:[{path:"https://www.fxfsource.com/sitemap.xml",isPending:false,errors:"0",warnings:"0"}]});' +
     'return Response.json({siteUrl:"sc-domain:fxfsource.com",permissionLevel:"siteOwner"});' +
+  '}' +
+  'if(url.origin === "https://searchconsole.googleapis.com" && request.headers.get("authorization") === "Bearer fixture-access") {' +
+    'const body = await request.json(); return Response.json({inspectionResult:{indexStatusResult:{coverageState:"Submitted and indexed",googleCanonical:body.inspectionUrl,userCanonical:body.inspectionUrl}}});' +
   '}' +
   'return new Response(null,{status:502});' +
 '} };';
@@ -125,6 +130,13 @@ try {
   const googleState = await (await get(dashboard+'?view=google',authenticated)).text();
   assert.match(googleState,/网站资源已验证/);
   assert.match(googleState,/已取得真实搜索数据/);
+  await post('google-inspect',{view:'google',url:'https://www.fxfsource.com/collections/national-teams/'});
+  await post('process-next');
+  await post('google-sitemaps',{view:'google'});
+  await post('process-next');
+  const googleDashboard = await (await get(dashboard+'?view=google',authenticated)).text();
+  assert.match(googleDashboard,/Submitted and indexed/);
+  assert.match(googleDashboard,/已处理 · 错误 0/);
   assert.match((await post('google-increment',{view:'google'})).headers.get('location'),/notice=queued/);
   assert.match((await post('google-increment',{view:'google'})).headers.get('location'),/no_new_google_window/);
   assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM search_intelligence_jobs WHERE provider='google' AND state='pending'").first('n'),7);
@@ -151,6 +163,8 @@ try {
   assert.match(bingDashboard,/网站资源已验证/);
   assert.match(bingDashboard,/football kit/);
   assert.match(bingDashboard,/10\.00%/);
+  assert.match(bingDashboard,/接口成功，暂无记录/);
+  assert.doesNotMatch(bingDashboard,/平均排名/);
   assert.doesNotMatch(bingDashboard,/fixture-bing-private/);
   assert.match((await post('bing-submit',{view:'bing',url:'https://www.fxfsource.com/products/fixture-jersey',confirm:'on'})).headers.get('location'),/bing_submission_disabled/);
   await post('bing-sync',{view:'bing',method:'GetRankAndTrafficStats'});
@@ -159,8 +173,13 @@ try {
   await post('process-next');
   const inspected = await db.prepare("SELECT id FROM search_intelligence_evidence WHERE kind='bing-api' AND json_extract(request_json,'$.method')='GetUrlInfo'").first('id');
   const bingExport = await (await get(api + 'export?id=' + inspected,authenticated)).text();
-  assert.match(bingExport,/IsIndexed/);
+  assert.equal(JSON.parse(bingExport).result.HttpStatus,0);
   assert.doesNotMatch(bingExport,/fixture-bing-private/);
+  await post('bing-sync',{view:'bing',method:'GetFeeds'});
+  await post('process-next');
+  const bingDetails = await (await get(dashboard+'?view=bing',authenticated)).text();
+  assert.match(bingDetails,/Bing 报告的 HTTP 状态 未取得（Bing 原值 0）/);
+  assert.match(bingDetails,/Success · 最近读取 未返回 · URL 数 108/);
 
   assert.equal((await send(api + 'cloudflare-crawlers',{})).status,401);
   assert.match((await post('cloudflare-crawlers',{view:'crawlers'})).headers.get('location'),/notice=queued/);
