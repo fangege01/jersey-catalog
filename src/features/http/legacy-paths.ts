@@ -45,14 +45,13 @@ export const businessPageSlashAliases = new Map([
 // The Cloudflare expression consistency test uses these path families.
 export const legacyRedirectPrefixes = [
   '/product/', '/products/', '/category/', '/categories/', '/collections/',
-  '/zh/products/', '/zh-cn/products/',
-  '/zh/category/', '/zh/categories/', '/zh/collections/',
+  '/zh/', '/zh-cn/',
   '/en/', '/es/', '/pt/', '/fr/', '/de/', '/it/', '/ru/', '/ar/',
   '/vi/', '/th/', '/id/',
 ] as const;
 
 export const legacyRedirectExactPaths = [
-  '/', '/custom', '/ready-stock', '/ready-stock.html', '/privacy', '/privacy.html',
+  '/', '/custom', '/ready-stock', '/ready-stock.html', '/privacy', '/privacy.html', '/zh', '/zh-cn',
   ...archivedPages.keys(),
 ];
 

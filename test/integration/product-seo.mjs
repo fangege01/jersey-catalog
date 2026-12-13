@@ -111,8 +111,6 @@ try {
   for (const [route, kind, expected] of [
     ['/products', 'catalog', ['How to request a bulk jersey quote', 'Product links:', 'Quantity per style:', 'Size Breakdown:']],
     ['/pages/custom', 'custom', ['Custom soccer jersey orders for clubs and teams', 'Club or team:', 'Team Order Quantity:', 'Custom Names & Numbers:', 'Sponsor Logo:']],
-    ['/zh/products', 'catalog', ['如何询问球衣批发报价', '商品链接：', '尺码分布：']],
-    ['/zh/pages/custom', 'custom', ['俱乐部与球队球衣定制', '队服总件数：', '赞助商标志：']],
   ]) {
     const result = await read(route);
     assert.equal(result.status, 200, route);
@@ -127,14 +125,18 @@ try {
     for (const label of expected.slice(1)) assert.ok(message.includes(label), route);
     const canonical = site + (kind === 'catalog' ? '/products' : '/pages/custom');
     assert.ok(message.endsWith(canonical), route);
-    if (route.startsWith('/zh/')) assert.match(html, /<meta name="robots" content="noindex"/);
     if (kind === 'custom') assert.match(html, /Custom Teamwear fixture\./);
   }
   const filteredCatalog = await (await read('/products?sort=price')).text();
   assert.doesNotMatch(filteredCatalog, /data-procurement-guide="catalog"/);
   assert.match(home.match(/href="\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /9\.00[\s\S]*?USD \/ pc[\s\S]*?200\+ pcs/);
-  const chineseHome = await (await read('/zh')).text();
-  assert.match(chineseHome.match(/href="\/zh\/products\/argentina-home-2026" class="card-link"[^]*?<\/li>/)?.[0] ?? '', /9\.00[\s\S]*?USD \/ 件[\s\S]*?200\+ 件/);
+  assert.doesNotMatch(home, /data-language-switch|data-mobile-language|hreflang="zh|href="\/zh(?:-cn)?(?:\/|")/);
+  for (const [source, target] of [['/zh', '/'], ['/zh/products', '/products'], ['/zh/pages/custom', '/pages/custom']]) {
+    const response = await read(source);
+    assert.equal(response.status, 301, source);
+    assert.equal(response.headers.get('location'), site + target);
+    await response.body?.cancel();
+  }
   const gallery = async () => (await db.prepare('SELECT * FROM product_images WHERE product_id=? ORDER BY position')
     .bind(row.id).all()).results;
   const [initial] = await gallery();
@@ -200,14 +202,12 @@ try {
   await db.prepare(`INSERT INTO storefront_translations (locale, entity, public_id, title, slug, publication_json, revision)
     VALUES ('zh-CN', 'product', ?, ?, 'seo-geo-zh-fixture', ?, 1)`).bind(row.public_id, zhName, translation).run();
   const chinese = await read(zhDetail);
-  assert.equal(chinese.status, 200);
-  const chineseHtml = await chinese.text();
-  noStockClaim(chineseHtml);
-  assert.match(chineseHtml, /<h1[^>]*>阿根廷主场球衣<\/h1>/);
-  assert.match(chineseHtml, /name="robots" content="noindex/);
-  checkWhatsApp(chineseHtml, zhName, site + zhDetail, '采购信息（选填）：', [
-    '采购数量：', '尺码分布：', '姓名和号码定制：', '赞助商标志：', '目的地国家：', '邮政编码：',
-  ]);
+  assert.equal(chinese.status, 301);
+  assert.equal(chinese.headers.get('location'), site + detail);
+  await chinese.body?.cancel();
+  const savedChinese = await db.prepare("SELECT title, revision FROM storefront_translations WHERE entity='product' AND public_id=?")
+    .bind(row.public_id).first();
+  assert.deepEqual(savedChinese, { title: zhName, revision: 1 });
   await db.prepare("DELETE FROM storefront_translations WHERE entity='product' AND public_id=?").bind(row.public_id).run();
   assert.match(quoteLinks, /quote-icon-whatsapp[\s\S]*quote-icon-email/);
   assert.doesNotMatch(html, /Ask about quantities, available sizes, or delivery\./);
