@@ -4,6 +4,7 @@ import { setSecret } from '../../../../features/secrets/store';
 import { aiPlatforms, dateWindow, fxfUrl, googleDimensions, platforms, publicUrl, recordKinds, SearchError, site, starterPrompts, stringField, summarizeAnswer, type Platform } from '../../../../features/search-intelligence/domain';
 import { connection, connectionSecret, disconnect, enqueue, getEvidence, imports, records, saveRecord, storeConnection } from '../../../../features/search-intelligence/db';
 import { competitorSnapshot, importBrowserAudit, importCrawlerCsv, importSearchCsv, quoteCsv } from '../../../../features/search-intelligence/analysis';
+import { redactSearchExport, searchEvidenceCsv } from '../../../../features/search-intelligence/export';
 import { readLimited } from '../../../../features/search-intelligence/http';
 import { bingData, bingMethods, bingSubmissionTarget, connectGoogle, googleAuthUrl, revokeGoogle } from '../../../../features/search-intelligence/providers';
 import { googleClient, processJob, queueGoogleIncrement, queueGoogleWindow } from '../../../../features/search-intelligence/jobs';
@@ -56,14 +57,18 @@ export const GET: APIRoute = async ({ params, url, cookies, locals }) => {
   if (params.action !== 'export' || !validId(id)) return new Response(null, { status: 404, headers: noStore });
   const row = await getEvidence(env.DB, id);
   if (!row) return new Response(null, { status: 404, headers: noStore });
+  const searchProvider = row.source === 'google' || row.source === 'bing';
+  const safe = (value: unknown) => searchProvider ? redactSearchExport(value) : value;
+  const evidenceResult = JSON.parse(row.result_json ?? 'null');
   const metadata = {
     id: row.id, source: row.source, kind: row.kind, start: row.window_start, end: row.window_end,
-    request: JSON.parse(row.request_json), response: JSON.parse(row.response_json ?? 'null'),
-    result: JSON.parse(row.result_json ?? 'null'), status: row.status, recordedAt: new Date(row.recorded_at * 1000).toISOString(),
+    request: safe(JSON.parse(row.request_json)), response: safe(JSON.parse(row.response_json ?? 'null')),
+    result: safe(evidenceResult), status: row.status, recordedAt: new Date(row.recorded_at * 1000).toISOString(),
   };
   const csv = url.searchParams.get('format') === 'csv';
   const csvBody = () => {
-    const value = metadata.result;
+    if (searchProvider) return searchEvidenceCsv(metadata);
+    const value = evidenceResult;
     if (row.kind === 'report-snapshot' && value?.search) {
       const rows = [
         ...(value.rows ?? []).map((item: object) => ({ section: 'evidence', ...item })),
