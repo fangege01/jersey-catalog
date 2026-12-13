@@ -38,6 +38,8 @@ describe('search platform evidence', () => {
     expect(state.label).toBe('授权失效');
     expect(state.historicalData?.metrics).toHaveLength(1);
     expect(searchErrorClass(403)).toBe('访问被拒绝');
+    expect(searchErrorClass(401,'google_invalid_client')).toBe('授权配置错误');
+    expect(searchErrorClass(400,'google_invalid_grant')).toBe('授权失效');
     expect(searchErrorClass(429)).toContain('限额');
     expect(searchErrorClass(503,'provider_unreachable')).toContain('网络');
   });

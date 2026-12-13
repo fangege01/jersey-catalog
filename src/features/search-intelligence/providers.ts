@@ -83,7 +83,7 @@ export async function googleData(client: GoogleClient, refresh: string, kind: st
     const response = await requestJson('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', {
       method: 'POST', headers: { ...auth, ...jsonHeaders }, body: JSON.stringify(request),
     }, fetcher, request);
-    const result = response.raw.inspectionResult?.indexStatusResult;
+    const result = response.raw?.inspectionResult?.indexStatusResult;
     if (!result || typeof result !== 'object' || Array.isArray(result)
       || ![result.verdict,result.coverageState,result.lastCrawlTime].some(value => typeof value === 'string')) {
       throw new SearchError(502, 'missing_inspection_result', request);

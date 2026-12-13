@@ -18,6 +18,8 @@ const generation = status.config.generation;
 const basis = (entry: NonNullable<typeof status.sitemap>) =>
   generation && entry.request.credentialGeneration === generation ? '当前凭据采集' : '历史记录';
 const field = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : '未返回';
+const bingRecordedHttp = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599
+  ? String(value) : value === 0 ? '未取得（Bing 原值 0）' : '未返回';
 const sitemaps = Array.isArray(status.sitemap?.result) ? status.sitemap.result.slice(0,10) : [];
 const max = Math.max(1,...(data?.trend ?? []).map(row => row.impressions));
 ---
@@ -60,7 +62,9 @@ const max = Math.max(1,...(data?.trend ?? []).map(row => row.impressions));
       <span>{day.impressions} 曝光 / {day.clicks} 点击</span></li>)}</ul></>}
     {[{label:'关键词',entry:data.queries},{label:'落地页',entry:data.pages}].map(({label, entry}) => {
       if (!entry) return null;
-      return <div><h3>{label}</h3><p>{basis(entry)} · <a href={evidence(entry.id)}>{entry.method} · {timestamp(entry.at)}</a></p>
+      return <div><h3>{label}</h3><p>{basis(entry)}{platform === 'google' && (entry.request.dataState === 'all'
+        ? ' · 可能含未定稿数据' : entry.request.dataState === 'final' ? ' · 已定稿' : ' · 定稿状态未记录')}
+        {' · '}<a href={evidence(entry.id)}>{entry.method} · {timestamp(entry.at)}</a></p>
         {entry.metrics.length === 0 ? <p>接口成功，暂无记录。</p> : <div class="table-wrap"><table><thead><tr><th>关键词或页面</th><th>日期</th><th>曝光</th><th>点击</th><th>CTR</th>{platform === 'google' && <th>平均排名</th>}</tr></thead>
           <tbody>{entry.metrics.map(row => <tr><td>{row.keys.join(' · ')}</td><td>{row.date ?? '窗口汇总'}</td>
             <td>{row.impressions}</td><td>{row.clicks}</td><td>{row.ctr === null ? '—' : (row.ctr*100).toFixed(2)+'%'}</td>{platform === 'google' && <td>{row.position ?? '—'}</td>}</tr>)}</tbody></table></div>}
@@ -71,8 +75,9 @@ const max = Math.max(1,...(data?.trend ?? []).map(row => row.impressions));
       <strong>{field(entry.request.inspectionUrl ?? entry.request.url)}</strong> · {basis(entry)} · <a href={evidence(entry.id)}>{timestamp(entry.at)}</a>
       {!entry.ok ? <p>{entry.state}（{entry.status}）</p> : platform === 'google'
         ? <p>{field(entry.result?.coverageState)} · 最近抓取 {field(entry.result?.lastCrawlTime)}<br/>
+          Google 索引判定 {field(entry.result?.verdict)} · 抓取结果 {field(entry.result?.pageFetchState)}<br/>
           Google 规范 URL {field(entry.result?.googleCanonical)}<br/>声明规范 URL {field(entry.result?.userCanonical)}</p>
-        : <p>最近抓取 {field(bingDate(entry.result?.LastCrawledDate))} · Bing 报告的 HTTP 状态 {field(entry.result?.HttpStatus)}</p>}
+        : <p>最近抓取 {field(bingDate(entry.result?.LastCrawledDate))} · Bing 报告的 HTTP 状态 {bingRecordedHttp(entry.result?.HttpStatus)}</p>}
     </li>)}</ul> : <p>尚未取得平台 URL 检查结果。</p>}
     <h3>Sitemap 处理状态</h3>
     {status.sitemap ? <><p>{basis(status.sitemap)} · <a href={evidence(status.sitemap.id)}>{timestamp(status.sitemap.at)}</a> · {status.sitemap.state}</p>

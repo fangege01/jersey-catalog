@@ -24,7 +24,7 @@ const fixtureProvider = 'export default { async fetch(request) {' +
     'if (method === "GetQueryStats") return Response.json({d:[{Date:"2026-11-25",Clicks:2,Impressions:20,Query:"football kit",AvgImpressionPosition:4}]});' +
     'if (method === "GetPageStats") return Response.json({d:[]});' +
     'if (method === "GetFeeds") return Response.json({d:[{Url:"https://www.fxfsource.com/sitemap.xml",Status:"Success",UrlCount:108}]});' +
-    'if (method === "GetUrlInfo") return Response.json({d:{Url:url.searchParams.get("url"),HttpStatus:200, Echo:url.href}});' +
+    'if (method === "GetUrlInfo") return Response.json({d:{Url:url.searchParams.get("url"),HttpStatus:0, Echo:url.href}});' +
   '}' +
   'if(url.origin === "https://api.cloudflare.com" && request.headers.get("authorization") === "Bearer fixture-logs-private") {' +
     'const body = await request.json();' +
@@ -173,12 +173,12 @@ try {
   await post('process-next');
   const inspected = await db.prepare("SELECT id FROM search_intelligence_evidence WHERE kind='bing-api' AND json_extract(request_json,'$.method')='GetUrlInfo'").first('id');
   const bingExport = await (await get(api + 'export?id=' + inspected,authenticated)).text();
-  assert.equal(JSON.parse(bingExport).result.HttpStatus,200);
+  assert.equal(JSON.parse(bingExport).result.HttpStatus,0);
   assert.doesNotMatch(bingExport,/fixture-bing-private/);
   await post('bing-sync',{view:'bing',method:'GetFeeds'});
   await post('process-next');
   const bingDetails = await (await get(dashboard+'?view=bing',authenticated)).text();
-  assert.match(bingDetails,/Bing 报告的 HTTP 状态 200/);
+  assert.match(bingDetails,/Bing 报告的 HTTP 状态 未取得（Bing 原值 0）/);
   assert.match(bingDetails,/Success · 最近读取 未返回 · URL 数 108/);
 
   assert.equal((await send(api + 'cloudflare-crawlers',{})).status,401);

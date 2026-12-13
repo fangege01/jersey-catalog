@@ -15,8 +15,8 @@ function parse(value: string | null) {
 
 export function searchErrorClass(status: number, code?: string) {
   if (code === 'credential_unreadable') return '凭据无法解密';
-  if (code === 'google_invalid_grant' || status === 401) return '授权失效';
   if (code === 'google_invalid_client' || code === 'google_invalid_scope') return '授权配置错误';
+  if (code === 'google_invalid_grant' || status === 401) return '授权失效';
   if (status === 403) return '访问被拒绝';
   if (status === 429) return '暂时不可用 · 限额';
   if (code === 'provider_unreachable') return '暂时不可用 · 网络';
