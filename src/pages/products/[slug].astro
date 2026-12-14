@@ -6,6 +6,7 @@ import { loadProductDetail } from '../../features/storefront/productDetail';
 import { getConfig } from '../../config';
 import { display, isIndexableStorefrontLocale, localizedHref } from '../../features/i18n/locale';
 import Breadcrumb from '../../features/categories/Breadcrumb.astro';
+import { procurementArticles, procurementArticlesEnabled } from '../../features/site-content/procurementArticles';
 import { isWholesalePrice } from '../../features/products/wholesale';
 import { publicOrigin } from '../../features/http/origin';
 import { addCacheTags, productCacheTags } from '../../features/cache/tags';
@@ -64,6 +65,7 @@ if (loaded.status === 'not_found') {
 }
 
 const { model, purchase, seo } = loaded;
+const buyingGuide = procurementArticlesEnabled() && Object.values(procurementArticles).find(guide => guide.examples.includes(slug));
 const locale = Astro.locals.storeLocale ?? 'en';
 const indexable = isIndexableStorefrontLocale(locale);
 if (indexable && model.wholesale && !isWholesalePrice(model.priceCents)) {
@@ -88,6 +90,9 @@ if (loaded.backfillRelated) {
     <Breadcrumb links={crumbs} {locale} origin={publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN)} />
   </div>
   <ProductDetail model={model} purchase={purchase} />
+  {buyingGuide && <aside class="mx-auto mb-6 w-full max-w-[75rem] px-4 text-sm sm:px-6">
+    <a class="underline" href={buyingGuide.path}>{buyingGuide.title}</a>
+  </aside>}
 
   {indexable && <script is:inline type="application/ld+json" set:html={seo.jsonLd} />}
 

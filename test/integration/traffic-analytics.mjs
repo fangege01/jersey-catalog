@@ -141,6 +141,15 @@ try {
   for (const label of ['访问会话', '独立访客 UV', '页面浏览 PV', '渠道汇总', 'AI 引荐平台',
     'ChatGPT', 'Claude', 'Other AI', 'Google', 'Bing', 'WhatsApp 点击']) assert.ok(html.includes(label), label);
   console.log('Traffic dashboard: signed-in SSR page and private cache policy passed.');
+
+  const guide = '/guides/how-to-order-wholesale-football-jerseys-in-bulk';
+  const guideClick = event({ path: guide, landing: guide, event: 'whatsapp' });
+  assert.equal((await post(guideClick)).status, 204);
+  assert.deepEqual(await db.prepare('SELECT kind,path,landing_path FROM traffic_events WHERE id=?').bind(guideClick.id).first(),
+    { kind: 'whatsapp_click', path: guide, landing_path: guide });
+  assert.equal((await post(event({ path: guide, landing: guide, consent: false }))).status, 400);
+  assert.equal((await post(event({ path: '/guides/not-published' }))).status, 400);
+  console.log('Guide traffic: saved a consented WhatsApp click and rejected unconsented and unknown guide events.');
 } finally {
   await mf.dispose();
 }

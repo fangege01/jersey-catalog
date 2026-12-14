@@ -13,6 +13,7 @@ export type Channel = keyof typeof channels;
 export type EventKind = 'page_view' | 'product_view' | 'whatsapp_click';
 
 import { isInformationPath } from '../site-content/copy';
+import { isProcurementPath } from '../site-content/procurementPaths';
 
 export function isTrafficPath(path: string): boolean {
   return path.length <= 150 && (
@@ -23,6 +24,10 @@ export function isTrafficPath(path: string): boolean {
 
 export function isProductPath(path: string): boolean {
   return path.startsWith('/products/') && path !== '/products/';
+}
+
+export function isAnalyticsPath(path: string): boolean {
+  return isTrafficPath(path) || isProcurementPath(path);
 }
 
 // Keep campaign labels only. Do not persist full query strings or identifiers in click URLs.

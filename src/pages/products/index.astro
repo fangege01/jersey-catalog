@@ -10,9 +10,8 @@ import { listPublicCategories } from '../../features/categories/db';
 import { collectionQuery, loadCollectionProducts } from '../../features/categories/collections';
 import { queryHref } from '../../pagination';
 import { addCacheTags, productCacheTags } from '../../features/cache/tags';
-import { getConfig } from '../../config';
-import { FXF_BRAND } from '../../features/site-content/brand';
 import ProcurementGuide from '../../features/site-content/ProcurementGuide.astro';
+import { procurementArticlesEnabled } from '../../features/site-content/procurementArticles';
 
 /**
  * The catalog's own URL.
@@ -42,8 +41,7 @@ const [catalog, categories] = await Promise.all([
 if (teal && catalog && query.page > catalog.totalPages) return new Response('Not found', { status: 404 });
 if (catalog) addCacheTags(Astro.response.headers, productCacheTags(catalog.products.map((product) => product.public_id)));
 if (teal && query.facetView) Astro.response.headers.set('cache-control', 'private, no-store');
-const config = getConfig();
-const showGuide = !query.facetView && query.page === 1 && config.storeName === FXF_BRAND && config.features.catalogOnly;
+const showGuide = !query.facetView && query.page === 1 && procurementArticlesEnabled();
 ---
 
 <Layout title={copy?.seoTitle ?? title} exactTitle={!!copy} description={copy?.seoDescription} canonical={canonical}

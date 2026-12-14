@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { checkRateLimit } from '../../features/auth/rateLimit';
-import { attribution, deviceInfo, isAutomatedTraffic, isProductPath, isTrafficPath, trafficLabel, TRACKING_PATH } from '../../features/analytics/events';
+import { attribution, deviceInfo, isAnalyticsPath, isAutomatedTraffic, isProductPath, trafficLabel, TRACKING_PATH } from '../../features/analytics/events';
 
 export const prerender = false;
 
@@ -47,8 +47,8 @@ export const POST: APIRoute = async ({ request, url }) => {
   } catch {
     return status(400);
   }
-  if (!data || data.consent !== true || typeof data.path !== 'string' || !isTrafficPath(data.path) ||
-      typeof data.landing !== 'string' || !isTrafficPath(data.landing) ||
+  if (!data || data.consent !== true || typeof data.path !== 'string' || !isAnalyticsPath(data.path) ||
+      typeof data.landing !== 'string' || !isAnalyticsPath(data.landing) ||
       (data.event !== 'view' && data.event !== 'whatsapp') ||
       typeof data.id !== 'string' || !idPattern.test(data.id) ||
       typeof data.visitor !== 'string' || !idPattern.test(data.visitor) ||

@@ -1,26 +1,31 @@
 ---
 import { display, localizedHref } from '../i18n/locale';
 import { whatsappInquiryUrl } from '../storefront/catalogMode';
+import { procurementArticles } from './procurementArticles';
 
 interface Props {
-  kind: 'catalog' | 'custom';
+  kind: 'catalog' | 'collection' | 'custom';
   canonical: string;
 }
 
 const { kind, canonical } = Astro.props;
 const locale = Astro.locals.storeLocale ?? 'en';
 const t = (en: string, zh: string) => display(locale, en, zh);
-const catalog = kind === 'catalog';
-const heading = catalog
+const catalog = kind !== 'custom';
+const heading = kind === 'collection' ? 'Request a mixed-size quote' : catalog
   ? t('How to request a bulk jersey quote', '如何询问球衣批发报价')
   : t('Custom soccer jersey orders for clubs and teams', '俱乐部与球队球衣定制');
-const steps = catalog ? [
-  t('Use the team, season and product filters to shortlist jerseys. Open each product page to check its photos and quantity-based prices.', '按球队、赛季和商品类型筛选，进入商品页查看图片及各数量档报价。'),
-  t('Copy the product links. List the quantity and size breakdown for each style, including mixed sizes, and tell us the destination country and postal code.', '复制商品链接，逐款列出数量和混码分布，并注明目的地国家及邮编。'),
+const steps = kind === 'collection' ? [
+  'Open the listings you want quoted and note the team, season and version shown on each page.',
+  'List each style separately with quantities by size. Ask about garment measurements when comparing versions.',
+  'Send the list and your destination country and postal code to FXF on WhatsApp.',
+] : catalog ? [
+  t('Shortlist styles by team, season or product type. Check each listing for its photos, version and quantity-based prices.', '按球队、赛季和商品类型筛选，进入商品页查看图片及各数量档报价。'),
+  t('Make one line per style with the product link, quantities by size and any printing requirements. Add the destination country and postal code.', '复制商品链接，逐款列出数量和混码分布，并注明目的地国家及邮编。'),
   t('Send your list on WhatsApp. FXF will confirm availability, the quote and shipping options for your order.', '通过 WhatsApp 发送清单，由 FXF 确认可供情况、报价和运输选项。'),
 ] : [
-  t('Share your club or team name, preferred colors and design references. Include the team crest and sponsor logo artwork and show where they should go.', '提供俱乐部或球队名称、配色和设计参考，并附上队徽、赞助商标志文件及标志位置。'),
-  t('Include the team order quantity, the size breakdown and any custom names and numbers. If player details are still being collected, send the totals you know.', '说明队服总数量、尺码分布及需要定制的姓名与号码。名单未定时，可以先提供已知数量。'),
+  t('Share your team colors, design references and preferred print placement. Provide artwork you have permission to use.', '提供球队配色、设计参考及印制位置，并附上有权使用的图案。'),
+  t('Send quantities by size and separate plain shirts from printed ones. Share the final names and numbers once the garment and print options are confirmed.', '按尺码提供数量，区分空白与印制球衣。确认衣款与印制方案后，再发送最终姓名与号码。'),
   t('Confirm the design and specification with FXF. Ask about artwork approval, sample options and timing for your order before confirming the quote.', '与 FXF 核对设计和规格，并在确认报价前询问设计确认、打样选择和本单时间安排。'),
 ];
 
@@ -29,7 +34,7 @@ const quote = whatsapp ? new URL(whatsapp) : null;
 if (quote) {
   const lines = catalog ? [
     t('Hello FXF, I would like a wholesale jersey quote.', '你好 FXF，我想询问球衣批发报价。'),
-    t('Product links:', '商品链接：'), t('Quantity per style:', '每款数量：'),
+    t('Product links:', '商品链接：'), t('Quantity per style:', '每款数量：'), t('Customization, if needed:', '定制要求（选填）：'),
   ] : [
     t('Hello FXF, I would like a custom team jersey quote.', '你好 FXF，我想询问球队定制报价。'),
     t('Club or team:', '俱乐部或球队：'), t('Team Order Quantity:', '队服总件数：'),
@@ -53,6 +58,10 @@ if (quote) {
     <a href={localizedHref(catalog ? '/pages/custom' : '/factory', locale)}>
       {catalog ? t('Custom jerseys for clubs and teams', '俱乐部与球队球衣定制') : t('Supply and quality', '供货与质量')}
     </a>
+    {catalog ? <>
+      <a href={procurementArticles.bulk.path}>Bulk ordering guide</a>
+      {kind === 'catalog' && <a href={procurementArticles.supplier.path}>Compare jersey suppliers</a>}
+    </> : <a href={procurementArticles.sizing.path}>Prepare a team size breakdown</a>}
   </div>
 </section>
 <style>

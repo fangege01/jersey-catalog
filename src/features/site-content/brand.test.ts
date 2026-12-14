@@ -28,4 +28,14 @@ describe('FXF public brand', () => {
     expect(html).toContain('src="/images/FXFSource/photo.webp"');
     expect(html).toContain('alt="FXF photo"');
   });
+
+  it('updates the known English catalog introduction while keeping merchant edits and Chinese copy', () => {
+    const oldIntro = 'Explore our soccer jersey collection for individual purchases, team orders and wholesale sourcing. Browse available styles, compare product details and discover customization options.';
+    expect(readSiteCopy({ 'site_content:products:en': JSON.stringify({ intro: oldIntro }) }, 'products', 'en').intro)
+      .toContain('shortlist the exact listings');
+    const edited = { 'site_content:products:en': '{"intro":"Updated wholesale catalog copy."}',
+      'site_content:products:zh-CN': '{"intro":"自定义商品介绍。"}' };
+    expect(readSiteCopy(edited, 'products', 'en').intro).toBe('Updated wholesale catalog copy.');
+    expect(readSiteCopy(edited, 'products', 'zh-CN').intro).toBe('自定义商品介绍。');
+  });
 });

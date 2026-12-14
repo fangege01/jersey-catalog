@@ -17,6 +17,10 @@ function orderFlowCopy(label: string, en: string, zh: string, max: number, legac
   return { label, en, zh, max, orderFlowLegacyDefaults: legacyDefaults };
 }
 
+function procurementCopy(label: string, en: string, zh: string, max: number, previous: string) {
+  return { label, en, zh, max, previousEnglishProcurementCopy: previous };
+}
+
 export const siteSections = {
   global: {
     label: "菜单与页脚", url: "/",
@@ -33,11 +37,11 @@ export const siteSections = {
     label: "首页", url: "/", image: "首页首屏图",
     fields: {
       seoTitle: { label: "SEO 标题", en: "Football Jerseys for Retail, Teams and Wholesale", zh: "足球球衣 · 零售、球队与批量采购", max: 120 },
-      seoDescription: { label: "SEO 描述", en: "Browse football jerseys for individuals, teams, and wholesale orders. Request a quote on WhatsApp.", zh: "浏览足球球衣，咨询个人购买、球队采购、批量报价和定制。", max: 160 },
+      seoDescription: procurementCopy("SEO 描述", "Browse football jerseys for retailers, clubs and teams. Compare quantity prices and send your size mix or custom teamwear brief to FXF on WhatsApp.", "浏览足球球衣，咨询个人购买、球队采购、批量报价和定制。", 160, "Browse football jerseys for individuals, teams, and wholesale orders. Request a quote on WhatsApp."),
       eyebrow: { label: "首屏小标题", en: "FXF Teamwear", zh: "足球球衣", max: 120 },
       heroTitle: { label: "首屏标题上行", en: "Soccer Jerseys", zh: "为个人与球队", max: 120 },
       heroAccent: { label: "首屏标题下行", en: "for Players & Teams", zh: "挑选足球球衣", max: 120 },
-      heroIntro: { label: "首屏介绍", en: "Shop for yourself or outfit your club. Add custom names, numbers, and team logos, or request a quote for a bulk order.", zh: "浏览个人购买、球队用服和批量采购款式，告诉我们你需要的款式与尺码。", max: 600 },
+      heroIntro: procurementCopy("首屏介绍", "FXF supplies football jerseys for retailers, clubs and group buyers. Browse styles and quantity prices, or send a custom teamwear brief. Share product links, quantities by size and your destination on WhatsApp for a quote.", "浏览个人购买、球队用服和批量采购款式，告诉我们你需要的款式与尺码。", 600, "Football jerseys for individuals, clubs, retailers and wholesale buyers. Flexible order quantities, custom printing and international shipping to support your business needs."),
       heroAlt: { label: "首屏图片 Alt", en: "Teal and white football jersey design samples", zh: "青绿与白色足球球衣设计样品", max: 120 },
       browseCta: { label: "浏览按钮", en: "Browse jerseys", zh: "浏览球衣", max: 120 },
       quoteCta: { label: "询价按钮", en: "Ask on WhatsApp", zh: "WhatsApp 询价", max: 120 },
@@ -116,9 +120,9 @@ export const siteSections = {
     label: "产品目录", url: "/products",
     fields: {
       title: { label: "目录标题", en: "Football jersey catalog", zh: "足球球衣目录", max: 120 },
-      intro: { label: "目录简介", en: "Browse jersey collections, photos, and specifications.", zh: "浏览球衣款式和分类，进入详情查看图片与规格。", max: 600 },
+      intro: procurementCopy("目录简介", "Browse football jerseys for retail, club and group orders. Compare product photos, styles and quantity prices, then shortlist the exact listings you want quoted.", "浏览球衣款式和分类，进入详情查看图片与规格。", 600, "Explore our soccer jersey collection for individual purchases, team orders and wholesale sourcing. Browse available styles, compare product details and discover customization options."),
       seoTitle: { label: "SEO 标题", en: "FXF Football Jersey Catalog", zh: "足球球衣目录", max: 120 },
-      seoDescription: { label: "SEO 描述", en: "Browse the football jersey catalog and explore product photos, collections, and specifications.", zh: "浏览足球球衣目录，查看分类、商品照片和规格。", max: 160 },
+      seoDescription: procurementCopy("SEO 描述", "Browse football jerseys for bulk orders. Compare styles and quantity prices, then ask FXF for a mixed-size or team quote on WhatsApp.", "浏览足球球衣目录，查看分类、商品照片和规格。", 160, "Browse wholesale soccer jerseys for retailers, clubs and teams. Explore available styles, tiered pricing, customization options and international shipping."),
       allLabel: { label: "全部分类按钮", en: "All jerseys", zh: "全部球衣", max: 120 },
       emptyText: { label: "暂无商品提示", en: "No products yet.", zh: "暂无商品。", max: 600 },
     },
@@ -356,6 +360,9 @@ export function readSiteCopy<T extends SiteSection>(
     if ('optional' in field && field.optional && saved[key] === '') return [key, ''];
     const legacyKey = key === 'retailCardTitle' ? 'retailTitle' : key === 'wholesaleCardTitle' ? 'wholesaleTitle' : key;
     const value = saved[key] ?? saved[legacyKey];
+    if (locale === 'en' && 'previousEnglishProcurementCopy' in field && value === field.previousEnglishProcurementCopy) {
+      return [key, field.en];
+    }
     if ('orderFlowLegacyDefaults' in field && saved.orderFlowVersion !== 1 &&
         typeof value === 'string' && field.orderFlowLegacyDefaults[locale].includes(value.trim())) {
       return [key, locale === 'zh-CN' ? field.zh : field.en];

@@ -5,7 +5,7 @@ import StoreImage from '../../features/storefront/controls/StoreImage.astro';
 import ProductCard from './ProductCard.astro';
 interface Props { model: CatalogPageModel; landing: NonNullable<CatalogPageModel['landing']>; }
 const { model, landing } = Astro.props;
-const { copy, image, supply, metrics = [], whatsappHref: contact } = landing;
+const { copy, image, supply, metrics = [], whatsappHref: contact, bulkGuideHref } = landing;
 const zh = model.locale === 'zh-CN';
 const t = (en: string, cn: string) => zh ? cn : en;
 const accentSegments = copy.heroAccent.split(/\s*[·•]\s*/u);
@@ -148,6 +148,7 @@ const supplyIcons: Record<string, string> = {
       <h2 id="team-order-title">{copy.teamCalloutTitle}</h2>
       <p>{copy.teamCalloutText}</p>
       <a class="team-link" href={contact || '/products'} data-whatsapp-inquiry={contact ? '' : undefined}>{contact ? copy.teamCalloutLink : t('Explore the catalog', '浏览球衣目录')} <span aria-hidden="true">→</span></a>
+      {bulkGuideHref && <p><a class="underline" href="/pages/custom">See custom jersey options</a></p>}
     </div>
   </div>
 </section>
@@ -182,6 +183,7 @@ const supplyIcons: Record<string, string> = {
       <p class="order-kicker">{copy.processKicker}</p>
       <h2 id="order-workflow-title">{copy.processTitle}</h2>
       <p class="order-intro">{copy.processIntro}</p>
+      {bulkGuideHref && <p class="order-intro"><a class="underline" href={bulkGuideHref}>Read the bulk ordering guide</a></p>}
     </header>
     <ol class="steps" role="list">
       {steps.map(([title, description], i) => (
