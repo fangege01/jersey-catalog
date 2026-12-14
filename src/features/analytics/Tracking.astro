@@ -1,5 +1,5 @@
 ---
-import { isTrafficPath } from './events';
+import { isAnalyticsPath } from './events';
 import { display, originalStorefrontPath, type StoreLocale } from '../i18n/locale';
 import { storedAdPixels } from './pixelSettings';
 
@@ -13,7 +13,7 @@ const { path: rawPath, pixelSettings, locale, footerPrivacyPreferences } = Astro
 const path = originalStorefrontPath(rawPath);
 const t = (english: string, chinese: string) => display(locale, english, chinese);
 ---
-{isTrafficPath(path) && (
+{isAnalyticsPath(path) && (
   <div data-traffic-controls data-path={path} data-pixels={JSON.stringify(storedAdPixels(pixelSettings))}>
     {!footerPrivacyPreferences && <div class="mx-auto max-w-6xl px-6 pb-6 text-sm text-muted">
       <button type="button" data-consent-open hidden class="underline hover:text-brand">{t('Privacy preferences', '隐私偏好')}</button>

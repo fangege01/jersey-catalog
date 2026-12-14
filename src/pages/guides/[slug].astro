@@ -1,0 +1,63 @@
+---
+import { env } from 'cloudflare:workers';
+import Layout from '../../layouts/Layout.astro';
+import ContentPage from '#theme/ContentPage.astro';
+import Breadcrumb from '../../features/categories/Breadcrumb.astro';
+import { procurementArticles, procurementArticlesEnabled } from '../../features/site-content/procurementArticles';
+import { renderMarkdown } from '../../features/pages/markdown';
+import { pageLayoutStyle } from '../../features/pages/layouts';
+import { activeProductSlug } from '../../features/products/slug';
+import { publicOrigin } from '../../features/http/origin';
+import { serializeJsonLd } from '../../features/seo/storefrontSchema';
+import { whatsappInquiryUrl } from '../../features/storefront/catalogMode';
+
+const article = Object.values(procurementArticles).find(item => item.path === '/guides/' + Astro.params.slug);
+if (!article || !procurementArticlesEnabled()) return new Response('Not found', { status: 404 });
+if (Astro.url.pathname !== article.path) return Astro.redirect(article.path + Astro.url.search, 301);
+const origin = publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
+const canonical = new URL(article.path, origin).href;
+const examples = new Map(await Promise.all(article.examples.map(async slug => [
+  '/products/' + slug, await activeProductSlug(env.DB, slug),
+] as const)));
+const html = renderMarkdown(article.body, { resolveLink: href => {
+  const slug = examples.get(href);
+  return examples.has(href) ? slug ? '/products/' + encodeURIComponent(slug) : null : href;
+} });
+const wa = whatsappInquiryUrl(Astro.locals.settings?.whatsappNumber);
+const quote = wa ? new URL(wa) : null;
+quote?.searchParams.set('text', [
+  'Hello FXF, I would like a football jersey quote.', 'Product links or design reference:',
+  'Quantity per style:', 'Size breakdown:', 'Customization:', 'Destination country and postal code:', canonical,
+].join('\n'));
+const schema = { '@context': 'https://schema.org', '@type': 'Article', headline: article.title,
+  description: article.description, mainEntityOfPage: canonical, inLanguage: 'en' };
+---
+
+<Layout title={article.title} description={article.description} {canonical}>
+  <div class="mx-auto w-full max-w-[72rem] px-4 pt-4 sm:px-6">
+    <Breadcrumb {origin} links={[{text:'Home',href:'/'},{text:'Products',href:'/products'},{text:article.title,href:article.path}]} />
+  </div>
+  <div class="buying-guide">
+  <ContentPage model={{ title: article.title, html, layout: 'standard', layoutStyle: pageLayoutStyle('standard') }}>
+    <p><a href={quote?.href ?? '/contact#contact-inquiry'} data-whatsapp-inquiry={quote ? '' : undefined}>
+      {quote ? 'Request a quote on WhatsApp' : 'Contact FXF for a quote'}
+    </a></p>
+    <nav aria-label="Related buying guides">
+      <ul>{Object.values(procurementArticles).filter(item => item !== article).map(item =>
+        <li><a href={item.path}>{item.title}</a></li>
+      )}</ul>
+    </nav>
+  </ContentPage>
+  </div>
+  <script is:inline type="application/ld+json" set:html={serializeJsonLd(schema)} />
+</Layout>
+
+<style>
+  .buying-guide :global(table) {
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+  }
+  .buying-guide :global(:is(th, td)) {
+    padding-inline: clamp(.25rem, 1.2vw, .75rem);
+  }
+</style>

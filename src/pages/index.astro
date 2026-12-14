@@ -15,6 +15,7 @@ import { withDisplayImageSizes } from '../features/site-content/displayImage';
 import { readSupplyLayout, supplyServices } from '../features/site-content/supply';
 import { hasLegacyCatalogQuery } from '../features/http/legacy-paths';
 import type { StorefrontImage } from '../features/storefront/models';
+import { procurementArticles, procurementArticlesEnabled } from '../features/site-content/procurementArticles';
 
 // A store can point `/` at a page or a single product instead of the catalog.
 // Rewriting rather than duplicating those templates keeps one implementation of
@@ -32,6 +33,7 @@ if (landing && hasLegacyCatalogQuery(searchParams)) {
 }
 const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, 'home', locale);
+const bulkGuideHref = locale === 'en' && procurementArticlesEnabled() ? procurementArticles.bulk.path : undefined;
 const imageKey = settings?.siteImages?.[siteImageKey('home')];
 const heroSizes = '(max-width: 47rem) min(calc(100vw - 50px), 494px), min(calc(45vw - 40px), 478px)';
 const heroImage = (key: string, priority: boolean) => {
@@ -78,7 +80,7 @@ const supply = {
 
 <Layout title={landing ? copy.seoTitle : undefined} exactTitle={landing} description={landing ? copy.seoDescription : undefined}
   image={landing ? image.src : undefined} imageAlt={landing ? image.alt : undefined} hasInlineCases={landing}>
-  <ProductList landing={landing ? { copy, image, slides, supply, whatsappHref: whatsappInquiryUrl(settings?.whatsappNumber) } : undefined}>
+  <ProductList landing={landing ? { copy, image, slides, supply, bulkGuideHref, whatsappHref: whatsappInquiryUrl(settings?.whatsappNumber) } : undefined}>
     <Fragment slot="homepage-cases">
       {landing && <>
         <Showcase section="cases" />

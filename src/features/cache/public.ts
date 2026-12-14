@@ -1,4 +1,5 @@
 import { isInformationPath } from '../site-content/copy';
+import { isProcurementPath } from '../site-content/procurementPaths';
 
 export const PUBLIC_CACHE_CONTROL = 'public, max-age=0, s-maxage=600';
 export const PRIVATE_CACHE_CONTROL = 'private, no-store';
@@ -20,6 +21,7 @@ export function isPublicStorefrontPath(pathname: string): boolean {
     pathname.startsWith('/categories/') ||
     /^\/(?:zh\/)?(?:collections|category|categories)\/[a-z0-9-]+\/?$/.test(pathname) ||
     pathname.startsWith('/pages/') ||
+    isProcurementPath(pathname.replace(/\/$/, '')) ||
     pathname === '/robots.txt' ||
     pathname === '/sitemap.xml' ||
     pathname === '/llms.txt'

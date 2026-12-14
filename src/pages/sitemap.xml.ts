@@ -10,6 +10,7 @@ import { productImageUrl } from '../features/products/image';
 import { categoryOrigin } from '../features/categories/origin';
 import { englishCategoryText } from '../features/categories/translationCopy';
 import { imageAliasPath } from '../features/products/imageSeo';
+import { procurementArticles, procurementArticlesEnabled } from '../features/site-content/procurementArticles';
 
 export const prerender = false;
 
@@ -71,6 +72,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const informationPaths = informationPages.map(section => siteSections[section].url);
   const locs = sitemapLocs(origin, home, { categories: categories.filter((c) => c.robots_index !== 0 && englishCategoryText(c.name)), products, pages }, separateCatalog);
   locs.push(...informationPaths.map(path => origin + path));
+  if (procurementArticlesEnabled()) locs.push(...Object.values(procurementArticles).map(article => origin + article.path));
   const imageBase = getConfig().images.baseUrl;
   const entries = locs.map((loc) => {
     const slug = new URL(loc).pathname.match(/^\/products\/([^/]+)$/)?.[1];

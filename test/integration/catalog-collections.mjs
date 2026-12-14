@@ -314,6 +314,42 @@ try {
   const quoteQuery = '?product_id=jersey-1&ref=one%2Btwo&ref=three';
   const businessSitemap = await html('/sitemap.xml');
   assert.doesNotMatch(businessSitemap, /<loc>[^<]+\/zh(?:-cn)?(?:\/|<)/);
+  {
+    const guides = [
+      '/guides/how-to-order-wholesale-football-jerseys-in-bulk',
+      '/guides/how-to-choose-a-wholesale-soccer-jersey-supplier',
+      '/guides/how-to-prepare-a-soccer-team-size-breakdown',
+    ];
+    const bulk = guides[0];
+    for (const guide of guides) {
+      const page = await html(guide);
+      assert.equal((page.match(/<h1[\s>]/g) ?? []).length, 1);
+      assert.deepEqual([...page.matchAll(/<link rel="canonical" href="([^"]+)"/g)].map(match => match[1]), [site + guide]);
+      assert.match(page, /"@type":"Article"/);
+      assert.match(page, /"@type":"BreadcrumbList"/);
+      assert.match(page, /<table>/);
+      assert.match(page, /href="\/products"/);
+      assert.match(page, /href="\/collections\/national-teams\/"/);
+      assert.match(page, /href="https:\/\/wa\.me\/12025550123\?text=[^"]+" data-whatsapp-inquiry/);
+      for (const related of guides.filter(item => item !== guide)) assert.ok(page.includes('href="' + related + '"'));
+      assert.equal((businessSitemap.match(new RegExp('<loc>' + site + guide + '</loc>', 'g')) ?? []).length, 1);
+      assert.doesNotMatch(page, /href="\/products\/2025-2026-argentina-brazil-split-design-fan-jersey"/);
+    }
+    for (const method of ['GET', 'HEAD']) {
+      const trailingSlash = await mf.dispatchFetch(site + bulk + '/?ref=guide', { method, redirect: 'manual' });
+      assert.equal(trailingSlash.status, 301);
+      assert.equal(trailingSlash.headers.get('location'), bulk + '?ref=guide');
+      await trailingSlash.body?.cancel();
+      const missing = await mf.dispatchFetch(site + '/guides/no-such-guide', { method, redirect: 'manual' });
+      assert.equal(missing.status, 404);
+      await missing.body?.cancel();
+    }
+    for (const route of ['/', '/products', '/collections/national-teams/']) {
+      assert.ok((await html(route)).includes('href="' + bulk + '"'), route);
+    }
+    assert.ok((await html('/pages/custom')).includes('href="' + guides[2] + '"'));
+    assert.ok((await html('/robots.txt')).includes('Sitemap: ' + site + '/sitemap.xml'));
+  }
   for (const [source, destination] of [
     ['/zh', '/'], ['/zh/', '/'], ['/zh/products', '/products'], ['/zh/products/', '/products'],
     ['/zh/search?q=fixture', '/search?q=fixture'],

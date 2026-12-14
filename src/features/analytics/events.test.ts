@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { attribution, isAutomatedTraffic, isTrafficPath, trafficLabel } from './events';
+import { attribution, isAnalyticsPath, isAutomatedTraffic, isTrafficPath, trafficLabel } from './events';
+import { procurementPaths } from '../site-content/procurementPaths';
 import { parseAdPixels, storedAdPixels } from './pixelSettings';
 import { readTrafficFilters } from './report';
 import { trafficPeriod } from './period';
@@ -9,6 +10,9 @@ describe('traffic collection', () => {
     expect(isTrafficPath('/products/argentina-home')).toBe(true);
     expect(isTrafficPath('/admin/traffic')).toBe(false);
     expect(isTrafficPath('/products/argentina-home?token=secret')).toBe(false);
+    expect(isAnalyticsPath(procurementPaths.bulk)).toBe(true);
+    expect(isAnalyticsPath('/guides/not-published')).toBe(false);
+    expect(isTrafficPath(procurementPaths.bulk)).toBe(false);
   });
 
   it('uses paid signals before referrals and distinguishes organic and AI sources', () => {
