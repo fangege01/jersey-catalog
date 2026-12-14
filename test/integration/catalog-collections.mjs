@@ -625,6 +625,12 @@ try {
   const translatedSlug = await until(() => collection('international-training-kits'), Boolean);
   assert.equal(translatedSlug.name, 'International Training Kits');
   assert.equal(translatedSlug.parent_id, national.id);
+  const taxonomyList = await html('/admin/categories');
+  for (const [category, parentLabel] of [[national, '顶级分类'], [translatedSlug, '国家队']]) {
+    const categoryRow = taxonomyList.match(new RegExp(`<tr[^>]*id="category-row-${category.id}"[^>]*>[\\s\\S]*?</tr>`))?.[0];
+    assert.ok(categoryRow, `missing category row: ${category.slug}`);
+    assert.match(categoryRow, new RegExp(`<td data-label="父级分类"[^>]*>\\s*${parentLabel}\\s*</td>`));
+  }
   const argentina = await collection('argentina');
   const argentinaCopy = { name_zh: '阿根廷', parent_id: national.public_id, description_zh: '查看阿根廷球衣。', seo_title_zh: '阿根廷足球球衣', meta_description_zh: '浏览阿根廷足球球衣系列。' };
   await db.prepare("INSERT INTO category_translation_jobs(category_id,revision,status) VALUES (?,'auto-fixture','done')").bind(argentina.id).run();

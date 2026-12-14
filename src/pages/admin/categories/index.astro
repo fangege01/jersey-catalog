@@ -119,7 +119,7 @@ const mapping = standardCategoryTree.flatMap(([root, children]) => [
             </td>
             <td data-label="网址标识" class="py-3 pr-4 text-gray-500"><span class="break-all">{c.slug.startsWith(categoryDraftPrefix) ? '待生成' : c.slug}</span></td>
             <td data-label="父级分类" class="py-3 pr-4">
-              {c.parent_id != null ? chineseName(byId.get(c.parent_id)?.public_id ?? null) || byId.get(c.parent_id)?.name || '—' : '—'}
+              {c.parent_id == null ? '顶级分类' : chineseName(byId.get(c.parent_id)?.public_id ?? null) || byId.get(c.parent_id)?.name || '上级分类缺失'}
             </td>
             <td data-label="直接关联商品数" class="py-3 pr-4 tabular-nums text-gray-500">{counts.get(c.id)?.total ?? 0}</td>
             <td data-label="已上架商品数" class="py-3 pr-4 tabular-nums text-gray-500">{counts.get(c.id)?.active ?? 0}</td>
