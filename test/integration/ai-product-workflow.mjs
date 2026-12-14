@@ -781,7 +781,32 @@ try{
   assert.doesNotMatch(bodyHtml(await detailHtml(compareSlug)),/href="[^"]*fixture-indigo/);
   console.log('Contextual ZIP links passed without hints: outside-card target, natural alias, draft exclusion and unpublish.');
   console.log('SEO links ZIP passed: draft, canonical hints, reciprocal links, taxonomy edit, rename, noindex, unpublish and removal.');
-  console.log('AI workflow passed: link jobs, package preview, duplicate rejection, price mapping, and eleven automatically saved ALTs.');
+  assert.equal((await packRequest('preview')).status,409,'unpublished products still reserve their import');
+  const deletedPackage=await post('/api/admin/products/'+packageDraft.public_id,{_action:'delete'});
+  assert.equal(deletedPackage.headers.get('location'),'/admin/products');
+  assert.equal(await db.prepare('SELECT id FROM products WHERE public_id=?').bind(packageDraft.public_id).first(),null);
+  assert.deepEqual(await db.prepare('SELECT product_id,source_json FROM ai_product_jobs WHERE id=?').bind(packageJob.id).first(),
+    {product_id:null,source_json:packageJob.source_json});
+  assert.equal((await packRequest('preview')).status,200,'the same ZIP can be previewed after deletion');
+  const revisedPack=zipProductPackage(packageContents({category:'teams',name:'Replacement Football Jersey',
+    slug:'replacement-football-jersey'}));
+  const revisedPreview=await packRequest('preview',revisedPack);
+  assert.equal(revisedPreview.status,200);
+  const revisedOptions={...packOptions,checksum:(await revisedPreview.json()).checksum};
+  const reimports=await Promise.all([
+    packRequest('confirm',pack,packOptions),packRequest('confirm',revisedPack,revisedOptions),
+  ]);
+  assert.deepEqual(reimports.map(response=>response.status).sort(),[201,409]);
+  const reimported=await reimports.find(response=>response.status===201).json();
+  assert.equal(new URL(reimported.href,origin).searchParams.get('job'),packageJob.id);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM products WHERE slug IN (?,?)')
+    .bind(proposed.slug,'replacement-football-jersey').first('n'),1,'the competing draft is rolled back');
+  const replacement=await db.prepare('SELECT p.active,p.public_id FROM ai_product_jobs j JOIN products p ON p.id=j.product_id WHERE j.id=?')
+    .bind(packageJob.id).first();
+  assert.equal(replacement.active,0);
+  assert.notEqual(replacement.public_id,packageDraft.public_id);
+  assert.equal((await packRequest('preview')).status,409);
+  console.log('AI workflow passed: link jobs, package preview, duplicate rejection, deleted package reimport, price mapping, and eleven automatically saved ALTs.');
 }finally{
   await mf.dispose();
 }
