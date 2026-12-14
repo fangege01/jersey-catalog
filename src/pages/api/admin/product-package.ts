@@ -34,9 +34,17 @@ export const POST:APIRoute=async ({request,url})=>{
   }
   try{
     // All package data remains private and no URLs from the package are fetched.
-    const duplicate=await env.DB.prepare("SELECT 1 FROM ai_product_jobs WHERE source_url=? OR (json_valid(source_json) AND (json_extract(source_json,'$.package.id')=? OR json_extract(source_json,'$.package.checksum')=?)) LIMIT 1")
-      .bind(data.source,data.id,data.checksum).first();
-    if(duplicate||await env.DB.prepare('SELECT 1 FROM products WHERE name=? COLLATE NOCASE LIMIT 1').bind(data.name).first())return json({error:'资料包、来源或同名商品已经导入。'},409);
+    const {results:matches}=await env.DB.prepare(`
+      SELECT id, CASE WHEN source_url=?1 AND product_id IS NULL AND status='done'
+        AND json_valid(source_json) AND json_extract(source_json,'$.package.id') IS NOT NULL THEN 1 ELSE 0 END AS reusable
+      FROM ai_product_jobs
+      WHERE source_url=?1 OR (json_valid(source_json) AND (
+        json_extract(source_json,'$.package.id')=?2 OR json_extract(source_json,'$.package.checksum')=?3
+        OR json_extract(source_json,'$.package.nameKey')=?4
+      ))
+    `).bind(data.source,data.id,data.checksum,data.name.normalize('NFC').toLowerCase()).all<{id:string;reusable:number}>();
+    if(matches.some(match=>!match.reusable)||await env.DB.prepare('SELECT 1 FROM products WHERE name=? COLLATE NOCASE LIMIT 1').bind(data.name).first())return json({error:'资料包、来源或同名商品已经导入。'},409);
+    const previousJob=matches[0]?.id;
     const slug=await adminProductSlug(env.DB,data.slug,data.name);
     if('error' in slug)return json({error:slug.error},409);
     const {results:categories}=await env.DB.prepare("SELECT c.id,c.public_id,c.name,t.title AS name_zh,c.slug,c.parent_id FROM categories c LEFT JOIN storefront_translations t ON t.entity='category' AND t.locale='zh-CN' AND t.public_id=c.public_id WHERE c.enabled=1").all<{
@@ -104,11 +112,21 @@ export const POST:APIRoute=async ({request,url})=>{
     await createProduct(env.DB,{...parsed.data,...taxonomy.data,active:0,slug:slug.slug,image_key:null,seo_title:data.seoTitle,
       meta_description:data.metaDescription,detail_sections:JSON.stringify({source:defaultProductDetailCopy,english:defaultProductDetailCopy})},
       undefined,publicId=>[
-        env.DB.prepare("INSERT INTO ai_product_jobs(id,source_url,product_id,stage,status,source_json) SELECT ?,?,id,'done','done',? FROM products WHERE public_id=?")
-          .bind(id,data.source,sourceJson,publicId),
+        // Recheck the old job in the same batch as draft creation. If a competing
+        // import already attached it, the source's unique key rejects this batch.
+        env.DB.prepare(`
+          INSERT INTO ai_product_jobs(id,source_url,product_id,stage,status,source_json)
+          SELECT CASE WHEN EXISTS (
+            SELECT 1 FROM ai_product_jobs WHERE id=?1
+              AND (source_url<>?2 OR product_id IS NOT NULL OR status<>'done')
+          ) THEN ?3 ELSE COALESCE(?1,?3) END,?2,id,'done','done',?4
+          FROM products WHERE public_id=?5
+          ON CONFLICT(id) DO UPDATE SET product_id=excluded.product_id,source_json=excluded.source_json,
+            history_hidden_at=NULL,updated_at=CURRENT_TIMESTAMP
+        `).bind(previousJob??null,data.source,id,sourceJson,publicId),
         ...categoryIds.map(categoryId=>env.DB.prepare('INSERT OR IGNORE INTO product_categories(product_id,category_id) SELECT id,? FROM products WHERE public_id=?').bind(categoryId,publicId)),
       ]);
-    return json({href:'/admin/imports?job='+id+'&success='+encodeURIComponent('资料包已导入，商品草稿已创建。')},201);
+    return json({href:'/admin/imports?job='+(previousJob??id)+'&success='+encodeURIComponent('资料包已导入，商品草稿已创建。')},201);
   }catch(error){
     if(isProductSlugConflict(error))return json({error:'此商品 Slug 已被使用。'},409);
     if(/UNIQUE constraint failed/u.test(String(error)))return json({error:'此资料包、来源或同名商品已导入。'},409);
