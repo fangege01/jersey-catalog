@@ -1,3 +1,4 @@
+import { markdownRenderOptions } from '../pages/markdown';
 import type { MarkdownIt as MarkdownItInstance, Token } from 'markdown-it';
 
 export interface ContextualProductLink {
@@ -98,7 +99,7 @@ export function addProductContextualLinks(markdown: MarkdownItInstance) {
     const {
       contextualLinks: links = [], productReferences: references = [],
       productComparison: comparison, blockedProductReferences: blockedReferences = [],
-    }: ProductContextOptions = state.env.render;
+    } = markdownRenderOptions<ProductContextOptions>(state.env) ?? {};
     const first = links[0] ?? references[0] ?? comparison;
     if (!first) return;
     const origin = new URL(first.href).origin;

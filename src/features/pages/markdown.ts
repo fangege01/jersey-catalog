@@ -80,6 +80,11 @@ export interface RenderOptions {
   dimensions?: Map<string, { width: number; height: number }>;
 }
 
+/** Receives the options assigned by createMarkdownRenderer through markdown-it's env. */
+export function markdownRenderOptions<T = RenderOptions>(env?: Record<string, unknown>): T | undefined {
+  return env?.render as T | undefined;
+}
+
 /**
  * Rewrite local image sources through mediaUrl() and mark body images as
  * lazy/async. Bodies are stored root-relative and portable; the origin is
@@ -88,7 +93,7 @@ export interface RenderOptions {
  */
 function installImageRule(instance: MarkdownItInstance): void {
   instance.renderer.rules.image = (tokens, idx, options, env, self) => {
-    const { baseUrl = '', dimensions }: RenderOptions = env.render;
+    const { baseUrl = '', dimensions } = markdownRenderOptions(env) ?? {};
     const token = tokens[idx];
     // attrGet is typed string | number since markdown-it 15; src is always a string.
     const src = String(token.attrGet('src') ?? '');
@@ -121,7 +126,7 @@ export function createMarkdownRenderer<T extends RenderOptions = RenderOptions>(
   installImageRule(instance);
 
   instance.core.ruler.push('public_display_text', ({ tokens, env }) => {
-    const displayText: RenderOptions['displayText'] = env.render.displayText;
+    const displayText = markdownRenderOptions(env)?.displayText;
     if (!displayText) return;
     const apply = (token: Token) => {
       if (token.type === 'text' || token.type === 'text_special') token.content = displayText(token.content);
@@ -131,7 +136,7 @@ export function createMarkdownRenderer<T extends RenderOptions = RenderOptions>(
   });
 
   instance.renderer.rules.link_open = (tokens, index, opts, env, self) => {
-    const resolveLink: RenderOptions['resolveLink'] = env.render.resolveLink;
+    const resolveLink = markdownRenderOptions(env)?.resolveLink;
     const token = tokens[index];
     if (resolveLink) {
       const href = resolveLink(String(token.attrGet('href') ?? ''));
@@ -146,7 +151,7 @@ export function createMarkdownRenderer<T extends RenderOptions = RenderOptions>(
   // Block token positions are used only by the admin preview editor.
   const render = instance.renderer.render.bind(instance.renderer);
   instance.renderer.render = (tokens, opts, env) => {
-    if (!env.render.sourceMap) return render(tokens, opts, env);
+    if (!markdownRenderOptions(env)?.sourceMap) return render(tokens, opts, env);
     for (const token of tokens) {
       if (!token.map || token.nesting === -1) continue;
       token.attrSet('data-source-line', String(token.map[0] + 1));
