@@ -23,6 +23,22 @@ describe('automatic product links', () => {
     expect(html).toContain('<a href="https://wa.me/12025550123">Ask on WhatsApp</a>');
   });
 
+  it('does not retain links, image origin or display options between renders', () => {
+    const source = 'Compare 2026 Slate Jersey. [Ask](https://wa.me/12025550123).\n\n![Gallery](/images/media/a.webp)';
+    const html = renderProductMarkdown(source, {
+      ...options, baseUrl: 'https://images.example.test', resolveLink: () => null,
+      displayText: text => text.replace('Compare', 'See'),
+    });
+    expect(html).toContain('See <a>2026 Slate Jersey</a>');
+    expect(html).toContain('https://images.example.test/media/a.webp');
+    expect(html).not.toContain('wa.me');
+    const next = renderProductMarkdown(source);
+    expect(next).toContain('Compare 2026 Slate Jersey.');
+    expect(next).toContain('https://wa.me/12025550123');
+    expect(next).toContain('src="/images/media/a.webp"');
+    expect(next).not.toContain(product);
+  });
+
   it('deduplicates manual same-site links and avoids code and existing anchor text', () => {
     const source = '[Existing](https://fxfsource.com/products/slate-jersey?ref=test).\n\n' +
       '2026 Slate Jersey and `national team collection`.\n\n[Match Shirt](https://example.test/shirt).\n\n' +

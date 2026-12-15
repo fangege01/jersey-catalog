@@ -1,3 +1,4 @@
+import { markdownRenderOptions } from '../pages/markdown';
 import type { MarkdownIt as MarkdownItInstance, Token } from 'markdown-it';
 
 export interface ContextualProductLink {
@@ -86,17 +87,22 @@ function proseReferences(paragraph: Token, match: ReturnType<typeof referenceMat
   });
 }
 
-export function addProductContextualLinks(
-  markdown: MarkdownItInstance,
-  links: ContextualProductLink[],
-  references: ContextualProductLink[] = [],
-  comparison?: ProductComparison,
-  blockedReferences: string[] = [],
-) {
-  const first = links[0] ?? references[0] ?? comparison;
-  if (!first) return;
-  const origin = new URL(first.href).origin;
+export interface ProductContextOptions {
+  contextualLinks?: ContextualProductLink[];
+  productReferences?: ContextualProductLink[];
+  productComparison?: ProductComparison;
+  blockedProductReferences?: string[];
+}
+
+export function addProductContextualLinks(markdown: MarkdownItInstance) {
   markdown.core.ruler.push('product-contextual-links', state => {
+    const {
+      contextualLinks: links = [], productReferences: references = [],
+      productComparison: comparison, blockedProductReferences: blockedReferences = [],
+    } = markdownRenderOptions<ProductContextOptions>(state.env) ?? {};
+    const first = links[0] ?? references[0] ?? comparison;
+    if (!first) return;
+    const origin = new URL(first.href).origin;
     const existing = new Set<string>();
     for (const token of state.tokens) {
       for (const child of [token, ...(token.children ?? [])]) {

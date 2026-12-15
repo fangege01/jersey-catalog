@@ -43,7 +43,7 @@ export const GET: APIRoute = async ({ params, request, locals }) => {
 
   // Store without blocking the response; waitUntil keeps the put alive after we
   // return. Only reachable in the Workers runtime (cache + cfContext both present).
-  if (cache && locals.cfContext) {
+  if (request.method === 'GET' && cache && locals.cfContext) {
     locals.cfContext.waitUntil(cache.put(request, response.clone()));
   }
   return response;
