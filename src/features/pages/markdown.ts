@@ -86,12 +86,9 @@ export interface RenderOptions {
  * applied at render time, so changing IMAGE_BASE_URL never requires a rewrite
  * of stored content.
  */
-function installImageRule(
-  instance: MarkdownItInstance,
-  baseUrl: string,
-  dimensions?: RenderOptions['dimensions'],
-): void {
-  instance.renderer.rules.image = (tokens, idx, options, _env, self) => {
+function installImageRule(instance: MarkdownItInstance): void {
+  instance.renderer.rules.image = (tokens, idx, options, env, self) => {
+    const { baseUrl = '', dimensions }: RenderOptions = env.render;
     const token = tokens[idx];
     // attrGet is typed string | number since markdown-it 15; src is always a string.
     const src = String(token.attrGet('src') ?? '');
@@ -118,59 +115,51 @@ function installImageRule(
   };
 }
 
-export function renderMarkdown(markdown: string, options: RenderOptions = {}, configure?: (instance: MarkdownItInstance) => void): string {
-  const baseUrl = options.baseUrl ?? '';
-  const instance = new MarkdownIt({
-    html: false,
-    linkify: true,
-    breaks: false,
-    typographer: false,
-  });
+export function createMarkdownRenderer<T extends RenderOptions = RenderOptions>(configure?: (instance: MarkdownItInstance) => void) {
+  const instance = new MarkdownIt({ html: false, linkify: true, breaks: false, typographer: false });
   configure?.(instance);
-  installImageRule(instance, baseUrl, options.dimensions);
-  const displayText = options.displayText;
-  if (displayText) {
-    instance.core.ruler.push('public_display_text', ({ tokens }) => {
-      const apply = (token: Token) => {
-        if (token.type === 'text' || token.type === 'text_special') token.content = displayText(token.content);
-        token.children?.forEach(apply);
-      };
-      tokens.forEach(apply);
-    });
-  }
-  const resolveLink = options.resolveLink;
-  if (resolveLink) {
-    instance.renderer.rules.link_open = (tokens, index, opts, _env, self) => {
-      const token = tokens[index];
+  installImageRule(instance);
+
+  instance.core.ruler.push('public_display_text', ({ tokens, env }) => {
+    const displayText: RenderOptions['displayText'] = env.render.displayText;
+    if (!displayText) return;
+    const apply = (token: Token) => {
+      if (token.type === 'text' || token.type === 'text_special') token.content = displayText(token.content);
+      token.children?.forEach(apply);
+    };
+    tokens.forEach(apply);
+  });
+
+  instance.renderer.rules.link_open = (tokens, index, opts, env, self) => {
+    const resolveLink: RenderOptions['resolveLink'] = env.render.resolveLink;
+    const token = tokens[index];
+    if (resolveLink) {
       const href = resolveLink(String(token.attrGet('href') ?? ''));
       if (href === null) {
         const attr = token.attrIndex('href');
         if (attr >= 0) token.attrs?.splice(attr, 1);
       } else token.attrSet('href', href);
-      return self.renderToken(tokens, index, opts);
-    };
-  }
+    }
+    return self.renderToken(tokens, index, opts);
+  };
 
-  if (options.sourceMap) {
-    // Block tokens carry `map: [startLine, endLine]`. Stamping the start line on
-    // the opening tag is all the editor needs to map a click back to the source;
-    // inline tokens have no map, so images inherit their block's line.
-    const renderToken = instance.renderer.renderToken.bind(instance.renderer);
-    instance.renderer.renderToken = (tokens, idx, opts) => {
-      const token = tokens[idx];
-      if (token.map && token.nesting !== -1) {
-        token.attrSet('data-source-line', String(token.map[0] + 1));
-        // Exclusive end line, so the editor knows the block's source extent and
-        // can map a click INSIDE the text to a character offset rather than
-        // selecting the whole line.
-        token.attrSet('data-source-end', String(token.map[1] + 1));
-      }
-      return renderToken(tokens, idx, opts);
-    };
-  }
+  // Block token positions are used only by the admin preview editor.
+  const render = instance.renderer.render.bind(instance.renderer);
+  instance.renderer.render = (tokens, opts, env) => {
+    if (!env.render.sourceMap) return render(tokens, opts, env);
+    for (const token of tokens) {
+      if (!token.map || token.nesting === -1) continue;
+      token.attrSet('data-source-line', String(token.map[0] + 1));
+      token.attrSet('data-source-end', String(token.map[1] + 1));
+    }
+    return render(tokens, opts, env);
+  };
 
-  return instance.render(markdown);
+  // Reuse the configured parser, but give each render fresh rules data and references.
+  return (markdown: string, options?: T): string => instance.render(markdown, { render: options ?? {} });
 }
+
+export const renderMarkdown = createMarkdownRenderer();
 
 /**
  * Plain-text summary for <meta name="description">. Derived from parsed tokens

@@ -1,10 +1,10 @@
 import MarkdownIt from 'markdown-it';
 import type { Token } from 'markdown-it';
 import sanitize from 'sanitize-html';
-import { renderMarkdown, type RenderOptions } from '../pages/markdown.ts';
+import { createMarkdownRenderer, type RenderOptions } from '../pages/markdown.ts';
 import { checklistPrefixLength, hasRichProductFormat, productMarkdownSource, richProductValue, safeProductLink } from './richFormat.ts';
 import { configureProductMarkdown, productChecklist } from './productMarkdownRules.ts';
-import { addProductContextualLinks, type ContextualProductLink, type ProductComparison } from './contextualLinks';
+import { addProductContextualLinks, type ProductContextOptions } from './contextualLinks';
 
 const h2 = () => ({ tagName: 'h2', attribs: {} });
 const h3 = () => ({ tagName: 'h3', attribs: {} });
@@ -40,17 +40,15 @@ function safeCellSpan(tagName: string, attrs: Record<string, string>) {
   return { tagName, attribs };
 }
 
-export function renderProductMarkdown(
-  value: string,
-  options: RenderOptions & {
-    breaks?: boolean; contextualLinks?: ContextualProductLink[];
-    productReferences?: ContextualProductLink[]; productComparison?: ProductComparison; blockedProductReferences?: string[];
-  } = {},
-): string {
-  return sanitize(renderMarkdown(productMarkdownSource(value), options, md => {
-    configureProductMarkdown(md, { html: true, breaks: !!options.breaks });
-    addProductContextualLinks(md, options.contextualLinks ?? [], options.productReferences, options.productComparison, options.blockedProductReferences);
-  }), safeHtml);
+type ProductRenderOptions = RenderOptions & ProductContextOptions & { breaks?: boolean };
+
+const productRenderers = [false, true].map(breaks => createMarkdownRenderer<ProductRenderOptions>(md => {
+  configureProductMarkdown(md, { html: true, breaks });
+  addProductContextualLinks(md);
+}));
+
+export function renderProductMarkdown(value: string, options: ProductRenderOptions = {}): string {
+  return sanitize(productRenderers[options.breaks ? 1 : 0](productMarkdownSource(value), options), safeHtml);
 }
 
 export function renderProductDetailText(value: string, options: RenderOptions & { checklist?: boolean } = {}) {
