@@ -644,7 +644,12 @@ try {
   assert.match(contactBrandHtml, /sales@fxfsource\.com/);
   const llmsResponse = await read('/llms.txt');
   assert.equal(llmsResponse.status, 200);
-  assert.match(await llmsResponse.text(), /^# FXF\n/);
+  const llms = await llmsResponse.text();
+  assert.match(llms, /^# FXF\n/);
+  assert.match(llms, /\[FXF overview\]\(https?:\/\/[^/]+\/\)/);
+  assert.match(llms, /\[Football jersey catalog\]\(https?:\/\/[^/]+\/products\)/);
+  assert.match(llms, /\[Sitemap\]\(https?:\/\/[^/]+\/sitemap\.xml\)/);
+  assert.doesNotMatch(llms, /\/api\/(?:products|checkout)|\/search\?q=/);
   assert.equal((await db.prepare("SELECT value FROM settings WHERE key='store_name'").first()).value, 'FXFSource');
   assert.equal((await db.prepare('SELECT seo_title FROM products WHERE public_id=?').bind(quoteOnly.public_id).first()).seo_title, 'Wholesale Jersey | FXFSource');
   // Exercise the HTML parser boundary with saved content and a harmless script body.
