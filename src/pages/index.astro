@@ -35,7 +35,7 @@ const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, 'home', locale);
 const bulkGuideHref = locale === 'en' && procurementArticlesEnabled() ? procurementArticles.bulk.path : undefined;
 const imageKey = settings?.siteImages?.[siteImageKey('home')];
-const heroSizes = '(max-width: 47rem) min(calc(100vw - 50px), 494px), min(calc(45vw - 40px), 478px)';
+const heroSizes = '(max-width: 47rem) 100vw, 60vw';
 const heroImage = (key: string, priority: boolean) => {
   const image = buildStorefrontImage(key, copy.heroAlt, {
     baseUrl: getConfig().images.baseUrl,

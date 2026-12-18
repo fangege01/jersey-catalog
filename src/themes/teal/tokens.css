@@ -1,5 +1,20 @@
+@font-face {
+  font-family: "Barlow Semi Condensed";
+  src: url("/teal/fonts/barlow-semi-condensed-700-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: Manrope;
+  src: url("/teal/fonts/manrope-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
 @theme {
-  --color-brand: #0f766e;
+  --color-brand: #006b60;
   --color-brand-hover: #115e59;
   --color-ink: #0f2f2b;
   --color-accent: #036a96;
@@ -12,8 +27,8 @@
   --color-teal-main: #0d9488;
   --color-teal-deep: #0b2b2a;
   --color-teal-footer: #071d1c;
-  --color-teal-sky: #0ea5e9;
-  --font-sans: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  --color-teal-sky: #098478;
+  --font-sans: Manrope, system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
   --font-serif: Georgia, "Noto Serif SC", serif;
   --radius-md: 12px;
   --radius-lg: 20px;
@@ -36,4 +51,17 @@
   --page-max: none;
   --page-pad-x: 0px;
   --page-pad-y: 0px;
+}
+
+/* Keep the floating support widget's own treatment. */
+body a[data-whatsapp-inquiry][href]:not([data-whatsapp-inline], [data-floating-contact] a) {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: white;
+  border-radius: .5rem;
+  box-shadow: none;
+}
+body a[data-whatsapp-inquiry][href]:not([data-whatsapp-inline], [data-floating-contact] a):hover {
+  background: var(--color-brand-hover);
+  color: white;
 }

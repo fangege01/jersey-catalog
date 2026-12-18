@@ -26,11 +26,12 @@ const zh = locale === 'zh-CN';
   </a>
 </li>
 <style>
-.card{min-width:0;overflow:hidden;border-radius:20px;background:white;box-shadow:0 12px 30px rgba(13,148,136,.10);border:1px solid #e6f1ef;}
-.card:hover,.card:focus-within{border-color:#90c8c3;box-shadow:0 16px 34px rgba(13,148,136,.16);}
+.card{min-width:0;}
+.card-link>div:first-child{border-radius:.65rem;}
+.card-link:hover .card-title{color:var(--color-brand);}
 .card-link{display:flex;flex-direction:column;height:100%;}
-.card-content{display:flex;flex:1;flex-direction:column;gap:.75rem;padding:.9rem 1rem;}
-.card-title{font-size:.95rem;font-weight:650;line-height:1.38;overflow-wrap:anywhere;}
+.card-content{display:flex;flex:1;flex-direction:column;gap:.75rem;padding:.85rem 0;}
+.card-title{font-size:1rem;letter-spacing:-.015em;font-weight:750;line-height:1.38;overflow-wrap:anywhere;}
 .card-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.25rem .55rem;margin-top:auto;}
 .card-quote{display:flex;flex-wrap:wrap;align-items:baseline;gap:.12rem .45rem;min-width:0;}
 .card-price{font-size:1rem;font-weight:700;line-height:1.25;}
@@ -38,8 +39,7 @@ const zh = locale === 'zh-CN';
 .card-unit,.card-quantity{white-space:nowrap;}
 .card-details{font-size:.8125rem;line-height:1.35;}
 @media(max-width:47rem){
-  .card{border-radius:14px;box-shadow:0 5px 16px rgba(13,148,136,.09);}
-  .card-content{padding:.7rem;gap:.55rem;}
+  .card-content{padding:.65rem 0;gap:.55rem;}
   .card-title{font-size:.875rem;}
   .card-meta{align-items:flex-start;flex-direction:column;}
   .card-price{font-size:.9375rem;}
