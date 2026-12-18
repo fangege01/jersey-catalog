@@ -99,7 +99,6 @@ const collection = config.features.catalogOnly && Astro.props.schemaCanonical
     {links.filter(item => locale !== 'en' || englishCategoryText(item.name)).map(categoryLink).map((link) => <a href={localizedHref(link.href, locale)}
       aria-current={link.href === path ? 'page' : undefined}>{link.text}</a>)}
   </nav>}
-  <slot name="guide" />
   <div class="collection-layout">
     <CollectionFilters base={path} locale={locale} facets={catalog.facets} sort={query.sort} dir={query.dir} />
     <section class="collection-grid-section">
@@ -114,26 +113,28 @@ const collection = config.features.catalogOnly && Astro.props.schemaCanonical
       <CatalogPagination locale={locale} model={pagination} />
     </section>
   </div>
+  <slot name="guide" />
 </div>
 </div>
 {indexable && category && collection && <script is:inline type="application/ld+json" set:html={serializeJsonLd(collection)} />}
 <style>
   .collection-frame{max-width:75rem;width:calc(100% - 2.5rem);margin-inline:auto;}
-  .collection-heading{color:white;background:linear-gradient(108deg,#0b2b2a,#0f766e 65%,#0c83ab);padding:clamp(1.8rem,5vw,3.5rem) 0;}
+  .collection-heading{color:var(--color-ink);background:#eaf5f2;padding:clamp(1.2rem,3vw,2.4rem) 0;}
   .heading-body{display:flex;align-items:center;justify-content:space-between;gap:2rem;}
-  h1{font-size:clamp(2rem,5vw,3.3rem);font-weight:800;line-height:1.12;overflow-wrap:anywhere;}
-  .collection-intro{max-width:68ch;margin-top:.8rem;color:#e4f8f7;}
+  h1{font:700 clamp(2rem,4vw,3.5rem)/1.08 "Barlow Semi Condensed",var(--font-sans);letter-spacing:-.03em;overflow-wrap:anywhere;}
+  .collection-intro{max-width:68ch;margin-top:.8rem;color:#44635f;}
   .collection-cover{width:min(35%,24rem);max-height:15rem;object-fit:cover;border-radius:.85rem;}
   .collection-results{padding-block:1.5rem 3rem;}
   .collection-links{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1.1rem;}
   .collection-links a{padding:.5rem .8rem;border:1px solid var(--color-line);border-radius:2rem;font-size:.86rem;}
   .collection-links a[aria-current=page]{background:var(--color-brand);color:var(--color-on-brand);}
-  .collection-layout{display:grid;grid-template-columns:minmax(0,13.5rem) minmax(0,1fr);gap:clamp(.9rem,2.5vw,2rem);align-items:start;}
+  .collection-layout{margin-bottom:2rem;display:grid;grid-template-columns:minmax(0,13.5rem) minmax(0,1fr);gap:clamp(.9rem,2.5vw,2rem);align-items:start;}
   .collection-results-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.6rem;margin:0 0 .8rem;}
   .collection-results-bar h2{font-weight:750;}
   .collection-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;}
   @media(max-width:65rem){.collection-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
   @media(max-width:48rem){
+    .collection-intro{font-size:.875rem;}
     .collection-frame{width:calc(100% - 1.5rem);}
     .collection-layout{grid-template-columns:minmax(0,1fr);}
     .heading-body{align-items:stretch;flex-direction:column;gap:1rem;}
