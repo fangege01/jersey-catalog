@@ -49,19 +49,21 @@ if (quote) {
   <ol>
     {steps.map(step => <li>{step}</li>)}
   </ol>
-  <div class="guide-links">
-    <a href={quote?.href ?? localizedHref('/contact', locale)} data-whatsapp-inquiry={quote ? '' : undefined}>
+  <div class="guide-actions">
+    <a class="guide-quote" href={quote?.href ?? localizedHref('/contact', locale)} data-whatsapp-inquiry={quote ? '' : undefined}>
       {quote
         ? (catalog ? t('Request a wholesale quote on WhatsApp', '通过 WhatsApp 询问批发报价') : t('Request a team quote on WhatsApp', '通过 WhatsApp 询问队服报价'))
         : t('Contact FXF for a quote', '联系 FXF 询价')}
     </a>
-    <a href={localizedHref(catalog ? '/pages/custom' : '/factory', locale)}>
-      {catalog ? t('Custom jerseys for clubs and teams', '俱乐部与球队球衣定制') : t('Supply and quality', '供货与质量')}
-    </a>
-    {catalog ? <>
-      <a href={procurementArticles.bulk.path}>Bulk ordering guide</a>
-      {kind === 'catalog' && <a href={procurementArticles.supplier.path}>Compare jersey suppliers</a>}
-    </> : <a href={procurementArticles.sizing.path}>Prepare a team size breakdown</a>}
+    <div class="guide-links">
+      <a href={localizedHref(catalog ? '/pages/custom' : '/factory', locale)}>
+        {catalog ? t('Custom jerseys for clubs and teams', '俱乐部与球队球衣定制') : t('Supply and quality', '供货与质量')}
+      </a>
+      {catalog ? <>
+        <a href={procurementArticles.bulk.path}>Bulk ordering guide</a>
+        {kind === 'catalog' && <a href={procurementArticles.supplier.path}>Compare jersey suppliers</a>}
+      </> : <a href={procurementArticles.sizing.path}>Prepare a team size breakdown</a>}
+    </div>
   </div>
 </section>
 <style>
@@ -70,6 +72,41 @@ if (quote) {
   h2{font-weight:750;margin-block:0 .5rem;}
   ol{list-style:decimal;margin-block:.4rem .85rem;padding-inline-start:1.3rem;}
   li+li{margin-block-start:.28rem;}
-  .guide-links{display:flex;flex-wrap:wrap;gap:.45rem 1.15rem;}
-  .guide-links a{text-decoration:underline;text-underline-offset:.16em;}
+  .guide-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem 1.25rem;
+    margin-block-start: 1rem;
+  }
+  .guide-quote {
+    --whatsapp-green: #14633e;
+    --whatsapp-hover: #0e5032;
+    --whatsapp-ink: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    min-height: 2.75rem;
+    padding: .65rem 1rem;
+    border: 1px solid transparent;
+    border-radius: .65rem;
+    background: var(--color-brand);
+    color: var(--color-on-brand);
+    box-shadow: 0 2px 5px rgb(0 0 0 / .12);
+    font-size: .9rem;
+    font-weight: 700;
+    line-height: 1.35;
+    text-align: center;
+    text-decoration: none;
+  }
+  .guide-quote:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 3px;
+  }
+  .guide-links { display: flex; flex-wrap: wrap; gap: .45rem 1.15rem; }
+  .guide-links a { font-size: .875rem; text-decoration: underline; text-underline-offset: .2em; }
+  @media (max-width: 36rem) {
+    .guide-quote { width: 100%; }
+  }
 </style>
