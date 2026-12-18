@@ -1,5 +1,15 @@
 A useful wholesale inquiry starts with a short list of styles, quantities and sizes. If you are ordering for a shop, club or group, keep those details together so the supplier can check the order and quote against the same brief. Here is how to prepare that list for FXF.
 
+## Samples, mixed sizes and wholesale prices
+
+| Buyer question | What to check before requesting a quote |
+| --- | --- |
+| Can I order a sample? | Check the selected listing for its minimum quantity. Ask FXF to confirm sample availability and shipping for that style and size. |
+| Can I mix sizes or styles? | List quantities separately for each style and size. Ask whether the quoted quantity tier applies per style or across the selection. |
+| Which price applies? | Use the quantity range beside the unit price on each listing. Confirm the applicable tier, printing charges and shipping separately. |
+
+If you already know the team, browse the [Argentina jersey collection](/collections/argentina-national-team/) or the [national-team catalog](/collections/national-teams/). For a club order, use the [team size breakdown guide](/guides/how-to-prepare-a-soccer-team-size-breakdown) to check the size totals before sending your list.
+
 ## 1. Shortlist styles and check each listing
 
 Start with the [FXF jersey catalog](/products). Use the filters to narrow the selection by team, season or product type. The [national-team jersey collection](/collections/national-teams/) brings together a range of styles, including home, away, goalkeeper and special editions.
