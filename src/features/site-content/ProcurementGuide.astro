@@ -61,6 +61,7 @@ if (quote) {
       </a>
       {catalog ? <>
         <a href={procurementArticles.bulk.path}>Bulk ordering guide</a>
+        {kind === 'collection' && <a href={procurementArticles.sizing.path}>Prepare a team size breakdown</a>}
         {kind === 'catalog' && <a href={procurementArticles.supplier.path}>Compare jersey suppliers</a>}
       </> : <a href={procurementArticles.sizing.path}>Prepare a team size breakdown</a>}
     </div>
