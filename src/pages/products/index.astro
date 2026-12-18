@@ -36,7 +36,7 @@ const canonical = new URL(homeIsOverridden ? queryHref('/products', {
 }) : '/', origin).href;
 const [catalog, categories] = await Promise.all([
   teal ? loadCollectionProducts(env.DB, null, query) : null,
-  teal ? listPublicCategories(env.DB) : [],
+  teal ? (Astro.locals.publicCategories ??= listPublicCategories(env.DB)) : [],
 ]);
 if (teal && catalog && query.page > catalog.totalPages) return new Response('Not found', { status: 404 });
 if (catalog) addCacheTags(Astro.response.headers, productCacheTags(catalog.products.map((product) => product.public_id)));

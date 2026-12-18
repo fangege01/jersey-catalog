@@ -105,6 +105,7 @@ export function buildPaginationModel(
 }
 
 export interface CatalogPageOptions {
+  publicCategories?: ReturnType<typeof listPublicCategories>;
   catalogOnly?: boolean;
   /** The path currently rendering — sort and page links stay on it, so the
    *  catalog works at both `/` and `/products` without hardcoding either. */
@@ -137,7 +138,7 @@ export async function loadCatalogPage(
   const firstPage = !!options.landing || requestedPage(options.searchParams, MAX_PUBLIC_PAGE) === 1;
   const [total, categories, firstProducts] = await Promise.all([
     options.landing ? 0 : countProducts(db),
-    listPublicCategories(db),
+    options.publicCategories ?? listPublicCategories(db),
     firstPage ? listProducts(db, pageSize, 0, order) : null,
   ]);
   const { page, offset, totalPages } = paginate(

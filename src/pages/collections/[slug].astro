@@ -30,7 +30,7 @@ const [cover, copy, catalog, categories] = await Promise.all([
   category.cover_media_id ? getMedia(env.DB, category.cover_media_id) : null,
   translations(env.DB, locale, 'category', [category.public_id]),
   loadCollectionProducts(env.DB, category.id, query),
-  listPublicCategories(env.DB),
+  (Astro.locals.publicCategories ??= listPublicCategories(env.DB)),
 ]);
 if (query.page > catalog.totalPages) return new Response('Not found', { status: 404 });
 addCacheTags(Astro.response.headers, productCacheTags(catalog.products.map((product) => product.public_id)));

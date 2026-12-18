@@ -37,6 +37,7 @@ interface ImagesBindingMin {
 type CloudflareRuntime = import('@astrojs/cloudflare').Runtime;
 declare namespace App {
   interface Locals extends CloudflareRuntime {
+    publicCategories?: ReturnType<typeof import('./features/categories/db').listPublicCategories>;
     storeLocale?: import('./features/i18n/locale').StoreLocale;
     adminEmail?: string;
     /** Runtime settings overlay (store name etc.), loaded once per request. */
