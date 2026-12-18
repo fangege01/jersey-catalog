@@ -59,7 +59,7 @@ const basePath = originalStorefrontPath(Astro.originPathname);
 const showLanguages = isTrafficPath(basePath);
 const teal = import.meta.env.MINSHOP_THEME === 'teal';
 const displayBrand = config.storeName === FXF_BRAND ? displayFxfBrand : (text: string) => text;
-const catalogCategories = teal && isTrafficPath(basePath) ? (await listPublicCategories(env.DB))
+const catalogCategories = teal && isTrafficPath(basePath) ? (await (Astro.locals.publicCategories ??= listPublicCategories(env.DB)))
   .filter(category => locale !== 'en' || englishCategoryText(category.name)) : [];
 const categoryCopy = await translations(env.DB, locale, 'category', catalogCategories.map((category) => category.public_id));
 const categoryLink = (category: typeof catalogCategories[number]) => ({

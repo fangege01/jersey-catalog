@@ -55,7 +55,10 @@ const baseUrl = getConfig().images.baseUrl;
             </button>
           </div>
           <div class="review-person">
-            {review.avatarKey && <img src={mediaUrl(review.avatarKey, baseUrl)} alt="" loading="lazy" decoding="async" width="44" height="44" />}
+            {review.avatarKey && <span class="review-avatar">
+              <template data-review-avatar><img src={mediaUrl(review.avatarKey, baseUrl)} alt="" loading="lazy" decoding="async" width="44" height="44" /></template>
+              <noscript><img src={mediaUrl(review.avatarKey, baseUrl)} alt="" loading="lazy" decoding="async" width="44" height="44" /></noscript>
+            </span>}
             <div>
               <p class="review-name">{review.name}</p>
               {review.attribution && <p class="review-role">{display(locale, review.attribution, review.sourceAttribution ?? review.attribution)}</p>}
@@ -78,6 +81,22 @@ const baseUrl = getConfig().images.baseUrl;
 
 <script>
   for (const section of document.querySelectorAll<HTMLElement>('[data-review-carousel]')) {
+    // The carousel can trigger native lazy loading long before it is in view.
+    const revealAvatars = () => {
+      for (const template of section.querySelectorAll<HTMLTemplateElement>('template[data-review-avatar]')) {
+        template.replaceWith(template.content);
+      }
+    };
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        observer.disconnect();
+        revealAvatars();
+      }, { rootMargin: '600px 0px' });
+      observer.observe(section);
+    } else {
+      revealAvatars();
+    }
     const track = section.querySelector<HTMLElement>('[data-review-track]')!;
     const controls = section.querySelector<HTMLElement>('[data-review-controls]')!;
     const toggle = section.querySelector<HTMLButtonElement>('[data-review-toggle]')!;
@@ -254,6 +273,7 @@ const baseUrl = getConfig().images.baseUrl;
   .review-dialog-heading h3 { font-size: 1.15rem; font-weight: 750; overflow-wrap: anywhere; }
   .review-dialog-heading button { font-size: 1.35rem; }
   .review-person { display: flex; align-items: center; gap: .65rem; padding-top: .75rem; border-top: 1px solid var(--review-border); }
+  .review-avatar { display: block; flex: none; width: 40px; height: 40px; }
   .review-person img { flex: none; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
   .review-name { margin: 0; color: var(--color-ink); font-size: .9rem; font-weight: 750; }
   .review-role { margin: .15rem 0 0; color: var(--color-muted); font-size: .8rem; line-height: 1.35; }
