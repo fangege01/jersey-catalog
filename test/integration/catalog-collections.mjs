@@ -726,7 +726,7 @@ try {
 
   await db.prepare("INSERT INTO categories (name, slug, public_id) VALUES ('Argentina Jerseys', 'argentina-national-team', 'cat_season_order')").run();
   const seasonFixtures = [
-    ['2026-argentina-away-fan-jersey-blue-scroll', 'Season 2026 fixture', 2026, 1500, 1, 'prod_season2026'],
+    ['argentina-2026-special-edition-14-fine-stripe-player-version-football-shirt', 'Legacy Season 2026 fixture', null, 1500, 1, 'prod_season2026'],
     ['2024-2025-argentina-royal-blue-away-jersey', 'Season 2025 fixture', 2025, 1700, 1, 'prod_season2025'],
     ['2024-argentina-green-geometric-goalkeeper-jersey', 'Season 2024 fixture', 2024, 1200, 1, 'prod_season2024'],
     ['season-unknown-fixture', 'Season unknown fixture', null, 1000, 1, 'prod_seasonunknown'],
@@ -740,7 +740,7 @@ try {
     assert.notEqual(index, -1, name);
     return index;
   });
-  const years = ['Season 2026 fixture', 'Season 2025 fixture', 'Season 2024 fixture'];
+  const years = ['Legacy Season 2026 fixture', 'Season 2025 fixture', 'Season 2024 fixture'];
   const argentinaPage = '/collections/argentina-national-team/';
   for (const route of ['/products', argentinaPage]) {
     const positions = namesIn(await html(route), years);

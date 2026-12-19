@@ -46,10 +46,19 @@ export interface StoreSortQuery {
   dir: 'asc' | 'desc';
 }
 
+// Older listings sometimes carry the season only in the slug. Use the first
+// standalone four-digit year, so a slug with "2024-2025" sorts by its start year.
+export const storefrontSeasonYear = `COALESCE(release_year, (
+  SELECT CAST(value AS INTEGER)
+  FROM json_each('[' || REPLACE(json_quote(slug), '-', '","') || ']')
+  WHERE value GLOB '19[0-9][0-9]' OR value GLOB '20[0-9][0-9]'
+  ORDER BY key LIMIT 1
+))`;
+
 export function storefrontOrderByClause({ sort, dir }: StoreSortQuery): string {
   const fallback = orderByClause(sort, dir);
   return sort === 'newest'
-    ? `release_year IS NULL, release_year ${dir === 'asc' ? 'ASC' : 'DESC'}, ${fallback}`
+    ? `${storefrontSeasonYear} ${dir === 'asc' ? 'ASC' : 'DESC'} NULLS LAST, ${fallback}`
     : fallback;
 }
 
