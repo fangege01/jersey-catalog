@@ -7,6 +7,7 @@ import { getConfig } from '../../config';
 import { display, isIndexableStorefrontLocale, localizedHref } from '../../features/i18n/locale';
 import Breadcrumb from '../../features/categories/Breadcrumb.astro';
 import { procurementArticles, procurementArticlesEnabled } from '../../features/site-content/procurementArticles';
+import { argentinaBuyingSlugs } from '../../features/site-content/argentinaBuyingSlugs';
 import { isWholesalePrice } from '../../features/products/wholesale';
 import { publicOrigin } from '../../features/http/origin';
 import { addCacheTags, productCacheTags } from '../../features/cache/tags';
@@ -65,7 +66,10 @@ if (loaded.status === 'not_found') {
 }
 
 const { model, purchase, seo } = loaded;
-const buyingGuide = procurementArticlesEnabled() && Object.values(procurementArticles).find(guide => guide.examples.includes(slug));
+const buyingGuide = procurementArticlesEnabled() && (
+  Object.values(procurementArticles).find(guide => guide.examples.includes(slug)) ??
+  (argentinaBuyingSlugs.has(slug) ? procurementArticles.bulk : undefined)
+);
 const locale = Astro.locals.storeLocale ?? 'en';
 const indexable = isIndexableStorefrontLocale(locale);
 if (indexable && model.wholesale && !isWholesalePrice(model.priceCents)) {

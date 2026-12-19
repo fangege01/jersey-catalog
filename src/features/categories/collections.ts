@@ -1,6 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { collectionPath, type Category } from './db';
-import { orderByClause, parseStoreSortQuery } from '../products/sort';
+import { parseStoreSortQuery, storefrontOrderByClause } from '../products/sort';
 import type { Product } from '../products/db';
 import { MAX_PUBLIC_PAGE, PUBLIC_PRODUCT_PAGE_SIZE, queryHref, requestedPage } from '../../pagination';
 import { translatedPath, type StoreLocale } from '../i18n/locale';
@@ -147,7 +147,7 @@ export async function loadCollectionProducts(
   const total = counts.results[0]?.total ?? 0;
   const totalPages = collectionTotalPages(total);
   const offset = (query.page - 1) * limit;
-  const order = orderByClause(query.sort, query.dir);
+  const order = storefrontOrderByClause(query);
   const products = query.page > totalPages ? [] :
     (await db.prepare(`${prefix} SELECT p.* FROM products p WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`)
       .bind(...values, limit, offset).all<Product>()).results;
@@ -159,4 +159,19 @@ export async function loadCollectionProducts(
       return { key, value, choices };
     }),
   };
+}
+
+export async function listCollectionBuyingLinks(db: D1Database, categoryId: number, slugs: ReadonlySet<string>) {
+  const { prefix, where, values } = scope(categoryId);
+  const targets = JSON.stringify([...slugs]);
+  return (await db.prepare(`${prefix}
+    SELECT p.slug, p.name, p.release_year, p.public_id FROM products p
+    WHERE ${where} AND p.id IN (
+      SELECT id FROM products WHERE slug IN (SELECT value FROM json_each(?))
+      UNION
+      SELECT product_id FROM product_slug_redirects WHERE old_slug IN (SELECT value FROM json_each(?))
+    )
+    ORDER BY p.release_year IS NULL, p.release_year DESC, p.name COLLATE NOCASE, p.id`)
+    .bind(...values, targets, targets)
+    .all<Pick<Product, 'slug' | 'name' | 'release_year' | 'public_id'>>()).results;
 }

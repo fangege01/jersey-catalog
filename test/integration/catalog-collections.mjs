@@ -724,6 +724,40 @@ try {
   assert.deepEqual(pagingNames(secondPage), Array.from({ length: 20 }, (_, i) => i + 21));
   assert.deepEqual(pagingNames(thirdPage), [41]);
 
+  await db.prepare("INSERT INTO categories (name, slug, public_id) VALUES ('Argentina Jerseys', 'argentina-national-team', 'cat_season_order')").run();
+  const seasonFixtures = [
+    ['2026-argentina-away-fan-jersey-blue-scroll', 'Season 2026 fixture', 2026, 1500, 1, 'prod_season2026'],
+    ['2024-2025-argentina-royal-blue-away-jersey', 'Season 2025 fixture', 2025, 1700, 1, 'prod_season2025'],
+    ['2024-argentina-green-geometric-goalkeeper-jersey', 'Season 2024 fixture', 2024, 1200, 1, 'prod_season2024'],
+    ['season-unknown-fixture', 'Season unknown fixture', null, 1000, 1, 'prod_seasonunknown'],
+    ['2024-argentina-brushstroke-special-edition-jersey', 'Unpublished season fixture', 2024, 1000, 0, 'prod_seasoninactive'],
+  ];
+  await db.batch(seasonFixtures.map(row => db.prepare(`INSERT INTO products
+    (slug, name, release_year, price_cents, active, public_id, catalog_category_id)
+    VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM categories WHERE slug = 'argentina-national-team'))`).bind(...row)));
+  const namesIn = (page, fixtureNames) => fixtureNames.map(name => {
+    const index = page.indexOf(name);
+    assert.notEqual(index, -1, name);
+    return index;
+  });
+  const years = ['Season 2026 fixture', 'Season 2025 fixture', 'Season 2024 fixture'];
+  const argentinaPage = '/collections/argentina-national-team/';
+  for (const route of ['/products', argentinaPage]) {
+    const positions = namesIn(await html(route), years);
+    assert.deepEqual(positions, [...positions].sort((a, b) => a - b), route);
+  }
+  const categoryPage = await html(argentinaPage);
+  const directory = categoryPage.match(/<section class="buying-links"[^>]*>[\s\S]*?<\/section>/)?.[0];
+  assert.ok(directory);
+  const directoryPositions = namesIn(directory, years);
+  assert.deepEqual(directoryPositions, [...directoryPositions].sort((a, b) => a - b));
+  assert.doesNotMatch(directory, /Season unknown fixture|Unpublished season fixture/);
+  assert.ok(categoryPage.indexOf('Season 2024 fixture') < categoryPage.indexOf('Season unknown fixture'));
+  const byPrice = namesIn(await html(argentinaPage + '?sort=price&dir=asc'), ['Season unknown fixture', years[2], years[0], years[1]]);
+  assert.deepEqual(byPrice, [...byPrice].sort((a, b) => a - b));
+  assert.doesNotMatch(await html(argentinaPage + '?sort=price&dir=asc'), /id="argentina-buying-links"/);
+  assert.match(await html('/products/' + seasonFixtures[0][0]), /href="\/guides\/how-to-order-wholesale-football-jerseys-in-bulk"/);
+
   console.log('Collection integration passed: migration baseline, permissions, category admin, product admin pagination, media, primary review, legacy links, all facets, pagination, bilingual storefront, SEO, redirects and invalidation.');
 } finally {
   await mf.dispose();
