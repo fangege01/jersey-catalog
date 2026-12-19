@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:workers';
 import Layout from '../../layouts/Layout.astro';
 import CollectionView from '../../features/categories/CollectionView.astro';
-import { collectionQuery, collectionTarget, legacyCollection, loadCollectionProducts } from '../../features/categories/collections';
+import { collectionQuery, collectionTarget, legacyCollection, listCollectionBuyingLinks, loadCollectionProducts } from '../../features/categories/collections';
 import { collectionPath, listPublicCategories } from '../../features/categories/db';
 import { getMedia } from '../../features/media/db';
 import { mediaUrl } from '../../features/media/url';
@@ -16,6 +16,8 @@ import { defaultProductMeta } from '../../features/products/seo';
 import { addCacheTags, productCacheTags } from '../../features/cache/tags';
 import ProcurementGuide from '../../features/site-content/ProcurementGuide.astro';
 import { procurementArticlesEnabled } from '../../features/site-content/procurementArticles';
+import { argentinaBuyingSlugs } from '../../features/site-content/argentinaBuyingSlugs';
+import { productDetailPath } from '../../features/products/slug';
 
 const slug = Astro.params.slug ?? '';
 const locale = Astro.locals.storeLocale ?? 'en';
@@ -23,17 +25,21 @@ const category = await collectionTarget(env.DB, slug);
 if (!category) return new Response('Not found', { status: 404 });
 const path = collectionPath(category.slug);
 const query = collectionQuery(Astro.url.searchParams);
+const argentina = procurementArticlesEnabled() && category.slug === 'argentina-national-team';
 if (category.slug !== slug || originalStorefrontPath(new URL(Astro.request.url).pathname) !== path) {
   return legacyCollection(env.DB, slug, Astro.url.search, locale, category);
 }
-const [cover, copy, catalog, categories] = await Promise.all([
+const showBuyingLinks = argentina && !query.facetView && query.page === 1 &&
+  category.robots_index !== 0 && category.robots_follow !== 0 && !!englishCategoryText(category.name);
+const [cover, copy, catalog, categories, buyingLinks] = await Promise.all([
   category.cover_media_id ? getMedia(env.DB, category.cover_media_id) : null,
   translations(env.DB, locale, 'category', [category.public_id]),
   loadCollectionProducts(env.DB, category.id, query),
   (Astro.locals.publicCategories ??= listPublicCategories(env.DB)),
+  showBuyingLinks ? listCollectionBuyingLinks(env.DB, category.id, argentinaBuyingSlugs) : [],
 ]);
 if (query.page > catalog.totalPages) return new Response('Not found', { status: 404 });
-addCacheTags(Astro.response.headers, productCacheTags(catalog.products.map((product) => product.public_id)));
+addCacheTags(Astro.response.headers, productCacheTags([...catalog.products, ...buyingLinks].map((product) => product.public_id)));
 const categoryCopy = copy.get(category.public_id ?? '');
 const englishName = englishCategoryText(category.name);
 const name = categoryCopy?.title || englishName || 'Product collection';
@@ -53,7 +59,21 @@ if (query.facetView) Astro.response.headers.set('cache-control', 'private, no-st
   exactDescription={!!manualMeta} showNonIndexableDescription={locale === 'zh-CN' && !!manualMeta}
   image={image} imageAlt={name} canonical={canonical} robots={robots} omitLanguageAlternates>
   <CollectionView {origin} {category} {categories} {cover} {catalog} schemaCanonical={robots.startsWith('index,') ? canonical : undefined}>
-    {showProcurementGuide &&
-      <ProcurementGuide slot="guide" kind="collection" {canonical} />}
+    <Fragment slot="guide">
+      {showProcurementGuide && <ProcurementGuide kind="collection" {canonical} />}
+      {buyingLinks.length > 0 && <section class="buying-links" aria-labelledby="argentina-buying-links">
+        <h2 id="argentina-buying-links">Argentina jerseys by season</h2>
+        <ul>{buyingLinks.map(product => <li>
+          <a href={productDetailPath(product.slug)}>{product.name}</a>
+        </li>)}</ul>
+      </section>}
+    </Fragment>
   </CollectionView>
 </Layout>
+
+<style>
+  .buying-links { border: 1px solid var(--color-line); border-radius: .75rem; padding: 1rem 1.15rem; }
+  .buying-links h2 { font-weight: 750; margin-bottom: .65rem; }
+  .buying-links ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .55rem 1.25rem; }
+  .buying-links a { text-decoration: underline; text-underline-offset: .2em; }
+</style>

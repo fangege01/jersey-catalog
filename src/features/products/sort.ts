@@ -46,6 +46,13 @@ export interface StoreSortQuery {
   dir: 'asc' | 'desc';
 }
 
+export function storefrontOrderByClause({ sort, dir }: StoreSortQuery): string {
+  const fallback = orderByClause(sort, dir);
+  return sort === 'newest'
+    ? `release_year IS NULL, release_year ${dir === 'asc' ? 'ASC' : 'DESC'}, ${fallback}`
+    : fallback;
+}
+
 /**
  * Canonical storefront sorting. Admin-only columns such as stock/sold stay
  * unavailable on public pages, and equivalent invalid/default query strings
