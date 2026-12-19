@@ -591,7 +591,10 @@ try {
   assert.match(youthRow, /data-label="直接关联商品数"[^>]*>2<\/td>/);
   assert.match(youthRow, /data-label="已上架商品数"[^>]*>1<\/td>/);
   const bilingualForm = await html('/admin/categories/' + training.public_id + '/edit');
-  assert.match(bilingualForm, /data-en-fields disabled hidden/);
+  for (const field of ['name','description','seo_title','meta_description']) {
+    assert.equal(bilingualForm.split('name="' + field + '_zh"').length - 1, 1);
+    assert.ok(!bilingualForm.includes('name="' + field + '"'));
+  }
   assert.match(bilingualForm, /name="name_zh"[^>]*value="训练服"/);
   assert.match(bilingualForm, /name="seo_title_zh"[^>]*value="足球训练服系列"/);
   assert.match(bilingualForm, /type="url" readonly[^>]*data-category-canonical/);
@@ -605,9 +608,23 @@ try {
   assert.match(await html('/collections/training-wear/'), /<title>Soccer Training Wear<\/title>/);
   assert.equal((await collection('training-wear')).description, bilingual.description);
 
+  const direct = { single_copy: '1', name_zh: 'Summer Kits', slug: 'summer-kits', description_zh: 'Original English.', seo_title_zh:'Summer Kits for Clubs', meta_description_zh:'Exact meta.' };
+  const summer = await create(direct);
+  assert.equal((await job(summer.id)).manual, 1);
+  assert.equal(summer.name, direct.name_zh);
+  assert.equal(summer.description, direct.description_zh);
+  assert.equal(summer.meta_description, direct.meta_description_zh);
+  assert.equal(await edit(summer, {...direct, seo_title_zh:'Updated Summer Kits'}), '/admin/categories');
+  assert.match(await html('/collections/summer-kits/'), /<title>Updated Summer Kits<\/title>/);
+  assert.equal(await edit(summer, {...direct, name_zh:'夏季球衣', seo_title_zh:'Exact headline'}), '/admin/categories');
+  assert.equal((await collection('summer-kits')).name, 'Summer Kits');
+  assert.equal((await collection('summer-kits')).seo_title, 'Exact headline');
   const newForm = await html('/admin/categories/new');
   assert.match(newForm, /name="name_zh"[^>]*required/);
-  assert.match(newForm, /data-en-fields disabled hidden/);
+  for (const page of [newForm, bilingualForm]) {
+    assert.match(page, /name="single_copy" value="1"/);
+    assert.doesNotMatch(page, /data-en-fields|data-manual-en|英文内容预览/);
+  }
   assert.match(await resultLocation('/api/admin/categories', { name_zh: ' ' }), /error=/);
   assert.equal(await resultLocation('/api/admin/categories', { name_zh: '复古球衣', name:'Retro Jerseys' }), '/admin/categories');
   assert.match(await edit(training, { ...bilingual, name_zh: '', seo_title_zh: '', meta_description_zh: '' }), /error=/);
@@ -703,7 +720,7 @@ try {
   assert.match(await html('/sitemap.xml'), /https:\/\/www\.fxfsource\.com\/collections\/argentina\//);
   const editorPath = `/admin/categories/${argentina.public_id}/edit`;
   const normalForm = await html(editorPath);
-  assert.match(normalForm, /英文内容预览/);
+  assert.match(normalForm, /当前状态 · 翻译完成/);
   assert.doesNotMatch(normalForm, /name="english_|重新尝试翻译|保存上述人工译文/);
   assert.equal(await edit(argentina, { ...argentinaCopy, description_zh: '模拟额度不足' }), '/admin/categories');
   await until(() => job(argentina.id), value => value?.status === 'failed');
