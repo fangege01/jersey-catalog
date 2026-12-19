@@ -52,8 +52,9 @@ const {
 } = Astro.props;
 const selected = new Set(selectedCategoryIds.filter((id) => id !== product?.catalog_category_id));
 const savedCategory = categoryOptions.find((item) => item.id === product?.catalog_category_id);
-const primaryId = savedCategory?.depth === 0 ? savedCategory.id : savedCategory?.parent_id;
-const legacyCategory = !!product?.catalog_category_id && (!savedCategory || savedCategory.depth > 1 ||
+const second = savedCategory?.depth === 2 ? categoryOptions.find(item => item.id === savedCategory.parent_id) : savedCategory;
+const primaryId = second?.depth === 0 ? second.id : second?.parent_id;
+const legacyCategory = !!product?.catalog_category_id && (!savedCategory || savedCategory.depth > 2 ||
   (savedCategory.depth === 0 && savedCategory.parent_id != null));
 const primaryCategory = legacyCategory ? undefined : categoryOptions.find(item => item.depth === 0 && item.id === primaryId);
 const hasSubcategories = !!primaryCategory && categoryOptions.some(item => item.depth === 1 && item.parent_id === primaryCategory.id);
@@ -283,8 +284,15 @@ const inputClass =
             <select class={inputClass} name="subcategory" disabled={!hasSubcategories}>
               <option value="">未设置</option>
               {categoryOptions.filter((item) => item.depth === 1).map((item) =>
-                <option data-parent={item.parent_id} value={item.public_id} selected={item.id === savedCategory?.id}
+                <option data-id={item.id} data-parent={item.parent_id} value={item.public_id} selected={item.id === second?.id}
                   hidden={item.parent_id !== primaryCategory?.id} disabled={item.parent_id !== primaryCategory?.id}>{item.name}</option>)}
+            </select>
+          </label>
+          <label class="block mt-2" data-third hidden>三级分类（球队等）
+            <select name="third_category" class={inputClass}>
+              <option value="">未设置</option>
+              {categoryOptions.filter(item => item.depth === 2).map(item =>
+                <option data-parent={item.parent_id} value={item.public_id} selected={item.id === savedCategory?.id}>{item.name}</option>)}
             </select>
           </label>
           <p data-subcategory-help class="mt-1 text-xs text-muted" aria-live="polite" hidden={hasSubcategories}>
@@ -389,6 +397,16 @@ const inputClass =
     if (!(primary instanceof HTMLSelectElement) || !(child instanceof HTMLSelectElement)) continue;
     const help = fields.querySelector('[data-subcategory-help]');
     const addChild = fields.querySelector('[data-add-subcategory]');
+    const updateThird = () => {
+      const third = fields.querySelector('[name="third_category"]');
+      if (!(third instanceof HTMLSelectElement)) return;
+      const id = child.selectedOptions[0]?.dataset.id;
+      for (const opt of third.options) opt.hidden = opt.disabled = !!opt.value && opt.dataset.parent !== id;
+      if (third.selectedOptions[0]?.disabled) third.value = '';
+      third.disabled = !third.querySelector('option[data-parent]:enabled');
+      third.closest('label')!.hidden = third.disabled;
+    };
+    child.addEventListener('change', updateThird);
     const update = (announce: boolean) => {
       const parent = primary.selectedOptions[0]?.dataset.id;
       let hasChildren = false;
@@ -402,6 +420,7 @@ const inputClass =
         if (announce) notifyAdmin('warning', '原子分类不属于当前主要分类，已清除。');
       }
       child.disabled = !hasChildren;
+      updateThird();
       if (help instanceof HTMLElement) {
         help.hidden = !!parent && hasChildren;
         help.textContent = parent ? '所选主要分类下暂无子分类。' : '请先选择主要分类。';

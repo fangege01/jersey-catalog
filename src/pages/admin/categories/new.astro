@@ -4,9 +4,9 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import CategoryForm from '../../../features/categories/CategoryForm.astro';
 import { listCategories, buildTree, flattenTree } from '../../../features/categories/db';
 
-const parentOptions = flattenTree(buildTree(await listCategories(env.DB))).filter((option) => option.depth === 0);
+const parentOptions = flattenTree(buildTree(await listCategories(env.DB))).filter((option) => option.depth < 2);
 const requestedParent = Astro.url.searchParams.get('parent');
-const initialParentId = parentOptions.find(option => option.parent_id === null && option.public_id === requestedParent)?.id;
+const initialParentId = parentOptions.find(option => option.public_id === requestedParent)?.id;
 const error = Astro.url.searchParams.get('error');
 ---
 

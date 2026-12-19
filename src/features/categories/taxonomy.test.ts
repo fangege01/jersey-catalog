@@ -19,6 +19,9 @@ describe('FXFSource category structure', () => {
     expect(slugs).toContain('national-teams');
     expect(slugs).toContain('argentina');
     expect(categoryParentError('曼联', 'Premier League')).toMatch(/俱乐部球队/);
+    expect(categoryParentError('曼联', 'Premier League', 'Football Leagues')).toBeNull();
+    expect(categoryParentError('曼联', 'Argentina', 'National Teams')).toBeTruthy();
+    expect(categoryParentError('复古球衣')).toBeNull();
     expect(categorySlugCandidate('未知分类')).toBe('');
   });
 

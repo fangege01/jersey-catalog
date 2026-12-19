@@ -32,7 +32,7 @@ const [copy, visible, categories, descendants, states] = await Promise.all([
 // A category can't be moved under itself or one of its descendants — exclude them.
 const blocked = new Set(descendants);
 const parentOptions = flattenTree(buildTree(categories)).filter(
-  (o) => !blocked.has(o.id) && (o.depth === 0 || o.id === category.parent_id),
+  (o) => !blocked.has(o.id) && (o.depth < 2 || o.id === category.parent_id),
 );
 const error = Astro.url.searchParams.get('error');
 ---
