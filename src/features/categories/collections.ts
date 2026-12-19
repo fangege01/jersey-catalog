@@ -1,6 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { collectionPath, type Category } from './db';
-import { parseStoreSortQuery, storefrontOrderByClause } from '../products/sort';
+import { parseStoreSortQuery, storefrontOrderByClause, storefrontSeasonYear } from '../products/sort';
 import type { Product } from '../products/db';
 import { MAX_PUBLIC_PAGE, PUBLIC_PRODUCT_PAGE_SIZE, queryHref, requestedPage } from '../../pagination';
 import { translatedPath, type StoreLocale } from '../i18n/locale';
@@ -171,7 +171,7 @@ export async function listCollectionBuyingLinks(db: D1Database, categoryId: numb
       UNION
       SELECT product_id FROM product_slug_redirects WHERE old_slug IN (SELECT value FROM json_each(?))
     )
-    ORDER BY p.release_year IS NULL, p.release_year DESC, p.name COLLATE NOCASE, p.id`)
+    ORDER BY ${storefrontSeasonYear} DESC NULLS LAST, p.name COLLATE NOCASE, p.id`)
     .bind(...values, targets, targets)
     .all<Pick<Product, 'slug' | 'name' | 'release_year' | 'public_id'>>()).results;
 }
