@@ -76,7 +76,10 @@ const inputClass =
 
   <fieldset class="min-w-0 space-y-4 rounded-lg border border-line bg-paper p-4">
     <legend class="px-2 text-sm font-semibold">分类内容</legend>
-    <label class="block text-sm font-medium">中文名称
+    <input type="hidden" name="single_copy" value="1" />
+    <p class="text-sm text-muted">可直接填写英文，英文原文用于前台。中文沿用自动翻译流程。{category && `当前状态 · ${translationLabels[status]}`}</p>
+    {status === 'stale' && <p class="text-sm text-muted">已保留确认过的英文内容。</p>}
+    <label class="block text-sm font-medium">分类名称
       <input id="name_zh" name="name_zh" type="text" maxlength="150" required
         value={chinese?.title || category?.name || ''} class={inputClass} />
     </label>
@@ -85,36 +88,15 @@ const inputClass =
     </label>
     <label class="block text-sm">SEO 标题
       <input class={inputClass} name="seo_title_zh" maxlength="200" value={chinese?.seoTitle ?? ''} aria-describedby="category-title-help" />
-      <span id="category-title-help" class="mt-1 block text-xs text-muted">建议约 25–32 个汉字。留空时使用分类名称。</span>
+      <span id="category-title-help" class="mt-1 block text-xs text-muted">留空时使用分类名称。</span>
     </label>
     <label class="block text-sm">SEO 描述
       <textarea class={inputClass} name="meta_description_zh" rows="3" maxlength="500"
         aria-describedby="category-meta-help">{chinese?.metaDescription ?? ''}</textarea>
-      <span id="category-meta-help" class="mt-1 block text-xs text-muted">建议约 70–80 个汉字。留空时从分类介绍生成。</span>
+      <span id="category-meta-help" class="mt-1 block text-xs text-muted">留空时从分类介绍生成。</span>
     </label>
   </fieldset>
 
-  <label class="block text-sm"><input type="checkbox" data-manual-en /> 手动填写英文内容（保留中文资料）</label>
-  <fieldset class="min-w-0 space-y-3 rounded-lg border border-line p-4" data-en-fields disabled hidden>
-    <legend>英文前台内容</legend>
-    <label class="block">英文名称<input class={inputClass} name="name" required maxlength="150" value={category?.name ?? ''} /></label>
-    <label class="block">英文介绍<textarea class={inputClass} name="description" maxlength="4000">{category?.description ?? ''}</textarea></label>
-    <label class="block">英文 SEO Title<input class={inputClass} name="seo_title" maxlength="200" value={category?.seo_title ?? ''} /></label>
-    <label class="block">英文 Meta Description<textarea class={inputClass} name="meta_description" maxlength="500">{category?.meta_description ?? ''}</textarea></label>
-  </fieldset>
-  {category && <details class="space-y-3 rounded-lg border border-line bg-paper p-4">
-    <summary class="cursor-pointer text-sm font-semibold">英文内容预览 · {translationLabels[status]}</summary>
-    <dl class="space-y-3 text-sm">
-      {[
-        ['英文名称', category.name], ['英文分类介绍', category.description],
-        ['英文 SEO 标题', category.seo_title], ['英文 SEO 描述', category.meta_description],
-      ].map(([label, value]) => <div>
-        <dt class="font-medium">{label}</dt>
-        <dd class="whitespace-pre-wrap break-words text-muted">{englishCategoryText(value) || '—'}</dd>
-      </div>)}
-    </dl>
-    {status === 'stale' && <p class="text-sm text-muted">已保留确认过的英文内容。</p>}
-  </details>}
 
   <fieldset class="min-w-0 space-y-4 rounded-lg border border-line bg-paper p-4">
       <legend class="px-2 text-sm font-semibold">分类展示和收录</legend>
@@ -181,13 +163,6 @@ const inputClass =
 
   import { categoryParentError } from './taxonomy';
   const categoryForm = document.querySelector('[data-category-form]');
-  const manualEn = categoryForm?.querySelector<HTMLInputElement>('[data-manual-en]');
-  const english = categoryForm?.querySelector<HTMLFieldSetElement>('[data-en-fields]');
-  if (manualEn && english) {
-    const sync = () => { english.disabled = english.hidden = !manualEn.checked; };
-    manualEn.addEventListener('change', sync);
-    sync();
-  }
   const canonical = categoryForm?.querySelector<HTMLInputElement>('[data-category-canonical]');
   const slug = categoryForm?.querySelector<HTMLInputElement>('#slug');
   const name = categoryForm?.querySelector<HTMLInputElement>('#name_zh');

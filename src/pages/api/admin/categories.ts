@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { createCategory, getCategoryByPublicId } from '../../../features/categories/db';
-import { categoryCover, parseCategoryForm, validateStandardCategory } from '../../../features/categories/form';
+import { applyCategoryInput, categoryCover, parseCategoryForm, validateStandardCategory } from '../../../features/categories/form';
 import { categorySlugTaken, uniqueCategorySlug } from '../../../features/categories/slug';
 import { categoryDraftPrefix, categoryEnglishName, validManualCategorySlug } from '../../../features/categories/translationCopy';
 import { standardCategoryIdentity } from '../../../features/categories/taxonomy';
@@ -15,6 +15,7 @@ const fail = (msg: string) => `/admin/categories/new?error=${encodeURIComponent(
 // POST /api/admin/categories — create a category, then redirect to the list.
 export const POST: APIRoute = async ({ request, redirect, locals }) => {
   const form = await request.formData();
+  applyCategoryInput(form);
   const parsed = parseCategoryForm(form);
   if ('error' in parsed) return redirect(fail(parsed.error), 303);
 

@@ -8,7 +8,7 @@ import {
   categoryTranslationStates,
   type CategoryTranslationChange,
 } from '../../../../features/categories/db';
-import { categoryCover, parseCategoryForm, validateStandardCategory } from '../../../../features/categories/form';
+import { applyCategoryInput, categoryCover, parseCategoryForm, validateStandardCategory } from '../../../../features/categories/form';
 import { categorySlugTaken } from '../../../../features/categories/slug';
 import { englishCategoryText, validManualCategorySlug } from '../../../../features/categories/translationCopy';
 import { isSystemRoot, standardCategoryIdentity } from '../../../../features/categories/taxonomy';
@@ -63,6 +63,7 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     return redirect(`/admin/categories/${publicId}/edit`, 303);
   }
 
+  applyCategoryInput(form, category, !!state?.manual || (!state && !!englishCategoryText(category.name)), originalCategoryCopy(category, prior));
   const parsed = parseCategoryForm(form);
   if ('error' in parsed) return fail(parsed.error);
 

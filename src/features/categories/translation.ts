@@ -33,8 +33,9 @@ async function translate(source: Translation) {
     }
     return value;
   };
-  return { name: knownName || read('name', 150), body: read('body', 4000),
-    seoTitle: read('seoTitle', 200), metaDescription: read('metaDescription', 500) };
+  return { name: knownName || read('name', 150), body: englishCategoryText(source.body) || read('body', 4000),
+    seoTitle: englishCategoryText(source.seoTitle) || read('seoTitle', 200),
+    metaDescription: englishCategoryText(source.metaDescription) || read('metaDescription', 500) };
 }
 
 export async function drainCategoryTranslations(id?: number) {

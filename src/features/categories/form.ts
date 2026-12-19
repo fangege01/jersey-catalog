@@ -1,9 +1,33 @@
+import { containsChinese, englishCategoryText } from './translationCopy';
 import { parsePublicId } from '../ids/publicId';
 import type { D1Database } from '@cloudflare/workers-types';
 import { getMediaByPublicId } from '../media/db';
 import { listCategories, type Category, type ChineseCategoryCopy } from './db';
 import { translations } from '../i18n/db';
 import { categoryParentError, standardCategoryIdentity } from './taxonomy';
+
+// Keep the existing bilingual API. The single editor only overrides explicitly changed
+// English fields so saving a legacy record cannot erase its confirmed translation.
+export function applyCategoryInput(form: FormData, saved?: Category, manual = false, prior?: ChineseCategoryCopy) {
+  if (form.get('single_copy') !== '1' || form.has('name')) return;
+  const fields = ['name', 'description', 'seo_title', 'meta_description'] as const;
+  const original = [prior?.title, prior?.body, prior?.seoTitle, prior?.metaDescription];
+  const input = fields.map(key => String(form.get(key + '_zh') ?? '').trim());
+  if (!input[0]) return;
+  const mixed = input.some(containsChinese);
+  if (mixed && (!manual || !saved || !englishCategoryText(saved.name))) return;
+  let updated = !saved;
+  const values = fields.map((key, i) => {
+    const value = input[i];
+    if (saved && (!form.has(key + '_zh') || containsChinese(value) ||
+        value === (original[i] ?? '').trim() || (!value && !original[i]))) {
+      return saved[key] ?? '';
+    }
+    updated = true;
+    return value;
+  });
+  if (updated) fields.forEach((key, i) => form.set(key, values[i]));
+}
 
 /** Parsed category form fields (slug + parent resolved by the endpoint). */
 export interface ParsedCategoryForm {
