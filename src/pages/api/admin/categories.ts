@@ -23,10 +23,10 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
   let parentId: number | null = null;
   if (parsed.data.parentPublicId) {
     const parent = await getCategoryByPublicId(env.DB, parsed.data.parentPublicId);
-    if (!parent || parent.parent_id !== null) return redirect(fail('请选择一级分类作为上级。'), 303);
+    if (!parent) return redirect(fail('请选择有效上级。'), 303);
     parentId = parent.id;
   }
-  const invalidParent = parsed.data.chineseOnly ? await validateStandardCategory(env.DB, parsed.data.name, parentId) : null;
+  const invalidParent = await validateStandardCategory(env.DB, parsed.data.chinese?.title || parsed.data.name, parentId);
   if (invalidParent) return redirect(fail(invalidParent), 303);
 
   const cover = await categoryCover(env.DB, form);
@@ -49,8 +49,8 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
       cover_media_id: cover.id,
       slug,
       parent_id: parentId,
-      standard_key: parsed.data.chineseOnly ? standardCategoryIdentity(parsed.data.name) || null : null,
-    }, source ?? legacy?.source, source && parsed.data.chineseOnly ? { status: needsTranslation ? 'pending' : 'done', manual: false } : undefined);
+      standard_key: standardCategoryIdentity(source?.title || title) || null,
+    }, source ?? legacy?.source, source ? { status: needsTranslation ? 'pending' : 'done', manual: !needsTranslation } : undefined);
   } catch (error) {
     if (error instanceof Error && /categories\.standard_key/i.test(error.message)) return redirect(fail('此标准分类已存在，请编辑已有分类。'), 303);
     if (error instanceof Error && /categories\.slug|category slug is reserved/i.test(error.message)) return redirect(fail('此网址别名已使用或已保留，请重试。'), 303);

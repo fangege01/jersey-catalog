@@ -29,6 +29,8 @@ export function parseCategoryForm(
   const name = String(form.get(chineseOnly ? 'name_zh' : 'name') ?? '').trim();
   if (!name) return { error: '请填写分类名称。' };
 
+  if (form.has('name_zh') && !String(form.get('name_zh') ?? '').trim()) return {error:'请填写中文名称。'};
+  if (form.has('name_zh') && !chineseOnly && ['name','description','seo_title','meta_description'].some(key => /[一-鿿]/.test(String(form.get(key) ?? '')))) return {error:'英文内容请使用英文填写。'};
   const slugInput = String(form.get('slug') ?? '').trim();
 
   // The selector submits cat_ public IDs; numeric ids are not accepted.
@@ -77,13 +79,18 @@ export async function validateStandardCategory(db: D1Database, name: string, par
   const copy = await translations(db, 'zh-CN', 'category', cats.map(row => row.public_id));
   const identity = standardCategoryIdentity(name);
   const label = (row: Category) => copy.get(row.public_id ?? '')?.title || row.name;
+  const parentRow = cats.find(row => row.id === parentId);
+  const root = cats.find(row => row.id === parentRow?.parent_id);
+  if (parentId !== null && (!parentRow || parentRow.id === existing?.id ||
+    (parentRow.parent_id !== null && (!root || root.parent_id !== null || root.id === existing?.id)))) return '请选择有效上级，最多支持三级分类。';
   // Historical relationships stay editable until an administrator changes the name or parent.
   if (existing?.parent_id === parentId && (name === priorName || (parentId === null && !identity && !standardCategoryIdentity(priorName ?? '')))) return null;
   if (identity && cats.some(row => row.id !== existing?.id &&
       [row.name, label(row)].some(candidate => standardCategoryIdentity(candidate) === identity))) {
     return '此标准分类已存在，请编辑已有分类。';
   }
-  const parent = cats.find(row => row.id === parentId);
+  const parent = parentRow;
   const parentName = parent && (standardCategoryIdentity(label(parent)) ? label(parent) : parent.name);
-  return categoryParentError(name, parentName);
+  const resolvedParent = parent?.slug === 'national-teams' ? '国家队' : parentName;
+  return categoryParentError(name, resolvedParent, root && (root.name || label(root)));
 }

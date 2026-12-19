@@ -11,7 +11,7 @@ import {
 import { categoryCover, parseCategoryForm, validateStandardCategory } from '../../../../features/categories/form';
 import { categorySlugTaken } from '../../../../features/categories/slug';
 import { englishCategoryText, validManualCategorySlug } from '../../../../features/categories/translationCopy';
-import { standardCategoryIdentity } from '../../../../features/categories/taxonomy';
+import { isSystemRoot, standardCategoryIdentity } from '../../../../features/categories/taxonomy';
 import { invalidateCategoryContent, originalCategoryCopy, scheduleCategoryTranslations } from '../../../../features/categories/translation';
 import { parsePublicId } from '../../../../features/ids/publicId';
 import { saveCopyInEnglish } from '../../../../features/i18n/adminCopy';
@@ -32,7 +32,9 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     redirect(`/admin/categories/${publicId}/edit?error=${encodeURIComponent(msg)}`, 303);
   const action = String(form.get('_action') ?? '');
 
+  const protectedRoot = isSystemRoot(category);
   if (action === 'delete') {
+    if (protectedRoot) return fail('系统根分类不能删除。');
     if (!await deleteCategory(env.DB, id)) return fail('此分类仍关联商品或有子分类，请先解除关联。');
     await invalidateCategoryContent();
     return redirect('/admin/categories', 303);
@@ -68,8 +70,8 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   let parentId: number | null = null;
   if (parsed.data.parentPublicId) {
     const parent = await getCategoryByPublicId(env.DB, parsed.data.parentPublicId);
-    if (!parent || (parent.parent_id !== null && parent.id !== category.parent_id)) {
-      return fail('请选择一级分类作为上级。');
+    if (!parent) {
+      return fail('请选择有效的上级分类。');
     }
     parentId = parent.id;
   }
@@ -85,7 +87,11 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
 
   const cover = await categoryCover(env.DB, form);
   if ('error' in cover) return fail(cover.error!);
-  const invalidParent = parsed.data.chineseOnly ? await validateStandardCategory(env.DB, parsed.data.name, parentId, category, prior?.title ?? category.name) : null;
+  const label = parsed.data.chinese?.title || parsed.data.name;
+  if (protectedRoot && (parentId !== null || (standardCategoryIdentity(category.name) && ['national-teams','club-teams','football-leagues'].includes(category.slug) && parsed.data.slugInput && parsed.data.slugInput !== category.slug)
+    || (!parsed.data.chineseOnly && standardCategoryIdentity(parsed.data.name) !== standardCategoryIdentity(category.name))
+    || standardCategoryIdentity(label) !== standardCategoryIdentity(category.name))) return fail('请保留系统根分类的名称、层级和网址。');
+  const invalidParent = await validateStandardCategory(env.DB, label, parentId, category, prior?.title ?? category.name);
   if (invalidParent) return fail(invalidParent);
   const body = form.has('description') ? parsed.data.description : category.description ?? null;
   const legacy = parsed.data.chinese ? undefined : await saveCopyInEnglish(env.DB, env.AI, 'category',
@@ -102,7 +108,7 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   const oldSource = originalCategoryCopy(category, prior);
   const changed = parsed.data.chinese && (!prior || (!state && !englishCategoryText(category.name)) || JSON.stringify(parsed.data.chinese) !== JSON.stringify(oldSource));
   const protectedCopy = !!state?.manual || (!state && !!englishCategoryText(category.name));
-  const change: CategoryTranslationChange | undefined = changed ? { status: protectedCopy ? 'stale' : 'pending', manual: protectedCopy } : undefined;
+  const change: CategoryTranslationChange | undefined = parsed.data.chinese && !parsed.data.chineseOnly ? {status:'done',manual:true} : changed ? { status: protectedCopy ? 'stale' : 'pending', manual: protectedCopy } : undefined;
   try {
     await updateCategory(env.DB, id, {
       ...parsed.data, name: title, description,
@@ -115,7 +121,7 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
       robots_follow: parsed.data.robots_follow ?? category.robots_follow,
       slug,
       parent_id: parentId,
-      standard_key: parsed.data.chineseOnly && parsed.data.name !== oldSource.title ? standardCategoryIdentity(parsed.data.name) || null : undefined,
+      standard_key: label !== oldSource.title ? standardCategoryIdentity(label) || null : undefined,
     }, source && { publicId, source }, change, {
       english: parsed.data.chineseOnly,
       slug: slug === category.slug,

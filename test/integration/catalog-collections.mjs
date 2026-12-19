@@ -121,7 +121,9 @@ try {
   assert.equal(newArgentina.parent_id, newNational.id);
   await until(() => job(newArgentina.id), value => value?.status === 'done');
   assert.equal(await edit(newArgentina, { _action: 'delete' }), '/admin/categories');
-  assert.equal(await edit(newNational, { _action: 'delete' }), '/admin/categories');
+  assert.match(await edit(newNational, { _action: 'delete' }), /error=/);
+  // Remove only the isolated fixture before testing legacy slugs.
+  await db.prepare('DELETE FROM categories WHERE id=?').bind(newNational.id).run();
 
   const file = new File([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X8pAAAAABJRU5ErkJggg==','base64')], 'cover.png', { type: 'image/png' });
   const upload = new FormData();
@@ -181,8 +183,11 @@ try {
   assert.equal(deletedNotice.status, 200);
   assert.equal(await collection('toast-test'), null);
   const staleChild = await resultLocation('/api/admin/categories', { name: 'A third level', slug: 'third-level', parent_id: child.public_id });
-  assert.ok(staleChild.startsWith('/admin/categories/new?error='));
-  assert.equal(await collection('third-level'), null);
+  assert.equal(staleChild, '/admin/categories');
+  const thirdLevel = await collection('third-level');
+  assert.equal(thirdLevel.parent_id, child.id);
+  assert.match(await resultLocation('/api/admin/categories', {name: 'Fourth', parent_id: thirdLevel.public_id}), /error=/);
+  assert.equal(await edit(thirdLevel, {_action:'delete'}), '/admin/categories');
   assert.match(await html('/admin/categories?q=Argentina'), /Argentina/);
   assert.match(await html('/admin/categories/' + root.public_id + '/edit'), /robots_follow/);
   const categoryList = await html('/admin/categories');
@@ -586,7 +591,7 @@ try {
   assert.match(youthRow, /data-label="直接关联商品数"[^>]*>2<\/td>/);
   assert.match(youthRow, /data-label="已上架商品数"[^>]*>1<\/td>/);
   const bilingualForm = await html('/admin/categories/' + training.public_id + '/edit');
-  assert.doesNotMatch(bilingualForm, /name="(?:name|description|seo_title|meta_description)"/);
+  assert.match(bilingualForm, /data-en-fields disabled hidden/);
   assert.match(bilingualForm, /name="name_zh"[^>]*value="训练服"/);
   assert.match(bilingualForm, /name="seo_title_zh"[^>]*value="足球训练服系列"/);
   assert.match(bilingualForm, /type="url" readonly[^>]*data-category-canonical/);
@@ -602,12 +607,12 @@ try {
 
   const newForm = await html('/admin/categories/new');
   assert.match(newForm, /name="name_zh"[^>]*required/);
-  assert.doesNotMatch(newForm, /name="(?:name|description|seo_title|meta_description)"|英文内容/);
+  assert.match(newForm, /data-en-fields disabled hidden/);
   assert.match(await resultLocation('/api/admin/categories', { name_zh: ' ' }), /error=/);
-  assert.match(await resultLocation('/api/admin/categories', { name_zh: '国家队训练服' }), /error=/);
-  assert.equal(await edit(training, { ...bilingual, name_zh: '', seo_title_zh: '', meta_description_zh: '' }), '/admin/categories');
+  assert.equal(await resultLocation('/api/admin/categories', { name_zh: '复古球衣', name:'Retro Jerseys' }), '/admin/categories');
+  assert.match(await edit(training, { ...bilingual, name_zh: '', seo_title_zh: '', meta_description_zh: '' }), /error=/);
   const clearedTraining = await html('/admin/categories/' + training.public_id + '/edit');
-  assert.doesNotMatch(clearedTraining, /足球训练服系列|训练服新品/);
+  assert.match(clearedTraining, /训练服新品/);
   assert.match(await html('/collections/training-wear/'), /<title>Soccer Training Wear<\/title>/);
   assert.equal(await edit(youth, { ...youthFields, name: 'Youth Training Tops' }), '/admin/categories');
   assert.match(await html('/collections/youth-training/'), /Youth Training Tops/);
@@ -615,7 +620,7 @@ try {
   const oldThirdLevel = await db.prepare("INSERT INTO categories(name,slug,public_id,parent_id) VALUES ('Legacy depth','legacy-depth','cat_zzzzzzzzzz',?) RETURNING id").bind(youth.id).first();
   await db.prepare("UPDATE products SET catalog_category_id=? WHERE slug='youth-fixture'").bind(oldThirdLevel.id).run();
   const legacyEditor = await html('/admin/products/prod_cccccccccc/edit');
-  assert.match(legacyEditor, /value="keep-legacy" selected/);
+  assert.match(legacyEditor, /value="cat_zzzzzzzzzz" selected/);
   assert.equal(await resultLocation('/api/admin/products/prod_cccccccccc', {
     name: 'Youth fixture', price: '10', active: 'on', primary_category: 'keep-legacy', team: 'Edited Club',
   }), '/admin/products');
@@ -646,11 +651,29 @@ try {
   assert.match(await html('/admin/categories'), /国家队<\/span>\s*<span[^>]*>National Teams/);
 
   assert.equal(await resultLocation('/api/admin/categories', { name_zh: '俱乐部球队' }), '/admin/categories');
-  assert.equal(await resultLocation('/api/admin/categories', { name_zh: '足球联赛' }), '/admin/categories');
+  const seedRoot = () => db.batch(unstable_splitSqlQuery(readFileSync(path('scripts/ensure-football-leagues.sql'), 'utf8')).map(sql => db.prepare(sql)));
+  await seedRoot();
+  await seedRoot();
+  assert.equal((await db.prepare("SELECT count(*) AS n FROM categories WHERE slug='football-leagues'").first()).n, 1);
+  assert.match(await resultLocation('/api/admin/categories', {name_zh:'足球联赛'}), /error=/);
   const clubTeams = await collection('club-teams');
   const leagues = await collection('football-leagues');
   assert.equal(clubTeams.name, 'Club Teams');
   assert.equal(leagues.name, 'Football Leagues');
+  const premier = await create({ name_zh:'英超联赛', name:'Premier League', slug:'premier-league', parent_id: leagues.public_id });
+  const united = await create({ name_zh:'曼联', name:'Manchester United', slug:'manchester-united', parent_id: premier.public_id });
+  assert.equal(united.parent_id, premier.id);
+  assert.equal(await resultLocation('/api/admin/products/prod_cccccccccc', {
+    name: 'Youth fixture', price:'10', active:'on', primary_category:leagues.public_id,
+    subcategory:premier.public_id, third_category:united.public_id,
+  }), '/admin/products');
+  assert.match(await html('/admin/products?linkedCategory=' + united.public_id), /Youth fixture/);
+  assert.match(await html('/collections/premier-league/'), /Youth fixture/);
+  assert.match(await html('/collections/manchester-united/'), /BreadcrumbList/);
+  assert.match(await edit(united, {_action:'delete'}), /error=/);
+  assert.match(await edit(premier, {name:'Premier League', parent_id:united.public_id}), /error=/);
+  assert.match(await edit(leagues, {_action:'delete'}), /error=/);
+  assert.ok((await html('/admin/categories/new?parent=' + premier.public_id)).includes(`value="${premier.public_id}" selected`));
   assert.equal(await resultLocation('/api/admin/categories', { name_zh: '西甲联赛', parent_id: leagues.public_id }), '/admin/categories');
   assert.match(await resultLocation('/api/admin/categories', { name_zh: '皇家马德里', parent_id: leagues.public_id }), /error=/);
   assert.equal(await resultLocation('/api/admin/categories', { name_zh: '皇家马德里', parent_id: clubTeams.public_id }), '/admin/categories');

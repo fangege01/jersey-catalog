@@ -84,7 +84,7 @@ const arrow = (col: string) => (sort === col ? (dir === 'asc' ? ' ↑' : ' ↓')
     active={filtered}
     count={matchCount}
     noun="件商品"
-    hidden={{ sort: sort ?? undefined, dir: dir ?? undefined, categoryReview: filters.categoryReview ? '1' : undefined }}
+    hidden={{ linkedCategory: filters.linkedCategory, sort: sort ?? undefined, dir: dir ?? undefined, categoryReview: filters.categoryReview ? '1' : undefined }}
     search={{ name: 'q', value: filters.q, placeholder: '商品名称' }}
     selects={[
       {

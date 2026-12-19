@@ -15,10 +15,19 @@ export function standardCategoryIdentity(name: string) {
   return roots.has(key) || parents.has(key) ? key : '';
 }
 
-export function categoryParentError(name: string, parent?: string) {
+export function isSystemRoot(row: {name:string; parent_id?:number|null; slug:string}) {
+  return row.parent_id == null && (roots.has(identity(row.name)) ||
+    ['national-teams','club-teams','football-leagues'].includes(row.slug));
+}
+
+export function categoryParentError(name: string, parent?: string, grandparent?: string) {
   const key = identity(name);
   if (roots.has(key)) return parent === undefined ? null : '国家队、俱乐部球队和足球联赛必须为一级分类。';
   const expected = parents.get(key);
+  if (grandparent !== undefined) {
+    if (expected === '俱乐部球队' && identity(grandparent) === 'football leagues') return null;
+    return expected ? '此标准分类不属于所选层级。' : null;
+  }
   if (expected && identity(parent ?? '') !== identity(expected)) return `此分类必须归入「${expected}」。`;
-  return parent !== undefined && roots.has(identity(parent)) ? null : '请选择国家队、俱乐部球队或足球联赛作为父分类。';
+  return null;
 }

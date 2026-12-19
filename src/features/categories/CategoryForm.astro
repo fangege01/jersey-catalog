@@ -24,6 +24,7 @@ interface Props {
 }
 
 const { action, submitLabel, category = null, chinese, publiclyVisible, parentOptions, initialParentId, error = null, translation } = Astro.props;
+const parentNames = new Map(parentOptions.map(row => [row.id, row.name]));
 const [cover, parentCopy] = await Promise.all([
   category?.cover_media_id ? getMedia(env.DB, category.cover_media_id) : null,
   translations(env.DB, 'zh-CN', 'category', parentOptions.map((parent) => parent.public_id)),
@@ -64,7 +65,7 @@ const inputClass =
       {
         // Values are cat_ public IDs — resolved back to row ids server-side.
         parentOptions.map((o) => (
-          <option value={o.public_id} selected={(category ? category.parent_id : initialParentId) === o.id}>
+          <option data-label={o.name} data-root={o.parent_id == null ? undefined : parentNames.get(o.parent_id)} value={o.public_id} selected={(category ? category.parent_id : initialParentId) === o.id}>
             {'  '.repeat(o.depth) + (parentCopy.get(o.public_id ?? '')?.title || o.name)}
           </option>
         ))
@@ -93,6 +94,14 @@ const inputClass =
     </label>
   </fieldset>
 
+  <label class="block text-sm"><input type="checkbox" data-manual-en /> 手动填写英文内容（保留中文资料）</label>
+  <fieldset class="min-w-0 space-y-3 rounded-lg border border-line p-4" data-en-fields disabled hidden>
+    <legend>英文前台内容</legend>
+    <label class="block">英文名称<input class={inputClass} name="name" required maxlength="150" value={category?.name ?? ''} /></label>
+    <label class="block">英文介绍<textarea class={inputClass} name="description" maxlength="4000">{category?.description ?? ''}</textarea></label>
+    <label class="block">英文 SEO Title<input class={inputClass} name="seo_title" maxlength="200" value={category?.seo_title ?? ''} /></label>
+    <label class="block">英文 Meta Description<textarea class={inputClass} name="meta_description" maxlength="500">{category?.meta_description ?? ''}</textarea></label>
+  </fieldset>
   {category && <details class="space-y-3 rounded-lg border border-line bg-paper p-4">
     <summary class="cursor-pointer text-sm font-semibold">英文内容预览 · {translationLabels[status]}</summary>
     <dl class="space-y-3 text-sm">
@@ -121,15 +130,15 @@ const inputClass =
         <input type="url" readonly data-category-canonical data-base={new URL('/collections/', origin).href}
           data-saved-slug={savedSlug} value={canonical ?? ''} placeholder="等待译文生成，或手动填写英文网址别名" class={inputClass} />
       </label>
-      <p class="text-xs text-muted">最终规范网址以保存结果为准。</p>
+      <p class="text-xs text-muted">最终规范网址以保存结果为准。新分类默认 Noindex，添加商品并完善介绍后可改为 Index。</p>
       {savedPath && publiclyVisible && <div class="flex flex-wrap gap-4 text-sm text-brand">
         <a href={new URL(savedPath, origin).href} target="_blank" rel="noopener">预览已保存的英文页 ↗</a>
       </div>}
       <div class="grid grid-cols-2 gap-4">
         <label class="text-sm">收录
           <select class={inputClass} name="robots_index">
-            <option value="1" selected={category?.robots_index !== 0}>Index</option>
-            <option value="0" selected={category?.robots_index === 0}>Noindex</option>
+            <option value="1" selected={category?.robots_index === 1}>Index</option>
+            <option value="0" selected={category?.robots_index !== 1}>Noindex</option>
           </select>
         </label>
         <label class="text-sm">跟踪链接
@@ -170,10 +179,31 @@ const inputClass =
 <script>
   import { categoryEnglishName, categorySlugCandidate, validManualCategorySlug } from './translationCopy';
 
+  import { categoryParentError } from './taxonomy';
   const categoryForm = document.querySelector('[data-category-form]');
+  const manualEn = categoryForm?.querySelector<HTMLInputElement>('[data-manual-en]');
+  const english = categoryForm?.querySelector<HTMLFieldSetElement>('[data-en-fields]');
+  if (manualEn && english) {
+    const sync = () => { english.disabled = english.hidden = !manualEn.checked; };
+    manualEn.addEventListener('change', sync);
+    sync();
+  }
   const canonical = categoryForm?.querySelector<HTMLInputElement>('[data-category-canonical]');
   const slug = categoryForm?.querySelector<HTMLInputElement>('#slug');
   const name = categoryForm?.querySelector<HTMLInputElement>('#name_zh');
+  const parentSelect = categoryForm?.querySelector('#parent_id');
+  if (name && parentSelect instanceof HTMLSelectElement) {
+    const validate = () => {
+      for (const option of parentSelect.options) {
+        const message = categoryParentError(name.value.trim(), option.dataset.label, option.dataset.root);
+        option.disabled = !!message && !option.selected;
+        if (option.selected) parentSelect.setCustomValidity(message ?? '');
+      }
+    };
+    name.addEventListener('input', validate);
+    parentSelect.addEventListener('change', validate);
+    validate();
+  }
   if (canonical && slug && name) {
     const preview = () => {
       const saved = canonical.dataset.savedSlug;
