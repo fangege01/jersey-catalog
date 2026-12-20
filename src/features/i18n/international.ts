@@ -4,7 +4,7 @@ import { procurementPaths } from '../site-content/procurementPaths.ts';
 export const locales = {
   en: ['English', 'en_US', 'Unavailable'],
   es: ['Español', 'es_ES', 'No disponible'],
-  pt: ['Português', 'pt_PT', 'Indisponível'],
+  pt: ['Português', 'pt_BR', 'Indisponível'],
   fr: ['Français', 'fr_FR', 'Indisponible'],
   ar: ['العربية', 'ar_AR', 'غير متاح'],
   de: ['Deutsch', 'de_DE', 'Nicht verfügbar'],
@@ -132,7 +132,7 @@ export function enqueue(
     SELECT locale,entity,public_id,revision,? FROM storefront_translations
     WHERE locale=? AND entity=? AND public_id=? AND revision=?
     ON CONFLICT(locale,entity,public_id) DO UPDATE SET revision=excluded.revision,token_limit=excluded.token_limit,
-    lease=NULL,attempts=0,available=0,tokens_used=0 WHERE excluded.revision>locale_queue.revision`,
+    lease=NULL,attempts=0,available=0,tokens_used=0,checkpoint=NULL,issue=NULL WHERE excluded.revision>locale_queue.revision`,
     )
     .bind(budget, locale, entity, id, revision);
 }
@@ -142,8 +142,8 @@ export function claim(db: D1Database, now: number, lease: string) {
       `UPDATE locale_queue SET lease=?,available=?+300,attempts=attempts+1
     WHERE rowid=(SELECT q.rowid FROM locale_queue q JOIN locale_publications p USING(locale,entity,public_id)
     JOIN storefront_translations t USING(locale,entity,public_id)
-    WHERE available<=? AND attempts<4 AND tokens_used<token_limit AND q.revision=t.revision
-      AND p.status IN ('queued','running') ORDER BY available LIMIT 1) RETURNING *`,
+    WHERE paused=0 AND available<253402300799 AND available<=? AND attempts<4 AND tokens_used<token_limit AND q.revision=t.revision
+      AND p.status IN ('queued','running') AND NOT EXISTS (SELECT 1 FROM locale_usage u WHERE u.lease=q.lease AND u.result IN ('reserved','returned','unknown')) ORDER BY priority DESC,available,q.rowid LIMIT 1) RETURNING *`,
     )
     .bind(lease, now, now);
 }

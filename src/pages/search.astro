@@ -1,4 +1,6 @@
 ---
+import { codes } from '../features/i18n/international';
+import { searchLocale } from '../features/i18n/search';
 import { env } from 'cloudflare:workers';
 import Layout from '../layouts/Layout.astro';
 import { getSearchProvider } from '../features/search';
@@ -15,6 +17,7 @@ import { addCacheTags, productCacheTags } from '../features/cache/tags';
 
 const locale = Astro.locals.storeLocale;
 const t = (en: string, zh: string) => display(locale, en, zh);
+const target = (env as {FXF_INTERNATIONAL?:string}).FXF_INTERNATIONAL==='1' ? codes.find((c):c is Exclude<typeof c,'en'>=>c!=='en'&&c===Astro.request.headers.get('x-fxf-search-language')) : undefined;
 const q = normalizeSearchQuery(Astro.url.searchParams.get('q') ?? '');
 const requested = requestedPage(Astro.url.searchParams, MAX_PUBLIC_PAGE);
 const requestedOffset = (requested - 1) * PUBLIC_PRODUCT_PAGE_SIZE;
@@ -22,8 +25,8 @@ const requestedOffset = (requested - 1) * PUBLIC_PRODUCT_PAGE_SIZE;
 // The active backend (FTS5 keyword by default, or semantic Vectorize when
 // configured) decides how to match — and whether it auto-corrected a typo.
 const chineseSearch = locale === 'zh-CN' && /\p{Script=Han}/u.test(q);
-const provider = !chineseSearch && q ? await getSearchProvider() : null;
-const search = (offset: number) => chineseSearch
+const provider = !target && !chineseSearch && q ? await getSearchProvider() : null;
+const search = (offset: number) => target ? searchLocale(env.DB,target,q,PUBLIC_PRODUCT_PAGE_SIZE,offset) : chineseSearch
   ? searchChineseProducts(env.DB, q, PUBLIC_PRODUCT_PAGE_SIZE, offset)
   : provider!.search(q, { limit: PUBLIC_PRODUCT_PAGE_SIZE, offset });
 let result = q
@@ -45,7 +48,7 @@ const autoCorrected = suggestion !== null;
 // query that matched nothing stays empty, not padded with random items).
 const TARGET = 12;
 const fillers =
-  page === 1 && total < TARGET && products.length > 0 && products.length < TARGET
+  !target && page === 1 && total < TARGET && products.length > 0 && products.length < TARGET
     ? await productsInSharedCategories(
         env.DB,
         products.map((p) => p.id),

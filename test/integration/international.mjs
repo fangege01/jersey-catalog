@@ -186,6 +186,95 @@ try {
     assert.ok(page.includes('Texto en español'), path);
     assert.ok(page.includes('lang="es"'));
   }
+  // Run rendered English HTML through workerd's actual text-node collector.
+  const { buildSync } = await import('esbuild');
+  const bundled = buildSync({
+    stdin: {
+      contents:
+        "import {snapshot} from './src/features/i18n/segments';export default {async fetch(r){return Response.json(await snapshot(new Response(r.body,{headers:{'content-type':'text/html'}})))}}",
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    write: false,
+    format: 'esm',
+  }).outputFiles[0].text;
+  const collector = new Miniflare({ modules: true, script: bundled, compatibilityDate: '2026-07-20' });
+  try {
+    const { tick, requestTranslation } = await import('../../src/features/i18n/executor.ts');
+    const { releaseReviewed } = await import('../../src/features/i18n/release.ts');
+    const path = '/pages/custom';
+    await db
+      .prepare(
+        "INSERT INTO pages(title,slug,body_markdown,published,public_id) VALUES('Custom kits','custom',?,1,'page_aaaaaaaaaa')",
+      )
+      .bind(
+        '## Football shirts\n\n**Custom names**\n\n| Size | Quantity |\n|---|---|\n| XL | 24 |\n\n[Contact](/contact)',
+      )
+      .run();
+    const collect = async (url) => {
+      const res = await collector.dispatchFetch('https://local.test/', {
+        method: 'POST',
+        body: await html(url),
+      });
+      assert.equal(res.status, 200);
+      return res.json();
+    };
+    const page = await collect(path);
+    assert.ok(page.segments.includes('Custom names'), JSON.stringify(page.segments.slice(-18)));
+    await db
+      .prepare(
+        "UPDATE locale_policy SET running=1,model='fixture',daily_micros=10000000,input_rate=1000,output_rate=2000,allow_reviewed=1",
+      )
+      .run();
+    await requestTranslation(db, 'page', 'page_aaaaaaaaaa', ['es']);
+    const provider = {
+      model: 'fixture',
+      async run(system, text) {
+        return {
+          fields: Object.fromEntries(
+            Object.entries(text).map(([k, v]) => [
+              k,
+              v === 'Custom names' ? 'Nombres personalizados' : 'Para ' + v,
+            ]),
+          ),
+          input: null,
+          output: null,
+        };
+      },
+    };
+    let status = 'continued';
+    for (let i = 0; i < 10 && status === 'continued'; i++)
+      status = await tick(db, provider, async () => page);
+    assert.equal(status, 'review');
+    const copy = await db
+      .prepare(
+        "SELECT publication_json FROM storefront_translations WHERE public_id='page_aaaaaaaaaa' AND locale='es'",
+      )
+      .first('publication_json');
+    assert.deepEqual(JSON.parse(copy).issues, []);
+    assert.equal(
+      await releaseReviewed(
+        db,
+        { entity: 'page', id: 'page_aaaaaaaaaa', locale: 'es', revision: 1, reviewedCopy: copy },
+        collect,
+        async (_, links) => links.includes('/contact'),
+      ),
+      true,
+    );
+    const rendered = await html('/es' + path);
+    assert.ok(
+      rendered.includes('Nombres personalizados') &&
+        rendered.includes('<table') &&
+        rendered.includes('24') &&
+        rendered.includes('href="/es/contact"'),
+    );
+    assert.ok(!rendered.includes('>Custom names<'));
+    await db.prepare("UPDATE pages SET published=0 WHERE slug='custom'").run();
+    await html('/es' + path, 404);
+    await html('/es/unknown-locale-path', 404);
+  } finally {
+    await collector.dispose();
+  }
   await html('/es/products?page=1');
   await html('/sitemap-en-1.xml', 404);
   assert.ok((await html('/es/products')).includes('href="/es/about"'));

@@ -81,7 +81,7 @@ function imageData({bytes,type}: Image) {
 
 export async function deepSeek(
   settings: WorkflowSettings, key: string | null, role: 'text' | 'vision',
-  instruction: string, input: unknown, image?: Image, outputTokens = role==='vision'?550:1300, timeoutMs = 22_000,
+  instruction: string, input: unknown, image?: Image, outputTokens = role==='vision'?550:1300, timeoutMs = 22_000, onUsage?: (input:number|null,output:number|null)=>void,
 ): Promise<Record<string,unknown>> {
   if (!key) throw new Error(role === 'vision' ? '请先配置视觉模型 API Key。' : '请先配置 DeepSeek 文字 API Key。');
   if (settings.baseUrl !== 'https://api.deepseek.com') throw new Error('DeepSeek API 地址无效。');
@@ -115,7 +115,8 @@ export async function deepSeek(
     throw new Error('DeepSeek 返回 HTTP '+response.status+'。'+reason);
   }
   try {
-    const payload = JSON.parse(new TextDecoder().decode(await boundedBytes(response, 96_000))) as { choices?: { message?: { content?: string } }[] };
+    const payload = JSON.parse(new TextDecoder().decode(await boundedBytes(response, 96_000))) as { usage?:{prompt_tokens?:number;completion_tokens?:number};choices?: { message?: { content?: string } }[] };
+    onUsage?.(payload.usage?.prompt_tokens??null,payload.usage?.completion_tokens??null);
     const data: unknown = JSON.parse(payload.choices?.[0]?.message?.content ?? '');
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error();
     return data as Record<string,unknown>;

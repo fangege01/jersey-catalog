@@ -6,10 +6,13 @@ for (const id of ['0043_storefront_translations', '0054_localized_product_public
   db.exec(readFileSync('migrations/' + id + '.sql', 'utf8'));
 }
 db.exec(
-  'CREATE TABLE products(public_id TEXT PRIMARY KEY,slug TEXT, price_cents INTEGER, description TEXT); CREATE TABLE categories(public_id TEXT); CREATE TABLE pages(public_id TEXT);',
+  'CREATE TABLE product_categories(product_id INTEGER,category_id INTEGER); CREATE TABLE product_images(product_id INTEGER,alt TEXT,title TEXT,caption TEXT,image_key TEXT); CREATE TABLE products(id INTEGER PRIMARY KEY, public_id TEXT UNIQUE,slug TEXT, price_cents INTEGER, description TEXT); CREATE TABLE categories(public_id TEXT); CREATE TABLE pages(public_id TEXT);',
 );
 db.exec(readFileSync('migrations/0071_international.sql', 'utf8'));
-const original = db.prepare('INSERT INTO products VALUES(?,?,1200,?)');
+db.exec(readFileSync('migrations/0072_locale_executor.sql', 'utf8'));
+const original = db.prepare(
+  'INSERT INTO products(public_id,slug,price_cents,description) VALUES(?,?,1200,?)',
+);
 const copy = db.prepare(
   "INSERT INTO storefront_translations(locale,entity,public_id,title,body,publication_json) VALUES(?,'product',?,?,?,?)",
 );
