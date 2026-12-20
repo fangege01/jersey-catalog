@@ -1,3 +1,4 @@
+import { mapSize } from '../features/i18n/international';
 import type { APIRoute } from 'astro';
 import { PUBLIC_CACHE_CONTROL } from '../features/cache/public';
 import { env } from 'cloudflare:workers';
@@ -52,16 +53,20 @@ function xmlUrl(url: string): string {
 // Gallery entries come only from active products, in one query for the sitemap.
 export const GET: APIRoute = async ({ url, locals }) => {
   const origin = categoryOrigin(url.origin, env.CANONICAL_ORIGIN);
+  const part = (env as {FXF_INTERNATIONAL?:string}).FXF_INTERNATIONAL === '1' ? url.searchParams.get('englishPage') : null;
+  const offset = part && /^\d{1,3}$/.test(part) ? Number(part)*mapSize : 0;
+  const slice = part === null ? '' : ' LIMIT ' + mapSize + ' OFFSET ' + offset;
   const [{ results: products }, categories, pages, { results: gallery }] = await Promise.all([
-    env.DB.prepare('SELECT slug, image_key FROM products WHERE active = 1 ORDER BY created_at DESC')
+    env.DB.prepare('SELECT slug, image_key FROM products WHERE active = 1 ORDER BY created_at DESC' + (slice ? ', id DESC' + slice : ''))
       .all<{ slug: string; image_key: string | null }>(),
     listPublicCategories(env.DB),
     listPublishedPages(env.DB),
     env.DB.prepare(`
       SELECT p.slug, i.image_key, i.seo_alias FROM product_images i JOIN products p ON p.id = i.product_id
-      WHERE p.active = 1 ORDER BY p.id, i.position, i.id
+      WHERE p.active = 1 ${slice ? "AND p.id IN (SELECT id FROM products WHERE active=1 ORDER BY created_at DESC,id DESC"+slice+")" : ""} ORDER BY p.id, i.position, i.id
     `).all<{ slug: string; image_key: string; seo_alias: string | null }>(),
   ]);
+  if (offset && !products.length) return new Response(null,{status:404});
   const images = new Map<string, Map<string, string | null>>(products.map((product) => [
     product.slug, new Map(product.image_key ? [[product.image_key, null]] : []),
   ]));
@@ -70,9 +75,9 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const home = locals.settings?.homePage;
   const separateCatalog = import.meta.env.MINSHOP_THEME === 'teal';
   const informationPaths = informationPages.map(section => siteSections[section].url);
-  const locs = sitemapLocs(origin, home, { categories: categories.filter((c) => c.robots_index !== 0 && englishCategoryText(c.name)), products, pages }, separateCatalog);
-  locs.push(...informationPaths.map(path => origin + path));
-  if (procurementArticlesEnabled()) locs.push(...Object.values(procurementArticles).map(article => origin + article.path));
+  const locs = offset ? products.filter(p=>p.slug).map(p=>origin+'/products/'+encodeURIComponent(p.slug)) : sitemapLocs(origin, home, { categories: categories.filter((c) => c.robots_index !== 0 && englishCategoryText(c.name)), products, pages }, separateCatalog);
+  if (!offset) locs.push(...informationPaths.map(path => origin + path));
+  if (!offset && procurementArticlesEnabled()) locs.push(...Object.values(procurementArticles).map(article => origin + article.path));
   const imageBase = getConfig().images.baseUrl;
   const entries = locs.map((loc) => {
     const slug = new URL(loc).pathname.match(/^\/products\/([^/]+)$/)?.[1];
