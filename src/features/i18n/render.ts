@@ -1,3 +1,5 @@
+import { dictionary, type Target } from './lexicon';
+import { snapshot } from './segments';
 import {
   fixed,
   codes,
@@ -70,7 +72,16 @@ export async function localized(
         )
       : missing();
   }
-  if (!publicPath(base) || !active.includes(code)) return missing();
+  if (!active.includes(code)) return missing();
+  if (!publicPath(base))
+    return new Response(dictionary(code as Target)['Page not found'], {
+      status: 404,
+      headers: {
+        'content-language': code,
+        'cache-control': 'private, no-store',
+        'content-type': 'text/plain;charset=utf-8',
+      },
+    });
   const rows = await published(db, base);
   // Shared UI dictionary belongs to the reviewed home translation.
   const home =
@@ -91,7 +102,10 @@ export async function localized(
         '">English</a></html>',
       { status: 404, headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } },
     );
-  const response = await render(new Request(english + url.search, request));
+  const internal = new Request(english + url.search, request);
+  internal.headers.delete('x-fxf-search-language');
+  if (base === '/search' && row) internal.headers.set('x-fxf-search-language', code);
+  const response = await render(internal);
   if (
     !rows.length ||
     response.status !== 200 ||
@@ -157,17 +171,26 @@ export async function localized(
   }
   if (row) {
     const copy = JSON.parse(row.publication_json);
-    copy.labels = { ...(home ? JSON.parse(home.publication_json).labels : {}), ...copy.labels };
-    const destinations = new Set(
-      (
-        await db
-          .prepare(
-            "SELECT path FROM locale_publications WHERE locale=? AND status='published' AND path IN (SELECT value FROM json_each(?))",
-          )
-          .bind(code, JSON.stringify([base, ...fixed]))
-          .all<{ path: string }>()
-      ).results.map((r) => r.path),
-    );
+    const page = await snapshot(response.clone());
+    const paths = new Set([base, ...fixed, ...page.links.map((x) => x.split(/[?#]/)[0]).filter(publicPath)]);
+    const linked = await db
+      .prepare(
+        `SELECT p.path,t.title,pr.name
+      FROM locale_publications p JOIN storefront_translations t USING(locale,entity,public_id)
+      LEFT JOIN products pr ON p.entity='product' AND pr.public_id=p.public_id
+      WHERE p.locale=? AND p.status='published' AND p.path IN (SELECT value FROM json_each(?)) LIMIT 100`,
+      )
+      .bind(code, JSON.stringify([...paths].slice(0, 150)))
+      .all<{ path: string; title: string; name: string | null }>();
+    copy.labels = {
+      ...dictionary(code as Target),
+      ...(home ? JSON.parse(home.publication_json).labels : {}),
+      ...copy.labels,
+    };
+    const destinations = new Set(linked.results.map((x) => x.path));
+    for (const item of linked.results) {
+      if (item.name && item.path !== base) copy.labels[item.name] = item.title;
+    }
     const label = (v: string) => (Object.hasOwn(copy.labels, v) ? copy.labels[v] : v);
     rw.on('html', {
       element(el) {
@@ -176,7 +199,7 @@ export async function localized(
     })
       .on('.collection-intro', {
         element(el) {
-          el.remove();
+          if (!copy.segments) el.remove();
         },
       })
       .on('title', {
@@ -187,12 +210,13 @@ export async function localized(
       .on('h1', {
         element(el) {
           el.setInnerContent(row.title);
-          el.after(
-            '<p style="white-space:pre-line;overflow-wrap:anywhere">' +
-              row.body.replaceAll('&', '&amp;').replaceAll('<', '&lt;') +
-              '</p>',
-            { html: true },
-          );
+          if (!copy.segments)
+            el.after(
+              '<p style="white-space:pre-line;overflow-wrap:anywhere">' +
+                row.body.replaceAll('&', '&amp;').replaceAll('<', '&lt;') +
+                '</p>',
+              { html: true },
+            );
         },
       })
       .on('link[rel=canonical]', {
@@ -230,9 +254,19 @@ export async function localized(
       .on('a[href]', {
         element(el) {
           const raw = el.getAttribute('href')!;
+          if (raw.startsWith('/') && destinations.has(raw.split(/[?#]/)[0])) {
+            el.setAttribute('href', href(code, raw));
+            return;
+          }
           if (raw.startsWith('https://wa.me/') && copy.message) {
             const link = new URL(raw);
-            link.searchParams.set('text', copy.message + ' ' + canonical);
+            const message = link.searchParams.get('text');
+            link.searchParams.set(
+              'text',
+              message && copy.segments
+                ? label(message).replace(english, canonical)
+                : copy.message + ' ' + canonical,
+            );
             el.setAttribute('href', link.href);
           } else if (destinations.has(raw)) el.setAttribute('href', href(code, raw));
           else if (raw.startsWith('?') || raw.startsWith(base + '?'))
@@ -245,12 +279,41 @@ export async function localized(
           if (path && destinations.has(path)) el.setAttribute('action', href(code, path));
         },
       })
-      .on('p,span,li,a,button,label,option,h2,h3,th,td', {
+      .on('[aria-label],[placeholder],[title]', {
+        element(el) {
+          for (const name of ['aria-label', 'placeholder', 'title']) {
+            const value = el.getAttribute(name);
+            if (value) el.setAttribute(name, label(value));
+          }
+        },
+      })
+      .on('[data-price-display],sku,bdi', {
+        element(el) {
+          if (code === 'ar') el.setAttribute('dir', 'ltr');
+        },
+      })
+      .on('script,style,svg,template,noscript,h1', {
+        element(el) {
+          skip++;
+          el.onEndTag(() => {
+            skip--;
+          });
+        },
+      })
+      .on('body', {
         text(t) {
-          const key = t.text.trim();
-          if (key && Object.hasOwn(copy.labels, key)) t.replace(t.text.replace(key, () => label(key)));
+          if (skip) return;
+          buffer += t.text;
+          t.remove();
+          if (!t.lastInTextNode) return;
+          const key = buffer.trim();
+          if (key && Object.hasOwn(copy.labels, key)) t.after(buffer.replace(key, () => label(key)));
+          else t.after(buffer, { html: true });
+          buffer = '';
         },
       });
+    let skip = 0,
+      buffer = '';
     let data = '';
     rw.on('script[type="application/ld+json"]', {
       text(t) {
@@ -265,8 +328,10 @@ export async function localized(
               if (v === english && key !== 'logo') return canonical;
               if (v.startsWith(origin + '/') && destinations.has(v.slice(origin.length)))
                 return origin + href(code, v.slice(origin.length));
-              if (['name', 'description', 'headline'].includes(key)) return label(v);
+              if (['name', 'description', 'headline', 'caption', 'alternateName'].includes(key))
+                return label(v);
             }
+            if (v?.['@type'] === 'WebSite') v.inLanguage = code;
             if (v?.['@type'] === 'ListItem' && v.item === canonical) v.name = row.title;
             if (['Product', 'Article', 'WebPage'].includes(v?.['@type'])) {
               if (v['@type'] === 'Article') v.headline = row.title;

@@ -1,0 +1,213 @@
+import { releaseReviewed } from '../../src/features/i18n/release.ts';
+import { tick, requestTranslation, pilot, pauseTranslation } from '../../src/features/i18n/executor.ts';
+import { dictionary } from '../../src/features/i18n/lexicon.ts';
+import { codes, fixed } from '../../src/features/i18n/international.ts';
+import { mask, review } from '../../src/features/i18n/segments.ts';
+import { searchLocale } from '../../src/features/i18n/search.ts';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+
+const sql = new DatabaseSync(':memory:');
+sql.exec(`CREATE TABLE products(id INTEGER PRIMARY KEY,public_id TEXT UNIQUE,slug TEXT,active INTEGER,name TEXT,description TEXT,price_cents INTEGER,seo_title TEXT,meta_description TEXT,detail_sections TEXT,import_seo_json TEXT,team TEXT,image_key TEXT,release_year INTEGER,catalog_category_id INTEGER,product_type TEXT,sleeve_type TEXT,product_tags TEXT);
+CREATE TABLE product_categories(product_id INTEGER,category_id INTEGER); CREATE TABLE product_images(id INTEGER PRIMARY KEY,product_id INTEGER,alt TEXT,title TEXT,caption TEXT,image_key TEXT);
+CREATE TABLE categories(public_id TEXT,slug TEXT,name TEXT,enabled INTEGER,robots_index INTEGER,description TEXT,seo_title TEXT,meta_description TEXT);
+CREATE TABLE pages(public_id TEXT,slug TEXT,title TEXT,published INTEGER,body_markdown TEXT);`);
+for (const file of [
+  '0043_storefront_translations',
+  '0054_localized_product_publication',
+  '0071_international',
+  '0072_locale_executor',
+])
+  sql.exec(readFileSync('migrations/' + file + '.sql', 'utf8'));
+const db = {
+  prepare(q) {
+    const stmt = sql.prepare(q);
+    let args = [];
+    return {
+      bind(...a) {
+        args = a;
+        return this;
+      },
+      first(k) {
+        const v = stmt.get(...args);
+        return k ? v?.[k] : (v ?? null);
+      },
+      run() {
+        return { meta: stmt.run(...args) };
+      },
+      all() {
+        return { results: stmt.all(...args) };
+      },
+      exec() {
+        return stmt.columns().length ? this.all() : this.run();
+      },
+    };
+  },
+  batch(ops) {
+    sql.exec('BEGIN');
+    try {
+      const out = ops.map((o) => o.exec());
+      sql.exec('COMMIT');
+      return out;
+    } catch (e) {
+      sql.exec('ROLLBACK');
+      throw e;
+    }
+  },
+};
+const n = (q) => Object.values(sql.prepare(q).get())[0];
+const langs = codes.slice(1);
+const names = [
+  'National Argentina',
+  'Club Bayern',
+  'Home Brazil',
+  'Away France',
+  'Player Spain',
+  'Fan Germany',
+  'Retro Italy',
+  'Goalkeeper Netherlands',
+  'Special Portugal',
+  'Training UK',
+];
+const model = 'fixture';
+let calls = 0,
+  now = 100000,
+  mode = 'ok';
+const provider = {
+  model,
+  async run(prompt, text) {
+    calls++;
+    if (mode === 'rate') throw Error('HTTP 429');
+    if (mode === 'timeout') throw Error('timeout');
+    if (mode === 'stale') sql.exec("UPDATE products SET description='another revision' WHERE id=1");
+    const language = langs.find((c) => prompt.includes(dictionary(c)['Football Jersey']));
+    const prefix = dictionary(language)['Football Jersey'];
+    return {
+      input: mode === 'unknown' ? null : 500,
+      output: mode === 'unknown' ? null : 300,
+      fields: Object.fromEntries(
+        Object.entries(text).map(([k, v]) => [k, mode === 'bad' ? '<script>' : prefix + ' ' + v]),
+      ),
+    };
+  },
+};
+const read = async (path) => ({
+  title: path.startsWith('/products/kit-')
+    ? names[Number(path.split('-').pop())]
+    : path.split('/').pop() || 'Root',
+  seo: 'SEO ' + path,
+  meta: 'Meta ' + path,
+  message: 'Quote for 12 pieces',
+  segments: [
+    path === '/products/kit-0' ? 'Current ' + n('SELECT description FROM products WHERE id=1') : 'Other',
+    'Mixed Sizes',
+    'Home',
+    'Back side 2026',
+    'Front 2026',
+    'USD $12.00 | 10–49 pcs',
+    'Contact WhatsApp',
+    'Name and number',
+  ],
+  links: ['/products'],
+  missingAlt: false,
+});
+const work = () => tick(db, provider, read, now++);
+assert.equal(await work(), 'disabled');
+sql.exec(
+  "UPDATE locale_policy SET automatic=1,running=1,model='fixture',input_rate=1000000,output_rate=2000000,daily_micros=10000000",
+);
+for (const [i, name] of names.entries())
+  sql
+    .prepare('INSERT INTO products(id,public_id,slug,active,name) VALUES(?,?,?,1,?)')
+    .run(i + 1, 'p' + i, 'kit-' + i, name);
+for (let i = 0; i < 3; i++)
+  sql
+    .prepare('INSERT INTO categories(public_id,slug,name,enabled,robots_index) VALUES(?,?,?,1,1)')
+    .run('c' + i, 'group-' + i, 'Group ' + i);
+sql.exec("INSERT INTO pages VALUES('custom','custom','Custom',1,'Text')");
+for (const path of fixed) await requestTranslation(db, 'page', path, langs);
+const total = (14 + fixed.length) * 7;
+for (let i = 0; i < total; i++) assert.equal(await work(), 'review');
+assert.equal(calls, total);
+assert.equal(n("SELECT count(*) FROM locale_publications WHERE status='published'"), 0);
+assert.equal(n('SELECT sum(cost_micros) FROM locale_usage'), total * 1100);
+await assert.rejects(
+  pilot(
+    db,
+    Array.from({ length: 11 }, (_, i) => 'p' + i),
+    langs,
+  ),
+);
+await pilot(db, ['p0', 'p0'], langs);
+sql.exec('UPDATE products SET price_cents=999');
+assert.equal(await work(), 'idle');
+assert.equal(calls, total);
+assert.equal((await searchLocale(db, 'es', 'camiseta', 10, 0)).total, 0);
+
+const approval = {
+  entity: 'product',
+  id: 'p0',
+  locale: 'es',
+  revision: 1,
+  reviewedCopy: n(
+    "SELECT publication_json FROM storefront_translations WHERE locale='es' AND public_id='p0'",
+  ),
+};
+const approve = (v = approval, ok = true) =>
+  releaseReviewed(db, v, read, async (path, links) => ok && links.includes('/products'));
+assert.equal(await approve(), false);
+sql.exec(
+  "UPDATE locale_policy SET automatic=0,allow_reviewed=1;UPDATE languages SET is_enabled=1 WHERE locale='es'",
+);
+assert.equal(await approve({ ...approval, revision: 2 }), false);
+assert.equal(await approve(approval, false), false);
+assert.equal(await approve(), true);
+assert.equal((await searchLocale(db, 'es', 'camiseta', 10, 0)).total, 1);
+sql.exec(
+  "UPDATE storefront_translations SET publication_json='{}' WHERE public_id='p9' AND locale='es'; UPDATE products SET description='protected' WHERE id=10",
+);
+await requestTranslation(db, 'product', 'p9', ['es']);
+assert.equal(
+  n("SELECT publication_json FROM storefront_translations WHERE public_id='p9' AND locale='es'"),
+  '{}',
+);
+
+const reset = async () => {
+  sql.exec('UPDATE products SET description=hex(randomblob(8)) WHERE id=1');
+  await requestTranslation(db, 'product', 'p0', ['es']);
+};
+await reset();
+await pauseTranslation(db, 'es', 'product', 'p0', true);
+assert.equal(await work(), 'idle');
+await pauseTranslation(db, 'es', 'product', 'p0', false);
+mode = 'rate';
+assert.equal(await work(), 'rate-limit');
+assert.equal(await work(), 'idle');
+now += 200;
+mode = 'unknown';
+assert.equal(await work(), 'review');
+assert.equal(n('SELECT cost_micros FROM locale_usage ORDER BY started DESC LIMIT 1'), null);
+await reset();
+mode = 'bad';
+assert.equal(await work(), 'invalid-output');
+await reset();
+mode = 'timeout';
+assert.equal(await work(), 'provider-unknown');
+assert.equal(await work(), 'idle');
+await reset();
+mode = 'stale';
+assert.equal(await work(), 'stale');
+await reset();
+mode = 'ok';
+sql.exec('UPDATE locale_policy SET daily_micros=1');
+const prev = calls;
+assert.equal(await work(), 'budget-paused');
+assert.equal(calls, prev);
+sql.exec('UPDATE products SET active=0 WHERE id=1');
+assert.equal(n("SELECT count(*) FROM locale_publications WHERE public_id='p0' AND status!='stale'"), 0);
+const m = mask('Contact WhatsApp for USD $12.00, 10–49 pcs, XL https://wa.me/123');
+assert.equal(m.restore(m.masked), 'Contact WhatsApp for USD $12.00, 10–49 pcs, XL https://wa.me/123');
+for (const v of ['9', '<script>', 'https://evil.test', 'EUR']) assert.throws(() => m.restore(m.masked + v));
+assert.ok(review(await read('/'), 'es', {}).includes('incomplete'));
+console.log('Locale executor passed', total, 'simulated language tasks');

@@ -89,7 +89,7 @@ export default {
       const source = new URL(request.url);
       // Production stays English-only until editorial review and explicit opt-in.
       if ((bindings as {FXF_INTERNATIONAL?: string}).FXF_INTERNATIONAL === '1' &&
-          (publicPath(resolve(source.pathname).base) || /^\/sitemap(?:-[a-z]{2}-\d+)?\.xml$/.test(source.pathname))) {
+          (resolve(source.pathname).code!=='en' || publicPath(resolve(source.pathname).base) || /^\/sitemap(?:-[a-z]{2}-\d+)?\.xml$/.test(source.pathname))) {
         if (target) return Response.redirect(target,301);
         if (source.pathname==='/sitemap.xml') source.search='';
         if (source.pathname==='/sitemap.xml' && request.url!==source.href) return Response.redirect(source.href,301);
@@ -184,6 +184,11 @@ export default {
   // others. waitUntil keeps the invocation alive for the whole pass.
   scheduled(_controller, _env, ctx) {
     ctx.waitUntil(runScheduledSweeps());
+    if ((_env as {FXF_TRANSLATE?:string}).FXF_TRANSLATE==='1') {
+      ctx.waitUntil(import('./features/i18n/runner').then(({run})=>run(env.DB,async path=>
+        handle(new Request(new URL(path,env.CANONICAL_ORIGIN)),_env,ctx)
+      )).catch(()=>console.error('Locale job failed')));
+    }
     if (env.SEARCH_INTELLIGENCE_SCHEDULE === '1') {
       ctx.waitUntil(scheduledSearchIntelligence().catch(() => console.error('Search Intelligence scheduled job failed')));
     }
