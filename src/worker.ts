@@ -1,3 +1,5 @@
+import { localized } from './features/i18n/render';
+import { publicPath, resolve } from './features/i18n/international';
 import { handle } from '@astrojs/cloudflare/handler';
 import { env } from 'cloudflare:workers';
 import { sweepStaleNotifications } from './features/email/outbox';
@@ -85,6 +87,15 @@ export default {
     const target = request.method === 'OPTIONS' ? null : canonicalHostRedirect(request.url, env.CANONICAL_ORIGIN);
     if (request.method === 'GET' || request.method === 'HEAD') {
       const source = new URL(request.url);
+      // Production stays English-only until editorial review and explicit opt-in.
+      if ((bindings as {FXF_INTERNATIONAL?: string}).FXF_INTERNATIONAL === '1' &&
+          (publicPath(resolve(source.pathname).base) || /^\/sitemap(?:-[a-z]{2}-\d+)?\.xml$/.test(source.pathname))) {
+        if (target) return Response.redirect(target,301);
+        if (source.pathname==='/sitemap.xml') source.search='';
+        if (source.pathname==='/sitemap.xml' && request.url!==source.href) return Response.redirect(source.href,301);
+        return localized(request, env.DB, publicOrigin(source.origin,env.CANONICAL_ORIGIN),
+          req=>handle(req,bindings,context));
+      }
       const chinesePrefix = source.pathname.match(/^\/(zh-cn|zh)(?=\/|$)/)?.[0];
       if (chinesePrefix) {
         const path = source.pathname.slice(chinesePrefix.length) || '/';
