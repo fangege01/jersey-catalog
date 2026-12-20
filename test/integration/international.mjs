@@ -219,6 +219,17 @@ try {
       assert.equal(res.status, 200);
       return res.json();
     };
+    for (const [parent, missing] of [
+      ['<a href="#pi-1" aria-label="View image one">', false],
+      ['<a href="#pi-1">', true],
+      ['<a href="/products" aria-label="Catalog">', true],
+    ]) {
+      const response = await collector.dispatchFetch('https://local.test/', {
+        method: 'POST',
+        body: '<body>' + parent + '<img src="/images/item" alt=""></a></body>',
+      });
+      assert.equal((await response.json()).missingAlt, missing);
+    }
     const page = await collect(path);
     assert.ok(page.segments.includes('Custom names'), JSON.stringify(page.segments.slice(-18)));
     await db

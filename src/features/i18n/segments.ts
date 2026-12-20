@@ -90,7 +90,9 @@ export async function snapshot(res: Response): Promise<Snapshot> {
     missingAlt: false,
     links: [],
   };
-  let skip = 0,
+  let avatar = 0,
+    labeledThumbnail = 0,
+    skip = 0,
     buf = '',
     h1 = false;
   const add = (v: string | null) => {
@@ -130,10 +132,31 @@ export async function snapshot(res: Response): Promise<Snapshot> {
         if (href.startsWith('https://wa.me/')) add(new URL(href).searchParams.get('text'));
       },
     })
+    // Repeated thumbnails use their parent control's accessible name.
+    .on('a[href^="#pi-"][aria-label],button[data-preview-index][aria-label]', {
+      element(e) {
+        if (!e.getAttribute('aria-label')?.trim()) return;
+        labeledThumbnail++;
+        e.onEndTag(() => {
+          labeledThumbnail--;
+        });
+      },
+    })
+    .on('span.review-avatar', {
+      element(e) {
+        avatar++;
+        e.onEndTag(() => {
+          avatar--;
+        });
+      },
+    })
     .on('img', {
       element(e) {
         const alt = e.getAttribute('alt');
-        if (alt === null || (!alt.trim() && e.getAttribute('src')?.includes('/images/')))
+        if (
+          alt === null ||
+          (!avatar && !labeledThumbnail && !alt.trim() && e.getAttribute('src')?.includes('/images/'))
+        )
           result.missingAlt = true;
         add(alt);
       },
