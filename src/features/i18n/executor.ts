@@ -238,7 +238,7 @@ async function processOne(
   if (batch.length) {
     const instruction =
       locale === 'ar'
-        ? ' For Arabic use logical text order. Example: قميص منتخب {TEAM} الاحتياطي لموسم {YEAR} الظاهر هنا. Keep {TEAM} and {YEAR} in ASCII, including the curly braces. No direction marks or spaces inside tokens. Never substitute an actual country or season for them. '
+        ? ' For Arabic use logical text order. Translate EU as الاتحاد الأوروبي, never أوروبا. Use نسخة المشجعين for Fan Version and avoid لجمهور المشجعين. Example: قميص منتخب {TEAM} الاحتياطي لموسم {YEAR} الظاهر هنا. Keep {TEAM} and {YEAR} in ASCII, including the curly braces. No direction marks or spaces inside tokens. Never substitute an actual country or season for them. '
         : ' ';
     const system =
       'Translate international wholesale football jersey content into ' +

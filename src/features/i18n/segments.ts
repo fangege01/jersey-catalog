@@ -140,6 +140,10 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
     const dest = labels[src] || '';
     if (Object.hasOwn(known, src) && known[src] !== dest)
       issues.add(src.includes('WhatsApp') ? 'inquiry' : 'terminology');
+    if (code === 'ar') {
+      if (/\bEU\b/.test(src) && !/(?:\bEU\b|الاتحاد\s+الأوروبي)/u.test(dest)) issues.add('facts');
+      if (src === s.title && dest.includes('لجمهور المشجعين')) issues.add('title');
+    }
     if (src.includes('WhatsApp') && /sobre WhatsApp|about WhatsApp/i.test(dest)) issues.add('inquiry');
     if (src.includes(boundary)) {
       if (/(?:19|20)\d{2}\p{L}/u.test(dest) && !/(?:19|20)\d{2}\p{L}/u.test(src)) issues.add('year-spacing');

@@ -238,6 +238,31 @@ for (const lang of langs) {
     assert.ok(dict[k]);
 }
 const paragraph = 'The 2020⟪inline⟫Argentina⟪inline⟫away jersey.';
+const shipping = "Most US/EU orders are shipped DDP.";
+const arSample = {
+  title: "Fan Jersey",
+  seo: "Fan Jersey",
+  meta: shipping,
+  message: shipping,
+  segments: [shipping],
+};
+const arLabels = {
+  "Fan Jersey": "قميص نسخة المشجعين",
+  [shipping]: "تُشحن معظم طلبات الولايات المتحدة والاتحاد الأوروبي بنظام DDP.",
+};
+assert.deepEqual(review(arSample, "ar", arLabels), []);
+assert.ok(
+  review(arSample, "ar", {
+    ...arLabels,
+    [shipping]: "تُشحن معظم طلبات الولايات المتحدة وأوروبا بنظام DDP.",
+  }).includes("facts"),
+);
+assert.ok(
+  review(arSample, "ar", {
+    ...arLabels,
+    "Fan Jersey": "قميص لجمهور المشجعين",
+  }).includes("title"),
+);
 const linked = paragraphMask(paragraph, [1]);
 assert.equal(linked.masked, 'The {YEAR} {TEAM} away jersey.');
 assert.equal(
