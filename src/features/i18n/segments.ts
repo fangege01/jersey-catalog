@@ -1,7 +1,8 @@
 import { dictionary, signature, type Target } from './lexicon.ts';
 export const boundary = '⟪inline⟫';
+// Size labels are standalone tokens. ASCII word boundaries split München and Italian elisions.
 const protectedParts =
-  /⟪inline⟫|https?:\/\/[^\s<>"'⟪]+|\{[^{}]*\}|&(?:#?\w+);|\b(?:FXFSource|WhatsApp|USD|EUR|BRL|MOQ|[A-Z]+-?\d+[A-Z0-9-]*|\d?X{0,4}[SML])\b|[\p{N}$€£¥%]+(?:[.,/:–-][\p{N}]+)*|[|*\[\]`#<>]/gu;
+  /⟪inline⟫|https?:\/\/[^\s<>"'⟪]+|\{[^{}]*\}|&(?:#?\w+);|\b(?:FXFSource|WhatsApp|USD|EUR|BRL|MOQ|[A-Z]+-?\d+[A-Z0-9-]*)\b|(?<![\p{L}\p{M}\p{N}_])(?!L['’]\p{L})\d?X{0,4}[SML](?![\p{L}\p{M}\p{N}_])|[\p{N}$€£¥%]+(?:[.,/:–-][\p{N}]+)*|[|*\[\]`#<>]/gu;
 export function mask(text: string) {
   const parts: string[] = [];
   const masked = text.replace(protectedParts, (v) => '⟦' + (parts.push(v) - 1) + '⟧');

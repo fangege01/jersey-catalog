@@ -209,6 +209,17 @@ assert.equal(await work(), 'budget-paused');
 assert.equal(calls, prev);
 sql.exec('UPDATE products SET active=0 WHERE id=1');
 assert.equal(n("SELECT count(*) FROM locale_publications WHERE public_id='p0' AND status!='stale'"), 0);
+for (const word of ['Möglichkeit', 'Mu\u0308nchen', 'Südamerika', 'L’Italia', "L'Argentina", 'éS', 'Málaga', 'Médio', 'Sélection', 'München']) {
+  assert.deepEqual(mask(word).parts, []);
+  assert.equal(mask('Team').restore(word), word);
+}
+for (const size of ['S', 'M', 'L', 'XS', 'XL', '2XL', '4XL']) {
+  assert.deepEqual(mask('Maße (' + size + ')').parts, [size]);
+  assert.throws(() => mask('Team').restore('Team ' + size), /facts/);
+}
+assert.deepEqual(mask("XL's").parts, ['XL']);
+assert.deepEqual(mask('XS–4XL / M-L / قميص XL').parts, ['XS', '4XL', 'M', 'L', 'XL']);
+assert.throws(() => mask('M').restore("L'Italia"), /facts/);
 const m = mask('Contact WhatsApp for USD $12.00, 10–49 pcs, XL https://wa.me/123');
 assert.equal(m.restore(m.masked), 'Contact WhatsApp for USD $12.00, 10–49 pcs, XL https://wa.me/123');
 for (const v of ['9', '<script>', 'https://evil.test', 'EUR']) assert.throws(() => m.restore(m.masked + v));
