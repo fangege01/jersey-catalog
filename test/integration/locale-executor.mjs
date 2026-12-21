@@ -1,5 +1,5 @@
 import { reuse } from '../../src/features/i18n/memory.ts';
-import { schedule } from '../../src/features/i18n/executor.ts';
+import { schedule, withUsage } from '../../src/features/i18n/executor.ts';
 import { releaseReviewed } from '../../src/features/i18n/release.ts';
 import { tick, requestTranslation, pilot, pauseTranslation } from '../../src/features/i18n/executor.ts';
 import { dictionary } from '../../src/features/i18n/lexicon.ts';
@@ -82,6 +82,10 @@ const provider = {
   async run(prompt, text) {
     calls++;
     if (mode === 'rate') throw Error('HTTP 429');
+    if (mode === 'decode') return withUsage(async (report) => {
+      report(400, 100);
+      throw Error('malformed JSON');
+    });
     if (mode === 'timeout') throw Error('timeout');
     if (mode === 'stale') sql.exec("UPDATE products SET description='another revision' WHERE id=1");
     const language = langs.find((c) => prompt.includes(dictionary(c)['Football Jersey']));
@@ -189,7 +193,9 @@ assert.equal(await work(), 'rate-limit');
 assert.equal(await work(), 'idle');
 now += 200;
 mode = 'unknown';
-assert.equal(await work(), 'review');
+assert.equal(await work(), 'provider-unknown');
+assert.equal(await work(), 'disabled');
+sql.exec('UPDATE locale_policy SET running=1,failures=0');
 assert.equal(n('SELECT cost_micros FROM locale_usage ORDER BY started DESC LIMIT 1'), null);
 await reset();
 mode = 'bad';
@@ -197,7 +203,13 @@ assert.equal(await work(), 'invalid-output');
 await reset();
 mode = 'timeout';
 assert.equal(await work(), 'provider-unknown');
-assert.equal(await work(), 'idle');
+assert.equal(await work(), 'disabled');
+sql.exec('UPDATE locale_policy SET running=1,failures=0');
+await reset();
+mode = 'decode';
+assert.equal(await work(), 'invalid-output');
+assert.equal(n('SELECT cost_micros FROM locale_usage ORDER BY started DESC LIMIT 1'), 600);
+assert.equal(n('SELECT result FROM locale_usage ORDER BY started DESC LIMIT 1'), 'invalid-schema');
 await reset();
 mode = 'stale';
 assert.equal(await work(), 'stale');

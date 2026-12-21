@@ -30,6 +30,23 @@ export interface Provider {
     limit: number,
   ) => Promise<{ fields: Record<string, unknown>; input: number | null; output: number | null }>;
 }
+// DeepSeek reports usage before decoding the generated JSON. Keep measured
+// usage on a decode failure, but never treat malformed output as translated.
+export async function withUsage(
+  invoke: (onUsage: (input: number | null, output: number | null) => void) => Promise<Record<string, unknown>>,
+) {
+  const usage: { input: number | null; output: number | null } = { input: null, output: null };
+  try {
+    const fields = await invoke((input, output) => {
+      usage.input = input;
+      usage.output = output;
+    });
+    return { fields, ...usage };
+  } catch (error) {
+    if (usage.input === null || usage.output === null) throw error;
+    return { fields: {} as Record<string, unknown>, ...usage };
+  }
+}
 const key = 'locale=? AND entity=? AND public_id=?';
 const where = key + ' AND revision=? AND lease=?';
 const live = 'EXISTS(SELECT 1 FROM locale_queue WHERE ' + where + ')';
@@ -147,6 +164,10 @@ export async function schedule(
       const failed = values.filter(
         (x) => !['idle', 'review', 'continued', 'stale', 'budget-paused'].includes(x),
       );
+      if (failed.includes('provider-unknown')) {
+        await db.prepare('UPDATE locale_policy SET running=0 WHERE id=1').run();
+        return 'provider-unknown';
+      }
       if (failed.length) {
         await db
           .prepare(
@@ -320,10 +341,17 @@ async function processOne(
       output !== null &&
       Number.isSafeInteger(input) &&
       Number.isSafeInteger(output) &&
-      input >= 0 &&
-      output >= 0;
-    tokens = measured ? input + output : maxIn + maxOut;
-    const cost = measured ? Math.ceil((input * policy.input_rate + output * policy.output_rate) / 1e6) : null;
+      input > 0 &&
+      output > 0;
+    if (!measured) {
+      await db
+        .prepare("UPDATE locale_usage SET result='unknown',finished=unixepoch() WHERE lease=?")
+        .bind(lease)
+        .run();
+      return await stop('provider-unknown');
+    }
+    tokens = input + output;
+    const cost = Math.ceil((input * policy.input_rate + output * policy.output_rate) / 1e6);
     await db
       .prepare(
         "UPDATE locale_usage SET result='returned',reused=?,finished=unixepoch(),input_tokens=?,output_tokens=?,cost_micros=? WHERE lease=?",
@@ -357,7 +385,7 @@ async function processOne(
           : 'schema';
       await db
         .prepare('UPDATE locale_usage SET result=? WHERE lease=?')
-        .bind('invalid-' + reason + '-' + field, lease)
+        .bind('invalid-' + reason + (field < 0 ? '' : '-' + field), lease)
         .run();
       return await stop('invalid-output');
     }
