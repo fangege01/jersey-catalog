@@ -39,7 +39,7 @@ export async function reuse(
   if (keys.size) {
     const rows = await db
       .prepare(
-        'SELECT digest,translation FROM locale_memory WHERE digest IN (SELECT value FROM json_each(?))',
+        'SELECT digest,translation FROM locale_memory WHERE reviewed=1 AND digest IN (SELECT value FROM json_each(?))',
       )
       .bind(JSON.stringify([...keys.values()]))
       .all<{ digest: string; translation: string }>();

@@ -215,7 +215,48 @@ for (const v of ['9', '<script>', 'https://evil.test', 'EUR']) assert.throws(() 
 assert.ok(review(await read('/'), 'es', {}).includes('incomplete'));
 console.log('Locale executor passed', total, 'simulated language tasks');
 
-const common = 'Request a quote';
+for (const lang of langs) {
+  const dict = dictionary(lang);
+  for (const k of [
+    'Get a quote on WhatsApp',
+    'Contact us via WhatsApp',
+    'Request a Quote',
+    'Wholesale Inquiry',
+    'Discuss Your Order',
+    'Bulk Order',
+    'Mixed Sizes',
+    'Home Jersey',
+    'Away Jersey',
+    'Player Version',
+    'Fan Version',
+    'Custom Names and Numbers',
+  ])
+    assert.ok(dict[k]);
+}
+const paragraph = 'The 2020⟪inline⟫Argentina⟪inline⟫away jersey.';
+const esSample = {
+  ...(await read('/')),
+  anchors: { [paragraph]: [1] },
+  segments: [paragraph, 'Shipping &amp; Delivery', 'Get a quote on WhatsApp'],
+};
+const labels = {
+  [esSample.message]:'Cotización para 12 piezas',
+  ...dictionary('es'),
+  [paragraph]: 'La camiseta de 2020 de⟪inline⟫Argentina⟪inline⟫es la de visitante.',
+};
+assert.ok(!review(esSample, 'es', labels).includes('facts'));
+assert.ok(
+  review(esSample, 'es', {
+    ...labels,
+    [paragraph]: 'La 2020⟪inline⟫camiseta de Argentina⟪inline⟫es la de visitante.',
+  }).includes('anchor'),
+);
+assert.ok(
+  review(esSample, 'es', { ...labels, 'Get a quote on WhatsApp': 'Cotización sobre WhatsApp' }).includes(
+    'inquiry',
+  ),
+);
+const common = 'Repeated footer phrase';
 const sample = async (path) => ({
   ...(await read(path)),
   segments: [common, mode === 'rate' ? 'Changed text' : 'Another phrase'],
@@ -244,14 +285,18 @@ assert.equal(requests, 12);
 assert.equal(peak, 3);
 await schedule(db, parallel, sample, now + 300);
 assert.equal(requests, 14);
-assert.equal(n('SELECT count(*) FROM locale_memory'), 7);
-assert.equal(n('SELECT sum(reused) FROM locale_usage'), 7);
+assert.equal(n('SELECT count(*) FROM locale_memory'), 0);
+assert.equal(n('SELECT sum(reused) FROM locale_usage'), 0);
 const source = await sample('/');
 const cached = await reuse(db, source, 'es', model);
-assert.equal(cached.hits, 1);
+assert.equal(cached.hits, 0);
+sql
+  .prepare('INSERT INTO locale_memory(digest,translation) VALUES(?,?)')
+  .run(cached.keys.get(common), 'Unreviewed');
+assert.equal((await reuse(db, source, 'es', model)).hits, 0);
 assert.equal((await reuse(db, { ...source, contexts: { [common]: 'header' } }, 'es', model)).hits, 0);
 assert.equal((await reuse(db, source, 'es', 'other-model')).hits, 0);
-assert.notEqual((await reuse(db, source, 'ar', model)).labels[common], cached.labels[common]);
+assert.equal((await reuse(db, source, 'ar', model)).hits, 0);
 sql.exec("UPDATE locale_memory SET reviewed=1,translation='Texto aprobado'");
 assert.equal((await reuse(db, source, 'es', model)).labels[common], 'Texto aprobado');
 sql.exec("UPDATE products SET description='rate' WHERE id=2");

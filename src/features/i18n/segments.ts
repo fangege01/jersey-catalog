@@ -1,11 +1,13 @@
 import { dictionary, signature, type Target } from './lexicon.ts';
+export const boundary = '⟪inline⟫';
 const protectedParts =
-  /https?:\/\/[^\s<>"']+|\{[^{}]*\}|&(?:#?\w+);|\b(?:FXFSource|WhatsApp|USD|EUR|BRL|MOQ|[A-Z]+-?\d+[A-Z0-9-]*|\d?X{0,4}[SML])\b|[\p{N}$€£¥%]+(?:[.,/:–-][\p{N}]+)*|[|*\[\]`#<>]/gu;
+  /⟪inline⟫|https?:\/\/[^\s<>"'⟪]+|\{[^{}]*\}|&(?:#?\w+);|\b(?:FXFSource|WhatsApp|USD|EUR|BRL|MOQ|[A-Z]+-?\d+[A-Z0-9-]*|\d?X{0,4}[SML])\b|[\p{N}$€£¥%]+(?:[.,/:–-][\p{N}]+)*|[|*\[\]`#<>]/gu;
 export function mask(text: string) {
   const parts: string[] = [];
   const masked = text.replace(protectedParts, (v) => '⟦' + (parts.push(v) - 1) + '⟧');
   return {
     masked,
+    parts,
     restore(answer: string) {
       if (
         !answer.trim() ||
@@ -28,6 +30,8 @@ export function mask(text: string) {
   };
 }
 export interface Snapshot {
+  anchors?: Record<string, number[]>;
+  groups?: { start: number; key: string }[];
   contexts?: Record<string, string>;
   title: string;
   seo: string;
@@ -49,8 +53,8 @@ export function plan(snapshot: Snapshot, code: Target, previous: Record<string, 
     ...snapshot.segments,
   ])) {
     if (!key) continue;
-    if (Object.hasOwn(previous, key)) labels[key] = previous[key];
-    else if (Object.hasOwn(known, key)) labels[key] = known[key];
+    if (Object.hasOwn(known, key)) labels[key] = known[key];
+    else if (Object.hasOwn(previous, key)) labels[key] = previous[key];
     else if (!/[A-Za-z]/.test(mask(key).masked)) labels[key] = key;
     else todo.push(key);
   }
@@ -63,10 +67,38 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
     issues.add('incomplete');
   if (s.missingAlt) issues.add('alt');
   if (!signature[code].test(all.map((k) => labels[k]).join(' '))) issues.add('language');
+  const known = dictionary(code);
   const seen = new Map<string, string>();
   for (const src of all) {
     const dest = labels[src] || '';
-    if (JSON.stringify(dest.match(protectedParts)) !== JSON.stringify(src.match(protectedParts)))
+    if (Object.hasOwn(known, src) && known[src] !== dest)
+      issues.add(src.includes('WhatsApp') ? 'inquiry' : 'terminology');
+    if (src.includes('WhatsApp') && /sobre WhatsApp|about WhatsApp/i.test(dest)) issues.add('inquiry');
+    if (src.includes(boundary)) {
+      const chunks = dest.split(boundary);
+      if (code === 'es' && /^(La|El)\s+\d{4}$/i.test(chunks[0].trim())) issues.add('sentence');
+      for (const idx of s.anchors?.[src] ?? []) {
+        const name = src.split(boundary)[idx];
+        const translated = chunks[idx]?.trim();
+        if (!translated || translated !== (labels[name] || name)) issues.add('anchor');
+      }
+      if (chunks.some((t) => !t.trim()) || chunks.length !== src.split(boundary).length)
+        issues.add('sentence');
+      src.split(boundary).forEach((t, i) => {
+        if (Object.hasOwn(known, t) && known[t] !== chunks[i]?.trim()) issues.add('terminology');
+      });
+    }
+    if (src.length > 70 && dest.length < src.length * 0.35) issues.add('truncated');
+    if (src === s.title && /jersey/i.test(src) && /\bjersey\b/i.test(dest)) issues.add('title');
+
+    if (
+      JSON.stringify(dest.match(protectedParts)) !==
+      JSON.stringify(
+        (Object.hasOwn(known, src) && known[src] === dest ? src.replaceAll('&amp;', '') : src).match(
+          protectedParts,
+        ),
+      )
+    )
       issues.add('facts');
     if (
       src === dest &&
@@ -104,7 +136,33 @@ export async function snapshot(res: Response): Promise<Snapshot> {
     if (k) contexts[k] = Object.hasOwn(contexts, k) && contexts[k] !== context ? '' : context;
     if (v?.trim() && /[A-Za-z]/.test(v)) result.segments.push(v.trim());
   };
+  let index = 0;
+  const anchors: Record<string, number[]> = (result.anchors = Object.create(null));
+  let teamLink = 0;
+  const groups: NonNullable<Snapshot['groups']> = (result.groups = []);
+  let block: { links: number[]; start: number; nodes: string[]; scope: string } | undefined;
   await new HTMLRewriter()
+    .on('p,.markdown-content li', {
+      element(e) {
+        if (skip || block || scope === 'header' || scope === 'footer' || scope === 'privacy') return;
+        const item = { links: [] as number[], start: index, nodes: [] as string[], scope };
+        block = item;
+        e.onEndTag(() => {
+          block = undefined;
+          const key = item.nodes.join(boundary);
+          if (
+            item.nodes.length > 1 &&
+            item.nodes.every((x) => /[a-z]/i.test(x)) &&
+            /[a-z]/i.test(key) &&
+            key.length <= 4500
+          ) {
+            groups.push({ start: item.start, key });
+            if (item.links.length) anchors[key] = item.links;
+            add(key);
+          } else for (const node of item.nodes) add(node, item.scope);
+        });
+      },
+    })
     .on('script,style,svg,template,noscript', {
       element(e) {
         skip++;
@@ -149,6 +207,12 @@ export async function snapshot(res: Response): Promise<Snapshot> {
     .on('a[href]', {
       element(e) {
         const href = e.getAttribute('href')!;
+        if (href.includes('/collections/')) {
+          teamLink++;
+          e.onEndTag(() => {
+            teamLink--;
+          });
+        }
         if (href.startsWith('/')) result.links.push(href);
         if (href.startsWith('https://wa.me/')) add(new URL(href).searchParams.get('text'));
       },
@@ -194,7 +258,14 @@ export async function snapshot(res: Response): Promise<Snapshot> {
         buf += t.text;
         if (t.lastInTextNode) {
           if (h1) result.title += buf;
-          else add(buf, scope);
+          else if (buf.trim()) {
+            if (buf.includes(boundary)) throw Error('reserved marker');
+            if (block) {
+              if (teamLink) block.links.push(block.nodes.length);
+              block.nodes.push(buf.trim());
+            } else add(buf, scope);
+            index++;
+          }
           buf = '';
         }
       },

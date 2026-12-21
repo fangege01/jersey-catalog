@@ -208,7 +208,7 @@ try {
         "INSERT INTO pages(title,slug,body_markdown,published,public_id) VALUES('Custom kits','custom',?,1,'page_aaaaaaaaaa')",
       )
       .bind(
-        '## Football shirts\n\n**Custom names**\n\n| Size | Quantity |\n|---|---|\n| XL | 24 |\n\n[Contact](/contact)',
+        '## Football shirts\n\n**Custom names**\n\n| Size | Quantity |\n|---|---|\n| XL | 24 |\n\nOrder [Argentina](/contact) **shirts** online.',
       )
       .run();
     const collect = async (url) => {
@@ -245,7 +245,11 @@ try {
           fields: Object.fromEntries(
             Object.entries(text).map(([k, v]) => [
               k,
-              v === 'Custom names' ? 'Nombres personalizados' : 'Para ' + v,
+              v.startsWith('Order⟦0⟧')
+                ? 'Pide camisetas de ⟦0⟧Argentina⟦1⟧en línea⟦2⟧.'
+                : v === 'Custom names'
+                  ? 'Nombres personalizados'
+                  : 'Para ' + v,
             ]),
           ),
           input: null,
@@ -280,6 +284,12 @@ try {
         rendered.includes('href="/es/contact"'),
     );
     assert.ok(!rendered.includes('>Custom names<'));
+    assert.ok(
+      rendered.includes('Pide camisetas de') &&
+        rendered.includes('>Argentina</a>') &&
+        rendered.includes('<strong>en línea</strong>') &&
+        !rendered.includes('⟪inline⟫'),
+    );
     await db.prepare("UPDATE pages SET published=0 WHERE slug='custom'").run();
     await html('/es' + path, 404);
     await html('/es/unknown-locale-path', 404);

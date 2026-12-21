@@ -1,5 +1,5 @@
 import { dictionary, type Target } from './lexicon';
-import { snapshot } from './segments';
+import { boundary, snapshot } from './segments';
 import {
   fixed,
   codes,
@@ -187,6 +187,15 @@ export async function localized(
       ...(home ? JSON.parse(home.publication_json).labels : {}),
       ...copy.labels,
     };
+    const pieces = new Map<number, [string, string]>();
+    let node = 0;
+    for (const { start, key } of page.groups ?? []) {
+      if (!Object.hasOwn(copy.labels, key)) continue;
+      const translated = String(copy.labels[key]).split(boundary);
+      const parts = key.split(boundary);
+      if (parts.length !== translated.length || translated.some((t) => !t.trim())) return missing();
+      parts.forEach((p, i) => pieces.set(start + i, [p, translated[i].trim()]));
+    }
     const destinations = new Set(linked.results.map((x) => x.path));
     for (const item of linked.results) {
       if (item.name && item.path !== base) copy.labels[item.name] = item.title;
@@ -307,7 +316,9 @@ export async function localized(
           t.remove();
           if (!t.lastInTextNode) return;
           const key = buffer.trim();
-          if (key && Object.hasOwn(copy.labels, key)) t.after(buffer.replace(key, () => label(key)));
+          const piece = key ? pieces.get(node++) : undefined;
+          if (piece && piece[0] === key) t.after(buffer.replace(key, () => piece[1]));
+          else if (key && Object.hasOwn(copy.labels, key)) t.after(buffer.replace(key, () => label(key)));
           else t.after(buffer, { html: true });
           buffer = '';
         },
