@@ -1,7 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { codes, source, publicPath, enqueue, claim } from './international.ts';
 import { reuse, chunk } from './memory.ts';
-import { boundary, paragraphMask, review, type Snapshot } from './segments.ts';
+import { boundary, kitTerms, paragraphMask, review, type Snapshot } from './segments.ts';
 import { dictionary, type Target } from './lexicon.ts';
 type DB = D1Database;
 interface Task {
@@ -392,6 +392,9 @@ async function processOne(
   }
   const more = todo.length > batch.length;
   if (more && task.tokens_used + tokens >= task.token_limit) return await stop('token-limit');
+  if (!more && locale === 'nl') {
+    for (const k of Object.keys(labels)) labels[k] = kitTerms(locale, k, labels[k]);
+  }
   const issues = more ? [] : review(s, locale, labels);
   const current = 'EXISTS (SELECT 1 FROM locale_publications WHERE ' + key + " AND status='running')";
   const ops = [];

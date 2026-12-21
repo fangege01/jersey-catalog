@@ -97,6 +97,18 @@ export function displayText(text: string) {
   return text.replaceAll('&larr;', '←').replaceAll('&copy;', '©').replaceAll('&amp;', '&');
 }
 
+// Only normalize machine copy where the English colour term actually occurs.
+export function kitTerms(code: Target, source: string, translated: string) {
+  if (code !== 'nl' || !/\btonal effect\b/i.test(source) || /https?:\/\//i.test(source)) return translated;
+  return translated.replace(/\bhet tonal effect\b/g, 'het spel van kleurtinten');
+}
+
+export function inlineText(buffer: string, translated: string, followsTeam: boolean) {
+  // A Dutch compound such as Argentinië-uitshirt spans the team link.
+  const text = followsTeam && /^-\p{L}/u.test(translated) ? buffer.trimStart() : buffer;
+  return text.replace(buffer.trim(), () => displayText(translated));
+}
+
 export interface Snapshot {
   anchors?: Record<string, number[]>;
   groups?: { start: number; key: string }[];
@@ -141,6 +153,7 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
     const dest = labels[src] || '';
     if (Object.hasOwn(known, src) && known[src] !== dest)
       issues.add(src.includes('WhatsApp') ? 'inquiry' : 'terminology');
+    if (code === 'nl' && /\btonal effect\b/i.test(dest)) issues.add('terminology');
     if (code === 'ar') {
       if (/\bEU\b/.test(src) && !/(?:\bEU\b|الاتحاد\s+الأوروبي)/u.test(dest)) issues.add('facts');
       if (src === s.title && dest.includes('لجمهور المشجعين')) issues.add('title');

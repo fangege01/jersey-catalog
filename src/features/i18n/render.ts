@@ -1,5 +1,5 @@
 import { dictionary, type Target } from './lexicon';
-import { boundary, displayText, snapshot } from './segments';
+import { boundary, displayText, inlineText, snapshot } from './segments';
 import {
   fixed,
   codes,
@@ -187,14 +187,17 @@ export async function localized(
       ...(home ? JSON.parse(home.publication_json).labels : {}),
       ...copy.labels,
     };
-    const pieces = new Map<number, [string, string]>();
+    const pieces = new Map<number, [string, string, boolean]>();
     let node = 0;
     for (const { start, key } of page.groups ?? []) {
       if (!Object.hasOwn(copy.labels, key)) continue;
       const translated = String(copy.labels[key]).split(boundary);
       const parts = key.split(boundary);
       if (parts.length !== translated.length || translated.some((t) => !t.trim())) return missing();
-      parts.forEach((p, i) => pieces.set(start + i, [p, translated[i].trim()]));
+      parts.forEach((p, i) => {
+        const afterTeam = code === 'nl' && !!page.anchors?.[key]?.includes(i - 1);
+        pieces.set(start + i, [p, translated[i].trim(), afterTeam]);
+      });
     }
     const destinations = new Set(linked.results.map((x) => x.path));
     for (const item of linked.results) {
@@ -317,7 +320,7 @@ export async function localized(
           if (!t.lastInTextNode) return;
           const key = buffer.trim();
           const piece = key ? pieces.get(node++) : undefined;
-          if (piece && piece[0] === key) t.after(buffer.replace(key, () => displayText(piece[1])));
+          if (piece && piece[0] === key) t.after(inlineText(buffer, piece[1], piece[2]));
           else if (key && Object.hasOwn(copy.labels, key)) t.after(buffer.replace(key, () => displayText(label(key))));
           else t.after(buffer, { html: true });
           buffer = '';
