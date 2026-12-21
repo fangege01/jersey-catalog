@@ -82,6 +82,7 @@ function imageData({bytes,type}: Image) {
 export async function deepSeek(
   settings: WorkflowSettings, key: string | null, role: 'text' | 'vision',
   instruction: string, input: unknown, image?: Image, outputTokens = role==='vision'?550:1300, timeoutMs = 22_000, onUsage?: (input:number|null,output:number|null)=>void,
+  decodeTranslation?: (content:unknown,finish:unknown)=>Record<string,unknown>,
 ): Promise<Record<string,unknown>> {
   if (!key) throw new Error(role === 'vision' ? '请先配置视觉模型 API Key。' : '请先配置 DeepSeek 文字 API Key。');
   if (settings.baseUrl !== 'https://api.deepseek.com') throw new Error('DeepSeek API 地址无效。');
@@ -114,13 +115,18 @@ export async function deepSeek(
     }
     throw new Error('DeepSeek 返回 HTTP '+response.status+'。'+reason);
   }
+  let decodingTranslation = false;
   try {
-    const payload = JSON.parse(new TextDecoder().decode(await boundedBytes(response, 96_000))) as { usage?:{prompt_tokens?:number;completion_tokens?:number};choices?: { message?: { content?: string } }[] };
+    const payload = JSON.parse(new TextDecoder().decode(await boundedBytes(response, 96_000))) as { usage?:{prompt_tokens?:number;completion_tokens?:number};choices?: { finish_reason?: string; message?: { content?: string } }[] };
     onUsage?.(payload.usage?.prompt_tokens??null,payload.usage?.completion_tokens??null);
+    if (decodeTranslation) {
+      decodingTranslation = true;
+      return decodeTranslation(payload.choices?.[0]?.message?.content,payload.choices?.[0]?.finish_reason);
+    }
     const data: unknown = JSON.parse(payload.choices?.[0]?.message?.content ?? '');
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error();
     return data as Record<string,unknown>;
-  } catch { throw new Error('DeepSeek 未返回完整的 JSON 结果，请重试。'); }
+  } catch (error) { if (decodingTranslation) throw error; throw new Error('DeepSeek 未返回完整的 JSON 结果，请重试。'); }
 }
 
 const commercialHeading = /^(?:wholesale(?: pricing| prices?| quotes?)?|bulk(?: order)? (?:pricing|discounts?)|volume discounts?|customi[sz]ation(?: services| options| fees)?|shipping(?:\s*(?:&|and)\s*(?:delivery|payments?))?|delivery|payment(?: options| terms)?|contact(?: us)?|批发(?:价格|定价|报价)|批量(?:折扣|优惠)|定制(?:服务|费用)?|运输(?:与付款|及付款)?|付款方式|联系(?:我们)?)\s*[:：]?$/iu;

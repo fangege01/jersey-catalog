@@ -1,3 +1,4 @@
+import { languageMenu, languageStyle } from './switcher';
 import { dictionary, type Target } from './lexicon';
 import { boundary, displayText, inlineText, snapshot } from './segments';
 import {
@@ -113,7 +114,7 @@ export async function localized(
     !response.headers.get('content-type')?.includes('text/html')
   )
     return response;
-  const available: Code[] = ['en', ...rows.map((r) => r.locale)];
+  const available: Code[] = codes.filter((c) => c === 'en' || rows.some((r) => r.locale === c));
   const canonical = origin + href(code, base);
   const links = available
     .map(
@@ -129,21 +130,15 @@ export async function localized(
         locales[c][0] +
         '</a>',
     )
-    .join(' · ');
+    .join('');
   const headers = new Headers(response.headers);
   for (const key of ['content-length', 'etag', 'last-modified']) headers.delete(key);
   headers.set('cache-control', 'private, no-store');
   headers.set('content-language', code);
-  const rw = new HTMLRewriter().on('header.sticky', {
-    element(el) {
-      el.append(
-        '<nav aria-label="Language" style="display:flex;flex-wrap:wrap;gap:.5rem" dir="ltr">' +
-          links +
-          '</nav>',
-        { html: true },
-      );
-    },
-  });
+  const rw = new HTMLRewriter()
+    .on('head', { element(el) { el.append(languageStyle, { html: true }); } })
+    .on('header.sticky .mobile-nav', { element(el) { el.setAttribute('name','fxf-header'); } })
+    .on('header.sticky .actions', { element(el) { el.append(languageMenu(code, links), { html: true }); } });
   if (!url.search && base !== '/search' && !response.headers.get('x-robots-tag')?.includes('noindex')) {
     rw.on('link[hreflang]', {
       element(el) {

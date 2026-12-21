@@ -1,3 +1,4 @@
+import { TranslationResponseError } from '../../src/features/i18n/response.ts';
 import { reuse } from '../../src/features/i18n/memory.ts';
 import { schedule, withUsage } from '../../src/features/i18n/executor.ts';
 import { releaseReviewed } from '../../src/features/i18n/release.ts';
@@ -82,6 +83,10 @@ const provider = {
   async run(prompt, text) {
     calls++;
     if (mode === 'rate') throw Error('HTTP 429');
+    if (mode === 'structural') return withUsage(async (report) => {
+      report(420, 110);
+      throw new TranslationResponseError('missing', 2);
+    });
     if (mode === 'decode') return withUsage(async (report) => {
       report(400, 100);
       throw Error('malformed JSON');
@@ -211,6 +216,16 @@ assert.equal(await work(), 'invalid-output');
 assert.equal(n('SELECT cost_micros FROM locale_usage ORDER BY started DESC LIMIT 1'), 600);
 assert.equal(n('SELECT result FROM locale_usage ORDER BY started DESC LIMIT 1'), 'invalid-schema');
 await reset();
+mode = 'structural';
+sql.exec('UPDATE locale_policy SET running=1, failures=0');
+assert.equal(await work(), 'retry-format');
+assert.equal(n('SELECT result FROM locale_usage ORDER BY started DESC LIMIT 1'), 'invalid-missing-2');
+now += 2;
+assert.equal(await work(), 'invalid-missing-2');
+now += 1000;
+assert.equal(await work(), 'idle');
+await reset();
+sql.exec('UPDATE locale_policy SET running=1, failures=0');
 mode = 'stale';
 assert.equal(await work(), 'stale');
 await reset();

@@ -58,7 +58,7 @@ export function chunk(todo: string[]) {
   const batch: string[] = [];
   let length = 0;
   for (const item of todo) {
-    if (batch.length >= 52 || length + item.length > 4700) break;
+    if (batch.length >= 24 || length + item.length > 4700) break;
     batch.push(item);
     length += item.length;
   }
