@@ -1,5 +1,5 @@
 import { languageMenu, languageStyle } from './switcher';
-import { dictionary, type Target } from './lexicon';
+import { offerText, dictionary, type Target } from './lexicon';
 import { boundary, displayText, inlineText, snapshot } from './segments';
 import {
   fixed,
@@ -340,6 +340,8 @@ export async function localized(
               if (['name', 'description', 'headline', 'caption', 'alternateName'].includes(key))
                 return label(v);
             }
+            if (v?.['@type'] === 'Offer' && typeof v.description === 'string')
+              v.description = offerText(code, v.description);
             if (v?.['@type'] === 'WebSite') v.inLanguage = code;
             if (v?.['@type'] === 'ListItem' && v.item === canonical) v.name = row.title;
             if (['Product', 'Article', 'WebPage'].includes(v?.['@type'])) {

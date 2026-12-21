@@ -104,6 +104,20 @@ export function dictionary(code: Target): Record<string, string> {
     ],
   ]);
 }
+// Localize only the existing storefront Offer template. Preserve the exact tier.
+export function offerText(code: Code, source: string) {
+  const range = /^Unit price for orders of ([0-9]+(?:–[0-9]+|\+)?) pieces\. Wholesale pricing is based on total order quantity\.$/.exec(source)?.[1];
+  if (!range || code === 'en') return source;
+  return {
+    es: 'Precio unitario para pedidos de ' + range + ' unidades. El precio mayorista depende de la cantidad total del pedido.',
+    pt: 'Preço unitário para pedidos de ' + range + ' peças. O preço de atacado depende da quantidade total do pedido.',
+    fr: 'Prix unitaire pour les commandes de ' + range + ' pièces. Le tarif de gros dépend de la quantité totale commandée.',
+    ar: 'سعر القطعة للطلبات من ' + range + ' قطعة. يعتمد سعر الجملة على إجمالي كمية الطلب.',
+    de: 'Stückpreis bei einer Bestellmenge von ' + range + ' Stück. Der Großhandelspreis richtet sich nach der gesamten Bestellmenge.',
+    it: 'Prezzo unitario per ordini di ' + range + ' pezzi. Il prezzo all’ingrosso dipende dalla quantità totale ordinata.',
+    nl: 'Stukprijs voor bestellingen van ' + range + ' stuks. De groothandelsprijs hangt af van de totale bestelhoeveelheid.',
+  }[code];
+}
 export const signature: Record<Target, RegExp> = {
   es: /\b(de|para|camiseta|fútbol|con|el|los|pedido|equipo)\b/i,
   pt: /\b(do|para|camisa|futebol|com|em|pedido|time)\b/i,

@@ -3,7 +3,7 @@ import { reuse } from '../../src/features/i18n/memory.ts';
 import { schedule, withUsage } from '../../src/features/i18n/executor.ts';
 import { releaseReviewed } from '../../src/features/i18n/release.ts';
 import { tick, requestTranslation, pilot, pauseTranslation } from '../../src/features/i18n/executor.ts';
-import { dictionary } from '../../src/features/i18n/lexicon.ts';
+import { dictionary, offerText } from '../../src/features/i18n/lexicon.ts';
 import { codes, fixed } from '../../src/features/i18n/international.ts';
 import { fieldWarnings, displayText, inlineText, kitTerms, mask, review, paragraphMask } from '../../src/features/i18n/segments.ts';
 import { searchLocale } from '../../src/features/i18n/search.ts';
@@ -362,6 +362,13 @@ assert.deepEqual(fieldWarnings('nl', 'France Navy Gold Button Collar', 'France N
 assert.deepEqual(fieldWarnings('fr', 'White Gold Tricolor Edge', 'Short White Gold Tricolor Edge'), ['mixed-copy']);
 assert.deepEqual(fieldWarnings('de', 'https://example.org/France', 'https://example.org/France'), []);
 assert.deepEqual(fieldWarnings('nl', 'Gold crest', 'Goudkleurig embleem'), []);
+const tier = 'Unit price for orders of 1–9 pieces. Wholesale pricing is based on total order quantity.';
+assert.equal(offerText('en', tier), tier);
+for (const lang of langs) {
+  assert.notEqual(offerText(lang, tier), tier);
+  assert.ok(offerText(lang, tier).includes('1–9'));
+  assert.equal(offerText(lang, 'Custom pricing'), 'Custom pricing');
+}
 const patches = paragraphMask('2022 France Navy Gold Fan Home Kit with Patches');
 assert.equal(patches.masked, 'France Navy Gold Fan Home Kit with Patches');
 assert.equal(patches.restore('Tenue domicile avec écussons'), '2022 Tenue domicile avec écussons');
