@@ -1,12 +1,12 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { deepSeek } from '../ai-products/models';
 import { workflowSettings, modelKey } from '../ai-products/settings';
-import { tick } from './executor';
+import { schedule } from './executor';
 import { snapshot } from './segments';
 
 export async function run(db: D1Database, render: (path: string) => Promise<Response>) {
   const settings = await workflowSettings();
-  return tick(
+  return schedule(
     db,
     {
       model: settings.model,

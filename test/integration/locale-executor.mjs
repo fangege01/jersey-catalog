@@ -1,3 +1,5 @@
+import { reuse } from '../../src/features/i18n/memory.ts';
+import { schedule } from '../../src/features/i18n/executor.ts';
 import { releaseReviewed } from '../../src/features/i18n/release.ts';
 import { tick, requestTranslation, pilot, pauseTranslation } from '../../src/features/i18n/executor.ts';
 import { dictionary } from '../../src/features/i18n/lexicon.ts';
@@ -18,6 +20,7 @@ for (const file of [
   '0054_localized_product_publication',
   '0071_international',
   '0072_locale_executor',
+  '0073_locale_memory',
 ])
   sql.exec(readFileSync('migrations/' + file + '.sql', 'utf8'));
 const db = {
@@ -211,3 +214,52 @@ assert.equal(m.restore(m.masked), 'Contact WhatsApp for USD $12.00, 10–49 pcs,
 for (const v of ['9', '<script>', 'https://evil.test', 'EUR']) assert.throws(() => m.restore(m.masked + v));
 assert.ok(review(await read('/'), 'es', {}).includes('incomplete'));
 console.log('Locale executor passed', total, 'simulated language tasks');
+
+const common = 'Request a quote';
+const sample = async (path) => ({
+  ...(await read(path)),
+  segments: [common, mode === 'rate' ? 'Changed text' : 'Another phrase'],
+  contexts: { [common]: 'footer' },
+});
+sql.exec(
+  "UPDATE locale_policy SET automatic=0, running=1,burst=1,daily_micros=100000000,cooldown=0,failures=0; UPDATE products SET description='new version' WHERE id IN (2,3)",
+);
+for (const id of ['p1', 'p2']) await requestTranslation(db, 'product', id, langs);
+let busy = 0,
+  peak = 0,
+  requests = 0;
+const parallel = {
+  model,
+  async run(system, fields) {
+    busy++;
+    peak = Math.max(peak, busy);
+    requests++;
+    await new Promise((resolve) => setTimeout(resolve, 3));
+    busy--;
+    return provider.run(system, fields);
+  },
+};
+await Promise.all([schedule(db, parallel, sample, now), schedule(db, parallel, sample, now)]);
+assert.equal(requests, 12);
+assert.equal(peak, 3);
+await schedule(db, parallel, sample, now + 300);
+assert.equal(requests, 14);
+assert.equal(n('SELECT count(*) FROM locale_memory'), 7);
+assert.equal(n('SELECT sum(reused) FROM locale_usage'), 7);
+const source = await sample('/');
+const cached = await reuse(db, source, 'es', model);
+assert.equal(cached.hits, 1);
+assert.equal((await reuse(db, { ...source, contexts: { [common]: 'header' } }, 'es', model)).hits, 0);
+assert.equal((await reuse(db, source, 'es', 'other-model')).hits, 0);
+assert.notEqual((await reuse(db, source, 'ar', model)).labels[common], cached.labels[common]);
+sql.exec("UPDATE locale_memory SET reviewed=1,translation='Texto aprobado'");
+assert.equal((await reuse(db, source, 'es', model)).labels[common], 'Texto aprobado');
+sql.exec("UPDATE products SET description='rate' WHERE id=2");
+await requestTranslation(db, 'product', 'p1', langs);
+mode = 'rate';
+await schedule(db, parallel, sample, now + 600);
+assert.equal(n('SELECT cooldown FROM locale_policy'), now + 1500);
+await schedule(db, parallel, sample, now + 900);
+assert.equal(requests, 18);
+assert.equal(n('SELECT running FROM locale_policy'), 0);
+console.log('Burst, review memory, circuit breaker and concurrent scheduler checks passed');

@@ -28,6 +28,7 @@ export function mask(text: string) {
   };
 }
 export interface Snapshot {
+  contexts?: Record<string, string>;
   title: string;
   seo: string;
   meta: string;
@@ -95,7 +96,12 @@ export async function snapshot(res: Response): Promise<Snapshot> {
     skip = 0,
     buf = '',
     h1 = false;
-  const add = (v: string | null) => {
+  const contexts: Record<string, string> = Object.create(null);
+  result.contexts = contexts;
+  let scope = '';
+  const add = (v: string | null, context = '') => {
+    const k = v?.trim();
+    if (k) contexts[k] = Object.hasOwn(contexts, k) && contexts[k] !== context ? '' : context;
     if (v?.trim() && /[A-Za-z]/.test(v)) result.segments.push(v.trim());
   };
   await new HTMLRewriter()
@@ -104,6 +110,21 @@ export async function snapshot(res: Response): Promise<Snapshot> {
         skip++;
         e.onEndTag(() => {
           skip--;
+        });
+      },
+    })
+    .on('header.sticky,footer,[data-consent-panel],.product-detail-section-copy,.quote-note,table', {
+      element(e) {
+        const old = scope;
+        scope = e.hasAttribute('data-consent-panel')
+          ? 'privacy'
+          : e.tagName === 'div'
+            ? e.getAttribute('class')?.includes('quote-note')
+              ? 'quote'
+              : 'terms'
+            : e.tagName;
+        e.onEndTag(() => {
+          scope = old;
         });
       },
     })
@@ -163,7 +184,8 @@ export async function snapshot(res: Response): Promise<Snapshot> {
     })
     .on('[aria-label],[placeholder],[title]', {
       element(e) {
-        for (const k of ['aria-label', 'placeholder', 'title']) add(e.getAttribute(k));
+        for (const k of ['aria-label', 'placeholder', 'title'])
+          add(e.getAttribute(k), scope ? scope + '-' + k : '');
       },
     })
     .on('body', {
@@ -172,7 +194,7 @@ export async function snapshot(res: Response): Promise<Snapshot> {
         buf += t.text;
         if (t.lastInTextNode) {
           if (h1) result.title += buf;
-          else add(buf);
+          else add(buf, scope);
           buf = '';
         }
       },
