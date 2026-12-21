@@ -29,6 +29,46 @@ export function mask(text: string) {
     },
   };
 }
+// A team link moves as a single unit. Keep the original anchor in the DOM,
+// so no model output ever supplies element names, attributes or URLs.
+export function paragraphMask(text: string, anchors: number[] = [], labels: Record<string, string> = {}) {
+  const parts = text.split(boundary);
+  const plain = mask(text);
+  if (
+    parts.length !== 3 ||
+    anchors.length !== 1 ||
+    anchors[0] !== 1 ||
+    !/^The (?:19|20)\d\d(?:\/\d\d)?$/i.test(parts[0]) ||
+    !/^[\p{L} .'-]{1,70}$/u.test(parts[1]) ||
+    /\{(?:TEAM|YEAR)\}/.test(text)
+  )
+    return { ...plain, team: null };
+  const team = parts[1];
+  const season = parts[0].slice(4);
+  const tail = mask(parts[2]);
+  return {
+    masked: 'The {YEAR} {TEAM} ' + tail.masked,
+    parts: tail.parts,
+    team,
+    restore(answer: string) {
+      if (
+        answer.split('{YEAR}').length !== 2 ||
+        answer.split('{TEAM}').length !== 2 ||
+        answer.includes(boundary)
+      )
+        throw Error('placeholder');
+      const name = Object.hasOwn(labels, team) ? labels[team] : team;
+      if (/[\uE000\uE001]/u.test(text + answer)) throw Error('placeholder');
+      const insert = (v: string) =>
+        v.replace(/(\p{L})?\{YEAR\}(\p{L})?/u, (_, a, b) => (a ? a + ' ' : '') + season + (b ? ' ' + b : ''));
+      // Check every other protected token in the original order.
+      const restored = tail.restore(answer.replace('{YEAR}', '\uE000').replace('{TEAM}', '\uE001'));
+      const [left, right] = restored.replace('\uE000', '{YEAR}').split('\uE001');
+      if (!left.trim() || !right.trim() || /[⟦⟧]/.test(restored)) throw Error('placeholder');
+      return [insert(left).trim(), name, insert(right).trim()].join(boundary);
+    },
+  };
+}
 export interface Snapshot {
   anchors?: Record<string, number[]>;
   groups?: { start: number; key: string }[];
@@ -75,6 +115,7 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
       issues.add(src.includes('WhatsApp') ? 'inquiry' : 'terminology');
     if (src.includes('WhatsApp') && /sobre WhatsApp|about WhatsApp/i.test(dest)) issues.add('inquiry');
     if (src.includes(boundary)) {
+      if (/(?:19|20)\d{2}\p{L}/u.test(dest) && !/(?:19|20)\d{2}\p{L}/u.test(src)) issues.add('year-spacing');
       const chunks = dest.split(boundary);
       if (code === 'es' && /^(La|El)\s+\d{4}$/i.test(chunks[0].trim())) issues.add('sentence');
       for (const idx of s.anchors?.[src] ?? []) {
@@ -92,11 +133,11 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
     if (src === s.title && /jersey/i.test(src) && /\bjersey\b/i.test(dest)) issues.add('title');
 
     if (
-      JSON.stringify(dest.match(protectedParts)) !==
+      JSON.stringify(dest.match(protectedParts)?.filter((v) => v !== boundary) ?? []) !==
       JSON.stringify(
-        (Object.hasOwn(known, src) && known[src] === dest ? src.replaceAll('&amp;', '') : src).match(
-          protectedParts,
-        ),
+        (Object.hasOwn(known, src) && known[src] === dest ? src.replaceAll('&amp;', '') : src)
+          .match(protectedParts)
+          ?.filter((v) => v !== boundary) ?? [],
       )
     )
       issues.add('facts');

@@ -4,7 +4,7 @@ import { releaseReviewed } from '../../src/features/i18n/release.ts';
 import { tick, requestTranslation, pilot, pauseTranslation } from '../../src/features/i18n/executor.ts';
 import { dictionary } from '../../src/features/i18n/lexicon.ts';
 import { codes, fixed } from '../../src/features/i18n/international.ts';
-import { mask, review } from '../../src/features/i18n/segments.ts';
+import { mask, review, paragraphMask } from '../../src/features/i18n/segments.ts';
 import { searchLocale } from '../../src/features/i18n/search.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
@@ -234,16 +234,36 @@ for (const lang of langs) {
     assert.ok(dict[k]);
 }
 const paragraph = 'The 2020⟪inline⟫Argentina⟪inline⟫away jersey.';
+const linked = paragraphMask(paragraph, [1]);
+assert.equal(linked.masked, 'The {YEAR} {TEAM} away jersey.');
+assert.equal(
+  linked.restore('La camiseta de {TEAM} de {YEAR}es azul.'),
+  'La camiseta de⟪inline⟫Argentina⟪inline⟫de 2020 es azul.',
+);
+for (const v of [
+  '{TEAM} {YEAR}',
+  'de {TEAM} de {YEAR} y {TEAM}',
+  'La {TEAM} azul',
+  'A {TEAM} {YEAR} 42',
+  '<b>{YEAR} {TEAM}</b>',
+])
+  assert.throws(() => linked.restore(v));
 const esSample = {
   ...(await read('/')),
   anchors: { [paragraph]: [1] },
   segments: [paragraph, 'Shipping &amp; Delivery', 'Get a quote on WhatsApp'],
 };
 const labels = {
-  [esSample.message]:'Cotización para 12 piezas',
+  [esSample.message]: 'Cotización para 12 piezas',
   ...dictionary('es'),
   [paragraph]: 'La camiseta de 2020 de⟪inline⟫Argentina⟪inline⟫es la de visitante.',
 };
+assert.ok(
+  !review(esSample, 'es', {
+    ...labels,
+    [paragraph]: linked.restore('La camiseta de {TEAM} de {YEAR} es azul.'),
+  }).includes('facts'),
+);
 assert.ok(!review(esSample, 'es', labels).includes('facts'));
 assert.ok(
   review(esSample, 'es', {
