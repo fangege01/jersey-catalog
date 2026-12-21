@@ -335,6 +335,11 @@ assert.equal(
   paragraphMask('2021 Argentina Away Jersey. More details.').masked,
   '⟦0⟧ Argentina Away Jersey. More details.',
 );
+const numbered = paragraphMask('2025/26 France Zizou 10 Blue Red Stripe Tribute Jersey');
+assert.equal(numbered.masked, 'France Zizou ⟦0⟧ Blue Red Stripe Tribute Jersey');
+assert.equal(numbered.restore('قميص فرنسا زيزو ⟦0⟧'), '2025/26 قميص فرنسا زيزو 10');
+for (const bad of ['قميص زيزو 10', 'قميص ⟦0⟧ ⟦0⟧', 'قميص ⟦1⟧', 'قميص زيزو'])
+  assert.throws(() => numbered.restore(bad));
 const arLink = paragraphMask(paragraph, [1], { Argentina: 'الأرجنتين' });
 assert.equal(
   arLink.restore('قميص منتخب {TEAM} الاحتياطي لموسم {YEAR} الظاهر هنا.'),
