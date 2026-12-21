@@ -35,11 +35,11 @@ export function mask(text: string) {
 export function paragraphMask(text: string, anchors: number[] = [], labels: Record<string, string> = {}) {
   const parts = text.split(boundary);
   // Keep a catalog season prefix out of model output. Only match standalone
-  // catalog titles or training set image labels, never price rows, prose or rich-text link groups.
+  // short catalog lines. Exclude punctuation-delimited prose and rich-text groups.
   const title =
     !anchors.length &&
     !text.includes(boundary) &&
-    /^((?:19|20)\d{2}(?:\/\d{2})?) ([\p{L}][\p{L}0-9 '&.-]{1,148} (?:Jersey|Shorts|Training Set|training set - [a-z -]+))$/u.exec(text);
+    /^((?:19|20)\d{2}(?:\/\d{2})?) ([\p{Lu}][\p{L}0-9 '’&-]{1,156})$/u.exec(text);
   if (title) {
     const body = mask(title[2]);
     return {
@@ -188,7 +188,7 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
       issues.add('facts');
     if (
       src === dest &&
-      /\b(the|your|order|jerseys?|shirts?|with|shipping|wholesale|available|sizes?)\b/i.test(dest)
+      /\b(the|your|order|jerseys?|shirts?|with|shipping|wholesale|available|sizes?|training set|half-zip|home kit|away kit|shorts)\b/i.test(dest)
     )
       issues.add('english');
     if (/<script|javascript:|\bon\w+\s*=/i.test(dest)) issues.add('unsafe');

@@ -343,6 +343,10 @@ assert.equal(
   paragraphMask('2021 Argentina Away Jersey. More details.').masked,
   '⟦0⟧ Argentina Away Jersey. More details.',
 );
+const patches = paragraphMask('2022 France Navy Gold Fan Home Kit with Patches');
+assert.equal(patches.masked, 'France Navy Gold Fan Home Kit with Patches');
+assert.equal(patches.restore('Tenue domicile avec écussons'), '2022 Tenue domicile avec écussons');
+assert.throws(() => patches.restore('2023 Tenue domicile'));
 const ankle = paragraphMask('2025/26 France Royal Blue Peach Half-Zip training set - ankle edge');
 assert.equal(ankle.restore('Francia conjunto de entrenamiento - bajo del pantalón'), '2025/26 Francia conjunto de entrenamiento - bajo del pantalón');
 assert.throws(() => ankle.restore('Francia 2025/26'));
