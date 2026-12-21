@@ -161,6 +161,12 @@ export function fieldWarnings(code: Target, src: string, dest: string) {
   const phrase = /\b(?:navy gold button collar|navy blue horizontal stripe|white gold tricolor edge|dark graphic gold script|royal blue peach|half-zip training set|long sleeve goalkeeper|kids navy gold|home player jersey|away fan jersey)\b/gi;
   const retained = new Set(value.toLowerCase().match(phrase));
   if (original.toLowerCase().match(phrase)?.some((v) => retained.has(v))) warnings.push('mixed-copy');
+  for (const mark of original.match(/\b(?:Jumpman|Swoosh|FedEx|DHL|DDP|WhatsApp|FXFSource)\b/g) ?? []) {
+    if (!value.toLowerCase().includes(mark.toLowerCase())) warnings.push('brand');
+  }
+  if (original.includes('DDP') && /\bmost\b/i.test(original) &&
+      !/mayor[ií]a|maioria|plupart|معظم|غالبية|meisten|maggior parte|meeste|größte Teil/i.test(value))
+    warnings.push('delivery-scope');
   return warnings;
 }
 export function review(s: Snapshot, code: Target, labels: Record<string, string>) {
@@ -182,6 +188,8 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
       if (/\bEU\b/.test(src) && !/(?:\bEU\b|الاتحاد\s+الأوروبي)/u.test(dest)) issues.add('facts');
       if (src === s.title && dest.includes('لجمهور المشجعين')) issues.add('title');
     }
+    if (s.title && src.includes('\nProduct: ' + s.title + '\nProduct URL: ') &&
+        !dest.split('\n').some(line => line.endsWith(': ' + labels[s.title]))) issues.add('inquiry-title');
     if (src.includes('WhatsApp') && /sobre WhatsApp|about WhatsApp/i.test(dest)) issues.add('inquiry');
     if (src.includes(boundary)) {
       if (/(?:19|20)\d{2}\p{L}/u.test(dest) && !/(?:19|20)\d{2}\p{L}/u.test(src)) issues.add('year-spacing');
