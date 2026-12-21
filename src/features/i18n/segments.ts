@@ -51,20 +51,22 @@ export function paragraphMask(text: string, anchors: number[] = [], labels: Reco
     parts: tail.parts,
     team,
     restore(answer: string) {
-      if (
-        answer.split('{YEAR}').length !== 2 ||
-        answer.split('{TEAM}').length !== 2 ||
-        answer.includes(boundary)
-      )
-        throw Error('placeholder');
+      for (const token of ['YEAR', 'TEAM']) {
+        const count = answer.split('{' + token + '}').length - 1;
+        if (count !== 1)
+          throw Error('placeholder-' + token.toLowerCase() + (count === 0 ? '-missing' : '-duplicate'));
+      }
+      if (answer.includes(boundary)) throw Error('placeholder-boundary');
       const name = Object.hasOwn(labels, team) ? labels[team] : team;
-      if (/[\uE000\uE001]/u.test(text + answer)) throw Error('placeholder');
+      if (/[\uE000\uE001]/u.test(text + answer)) throw Error('placeholder-reserved');
       const insert = (v: string) =>
         v.replace(/(\p{L})?\{YEAR\}(\p{L})?/u, (_, a, b) => (a ? a + ' ' : '') + season + (b ? ' ' + b : ''));
       // Check every other protected token in the original order.
       const restored = tail.restore(answer.replace('{YEAR}', '\uE000').replace('{TEAM}', '\uE001'));
       const [left, right] = restored.replace('\uE000', '{YEAR}').split('\uE001');
-      if (!left.trim() || !right.trim() || /[⟦⟧]/.test(restored)) throw Error('placeholder');
+      if (!left.trim()) throw Error('placeholder-empty-left');
+      if (!right.trim()) throw Error('placeholder-empty-right');
+      if (/[⟦⟧]/.test(restored)) throw Error('placeholder-extra');
       return [insert(left).trim(), name, insert(right).trim()].join(boundary);
     },
   };

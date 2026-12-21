@@ -248,6 +248,19 @@ for (const v of [
   '<b>{YEAR} {TEAM}</b>',
 ])
   assert.throws(() => linked.restore(v));
+const arLink = paragraphMask(paragraph, [1], { Argentina: 'الأرجنتين' });
+assert.equal(
+  arLink.restore('قميص منتخب {TEAM} الاحتياطي لموسم {YEAR} الظاهر هنا.'),
+  'قميص منتخب⟪inline⟫الأرجنتين⟪inline⟫الاحتياطي لموسم 2020 الظاهر هنا.',
+);
+for (const [v, reason] of [
+  ['قميص {TEAM} المعروض', 'year-missing'],
+  ['قميص {YEAR} منتخب الأرجنتين', 'team-missing'],
+  ['قميص {TEAM} {TEAM} لعام {YEAR}', 'team-duplicate'],
+  ['{TEAM} في {YEAR}', 'empty-left'],
+  ['منتخب {YEAR} {TEAM}', 'empty-right'],
+])
+  assert.throws(() => arLink.restore(v), { message: 'placeholder-' + reason });
 const esSample = {
   ...(await read('/')),
   anchors: { [paragraph]: [1] },
