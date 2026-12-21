@@ -1,3 +1,4 @@
+import { matchesReview } from './reviewPin.ts';
 import type { D1Database } from '@cloudflare/workers-types';
 import { publicPath, source } from './international.ts';
 import { review, type Snapshot } from './segments.ts';
@@ -14,6 +15,7 @@ export async function releaseReviewed(
   const { entity, id, locale, revision, reviewedCopy } = approval;
   const src = await source(db, entity, id);
   if (!src?.live || !publicPath(src.path)) return false;
+  if (entity === 'product' && !(await matchesReview(locale, src.path, reviewedCopy))) return false;
   const s = await read(src.path);
   const copy = JSON.parse(reviewedCopy);
   if (

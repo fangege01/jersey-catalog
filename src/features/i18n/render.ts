@@ -1,5 +1,6 @@
-import { dictionary, type Target } from './lexicon';
-import { snapshot } from './segments';
+import { languageMenu, languageStyle } from './switcher';
+import { offerText, dictionary, type Target } from './lexicon';
+import { boundary, displayText, inlineText, snapshot } from './segments';
 import {
   fixed,
   codes,
@@ -113,7 +114,7 @@ export async function localized(
     !response.headers.get('content-type')?.includes('text/html')
   )
     return response;
-  const available: Code[] = ['en', ...rows.map((r) => r.locale)];
+  const available: Code[] = codes.filter((c) => c === 'en' || rows.some((r) => r.locale === c));
   const canonical = origin + href(code, base);
   const links = available
     .map(
@@ -129,21 +130,15 @@ export async function localized(
         locales[c][0] +
         '</a>',
     )
-    .join(' · ');
+    .join('');
   const headers = new Headers(response.headers);
   for (const key of ['content-length', 'etag', 'last-modified']) headers.delete(key);
   headers.set('cache-control', 'private, no-store');
   headers.set('content-language', code);
-  const rw = new HTMLRewriter().on('header.sticky', {
-    element(el) {
-      el.append(
-        '<nav aria-label="Language" style="display:flex;flex-wrap:wrap;gap:.5rem" dir="ltr">' +
-          links +
-          '</nav>',
-        { html: true },
-      );
-    },
-  });
+  const rw = new HTMLRewriter()
+    .on('head', { element(el) { el.append(languageStyle, { html: true }); } })
+    .on('header.sticky .mobile-nav', { element(el) { el.setAttribute('name','fxf-header'); } })
+    .on('header.sticky .actions', { element(el) { el.append(languageMenu(code, links), { html: true }); } });
   if (!url.search && base !== '/search' && !response.headers.get('x-robots-tag')?.includes('noindex')) {
     rw.on('link[hreflang]', {
       element(el) {
@@ -187,6 +182,18 @@ export async function localized(
       ...(home ? JSON.parse(home.publication_json).labels : {}),
       ...copy.labels,
     };
+    const pieces = new Map<number, [string, string, boolean]>();
+    let node = 0;
+    for (const { start, key } of page.groups ?? []) {
+      if (!Object.hasOwn(copy.labels, key)) continue;
+      const translated = String(copy.labels[key]).split(boundary);
+      const parts = key.split(boundary);
+      if (parts.length !== translated.length || translated.some((t) => !t.trim())) return missing();
+      parts.forEach((p, i) => {
+        const afterTeam = code === 'nl' && !!page.anchors?.[key]?.includes(i - 1);
+        pieces.set(start + i, [p, translated[i].trim(), afterTeam]);
+      });
+    }
     const destinations = new Set(linked.results.map((x) => x.path));
     for (const item of linked.results) {
       if (item.name && item.path !== base) copy.labels[item.name] = item.title;
@@ -307,7 +314,9 @@ export async function localized(
           t.remove();
           if (!t.lastInTextNode) return;
           const key = buffer.trim();
-          if (key && Object.hasOwn(copy.labels, key)) t.after(buffer.replace(key, () => label(key)));
+          const piece = key ? pieces.get(node++) : undefined;
+          if (piece && piece[0] === key) t.after(inlineText(buffer, piece[1], piece[2]));
+          else if (key && Object.hasOwn(copy.labels, key)) t.after(buffer.replace(key, () => displayText(label(key))));
           else t.after(buffer, { html: true });
           buffer = '';
         },
@@ -331,6 +340,8 @@ export async function localized(
               if (['name', 'description', 'headline', 'caption', 'alternateName'].includes(key))
                 return label(v);
             }
+            if (v?.['@type'] === 'Offer' && typeof v.description === 'string')
+              v.description = offerText(code, v.description);
             if (v?.['@type'] === 'WebSite') v.inLanguage = code;
             if (v?.['@type'] === 'ListItem' && v.item === canonical) v.name = row.title;
             if (['Product', 'Article', 'WebPage'].includes(v?.['@type'])) {

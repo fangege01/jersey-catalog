@@ -13,9 +13,122 @@ const rows: Record<Target, string> = {
   it: 'Ingrosso|Ordine all’ingrosso|Maglia da calcio|Maglia da casa|Maglia da trasferta|Terza maglia|Maglia da portiere|Versione giocatore|Versione tifoso|Maglia rétro|Completo da allenamento|Nazionale|Squadra di club|Nomi e numeri personalizzati|Taglie assortite|Home|Prodotti|Cerca|Ordina per|Avanti|Indietro|Filtri|Nessun risultato|Contatti|Chi siamo|Menu|Chiudi|Mostra altro|Pagina non trovata|Taglia|Quantità|Applica|Cancella|Prezzo|Più recenti|Tutti i prodotti|Dettagli prodotto|Prodotti correlati|Informativa sulla privacy|Fornitura e qualità|Personalizzazione',
   nl: 'Groothandel|Grote bestelling|Voetbalshirt|Thuisshirt|Uitshirt|Derde shirt|Keepersshirt|Spelersversie|Fanversie|Retroshirt|Trainingsset|Nationaal team|Clubteam|Eigen namen en nummers|Gemengde maten|Home|Producten|Zoeken|Sorteren op|Volgende|Vorige|Filters|Geen resultaten|Contact|Over ons|Menu|Sluiten|Meer laden|Pagina niet gevonden|Maat|Aantal|Toepassen|Wissen|Prijs|Nieuwste|Alle producten|Productdetails|Gerelateerde producten|Privacybeleid|Levering en kwaliteit|Personalisatie',
 };
+const actions = [
+  'Get a quote on WhatsApp',
+  'Contact us via WhatsApp',
+  'Request a Quote',
+  'Wholesale Inquiry',
+  'Discuss Your Order',
+  'Instantly WhatsApp',
+  'Adding Businesses WhatsApp to Get T-Shirt Directory',
+  'Email for a quote',
+  'Main navigation',
+  'Mobile navigation',
+  'Quick Links',
+  'Contact Information',
+  'Privacy Preferences',
+  'Footer products',
+  'Footer quick links',
+  'Search jerseys',
+  'Search products',
+  'Previous image',
+  'Next image',
+  'View details',
+  'Volume pricing',
+  'Order quantity',
+  'Unit price',
+  'Customization',
+  'Shipping &amp; Delivery',
+];
+const ui: Record<Target, string> = {
+  es: 'Solicita una cotización por WhatsApp|Contáctanos por WhatsApp|Solicita una cotización|Consulta mayorista|Hablemos de tu pedido|Escríbenos por WhatsApp|Solicita el catálogo por WhatsApp|Solicita una cotización por correo|Navegación principal|Navegación móvil|Enlaces rápidos|Información de contacto|Preferencias de privacidad|Productos del pie de página|Enlaces del pie de página|Buscar camisetas|Buscar productos|Imagen anterior|Imagen siguiente|Ver detalles|Precios por volumen|Cantidad del pedido|Precio unitario|Personalización|Envío y entrega',
+  pt: 'Peça um orçamento pelo WhatsApp|Fale conosco pelo WhatsApp|Peça um orçamento|Consulta de atacado|Vamos falar sobre seu pedido|Chame no WhatsApp|Solicite o catálogo pelo WhatsApp|Peça um orçamento por e-mail|Navegação principal|Navegação móvel|Links rápidos|Informações de contato|Preferências de privacidade|Produtos no rodapé|Links do rodapé|Buscar camisas|Buscar produtos|Imagem anterior|Próxima imagem|Ver detalhes|Preços por volume|Quantidade do pedido|Preço unitário|Personalização|Envio e entrega',
+  fr: 'Demandez un devis sur WhatsApp|Contactez-nous sur WhatsApp|Demander un devis|Demande de renseignements pour un achat en gros|Parlons de votre commande|Écrivez-nous sur WhatsApp|Demandez le catalogue sur WhatsApp|Demander un devis par e-mail|Navigation principale|Navigation mobile|Liens rapides|Coordonnées|Préférences de confidentialité|Produits en pied de page|Liens en pied de page|Rechercher des maillots|Rechercher des produits|Image précédente|Image suivante|Voir les détails|Tarifs dégressifs|Quantité commandée|Prix unitaire|Personnalisation|Expédition et livraison',
+  ar: 'اطلب عرض سعر عبر WhatsApp|تواصل معنا عبر WhatsApp|اطلب عرض سعر|استفسار عن الشراء بالجملة|لنتحدث عن طلبك|راسلنا عبر WhatsApp|اطلب الكتالوج عبر WhatsApp|اطلب عرض سعر بالبريد الإلكتروني|التنقل الرئيسي|التنقل على الهاتف|روابط سريعة|معلومات الاتصال|تفضيلات الخصوصية|منتجات التذييل|روابط التذييل|البحث عن قمصان|البحث عن منتجات|الصورة السابقة|الصورة التالية|عرض التفاصيل|الأسعار حسب الكمية|كمية الطلب|سعر الوحدة|التخصيص|الشحن والتوصيل',
+  de: 'Angebot per WhatsApp anfordern|Kontaktieren Sie uns per WhatsApp|Angebot anfordern|Großhandelsanfrage|Besprechen Sie Ihre Bestellung mit uns|Jetzt per WhatsApp schreiben|Katalog per WhatsApp anfordern|Angebot per E-Mail anfordern|Hauptnavigation|Mobile Navigation|Schnellzugriff|Kontaktdaten|Datenschutzeinstellungen|Produkte in der Fußzeile|Links in der Fußzeile|Trikots suchen|Produkte suchen|Vorheriges Bild|Nächstes Bild|Details ansehen|Staffelpreise|Bestellmenge|Stückpreis|Personalisierung|Versand und Lieferung',
+  it: 'Richiedi un preventivo via WhatsApp|Contattaci su WhatsApp|Richiedi un preventivo|Richiesta di acquisto all’ingrosso|Parliamo del tuo ordine|Scrivici su WhatsApp|Richiedi il catalogo via WhatsApp|Richiedi un preventivo via e-mail|Navigazione principale|Navigazione mobile|Link rapidi|Contatti|Preferenze sulla privacy|Prodotti a piè di pagina|Link a piè di pagina|Cerca maglie|Cerca prodotti|Immagine precedente|Immagine successiva|Vedi dettagli|Prezzi per quantità|Quantità ordinata|Prezzo unitario|Personalizzazione|Spedizione e consegna',
+  nl: 'Vraag een offerte aan via WhatsApp|Neem contact op via WhatsApp|Offerte aanvragen|Groothandelsaanvraag|Bespreek je bestelling|Stuur ons een WhatsApp-bericht|Vraag de catalogus aan via WhatsApp|Offerte per e-mail aanvragen|Hoofdnavigatie|Mobiele navigatie|Snelkoppelingen|Contactgegevens|Privacyvoorkeuren|Producten in de voettekst|Links in de voettekst|Zoek shirts|Zoek producten|Vorige afbeelding|Volgende afbeelding|Details bekijken|Staffelprijzen|Bestelhoeveelheid|Prijs per stuk|Personalisatie|Verzending en levering',
+};
+const footer: Record<Target, string> = {
+  es: 'Descubre nuestra selección de camisetas de fútbol de distintos equipos y estilos clásicos. Ofrecemos atención personalizada y venta al por mayor. Contáctanos para conocer los detalles y las ofertas.',
+  pt: 'Confira nossa seleção de camisas de futebol de vários times e modelos clássicos. Oferecemos atendimento individual e vendas no atacado. Fale conosco para saber mais sobre os produtos e as ofertas.',
+  fr: 'Découvrez notre sélection de maillots de football de différentes équipes et nos modèles classiques. Profitez de conseils personnalisés et commandez en gros. Contactez-nous pour en savoir plus sur nos produits et nos offres.',
+  ar: 'اكتشف تشكيلة مختارة من قمصان كرة القدم لفرق مختلفة بتصاميم كلاسيكية. نقدّم استشارات فردية ونتيح الشراء بالجملة. تواصل معنا لمعرفة تفاصيل المنتجات والعروض.',
+  de: 'Entdecken Sie ausgewählte Fußballtrikots verschiedener Mannschaften und klassische Designs. Wir bieten persönliche Beratung und Großbestellungen an. Kontaktieren Sie uns für Produktdetails und Angebote.',
+  it: 'Scopri la nostra selezione di maglie da calcio di diverse squadre e i modelli classici. Offriamo consulenza personalizzata e vendita all’ingrosso. Contattaci per dettagli sui prodotti e sulle offerte.',
+  nl: 'Ontdek onze selectie voetbalshirts van verschillende teams en klassieke modellen. We bieden persoonlijk advies en de mogelijkheid om in bulk te bestellen. Neem contact op voor productinformatie en aanbiedingen.',
+};
+const shop: Record<Target, string> = {
+  es: 'Volver a la tienda',
+  pt: 'Voltar à loja',
+  fr: 'Retour à la boutique',
+  ar: 'العودة إلى المتجر',
+  de: 'Zurück zum Shop',
+  it: 'Torna al negozio',
+  nl: 'Terug naar de winkel',
+};
+
+// Reuse the contact link and its complete, fixed order brief as one unit.
+const orderBrief: Record<Target, string> = {
+  es: 'e indica la cantidad, el desglose por tallas, los requisitos de impresión y el destino de entrega.',
+  pt: 'e informe a quantidade, a distribuição por tamanho, os requisitos de impressão e o destino da entrega.',
+  fr: 'en précisant la quantité, la répartition par taille, les besoins en impression et le lieu de livraison.',
+  ar: 'مع ذكر الكمية وتوزيع المقاسات ومتطلبات الطباعة ووجهة التسليم.',
+  de: 'und nennen Sie uns die Bestellmenge, die Größenverteilung, die Druckwünsche und den Lieferort.',
+  it: 'indicando la quantità, la ripartizione delle taglie, le esigenze di stampa e la destinazione della consegna.',
+  nl: 'en vermeld de hoeveelheid, de maatverdeling, de gewenste bedrukking en de bestemming.',
+};
+const shorts: Record<Target, string> = {
+  es: 'Pantalones cortos', pt: 'Shorts de futebol', fr: 'Short de football',
+  ar: 'سراويل قصيرة', de: 'Fußballshorts', it: 'Pantaloncini', nl: 'Voetbalbroeken',
+};
+
+// Buyer-to-supplier message, distinct from a storefront call to action.
+const buyerQuote: Record<Target, string> = {
+  es: 'Por favor, envíanos una cotización al por mayor para este artículo.',
+  pt: 'Por favor, envie um orçamento de atacado para este produto.',
+  fr: 'Merci de nous envoyer un devis pour cet article en gros.',
+  de: 'Bitte senden Sie uns ein Großhandelsangebot für diesen Artikel.',
+  nl: 'Stuur ons een groothandelsofferte voor dit artikel.',
+  it: 'Inviaci un preventivo per l’acquisto all’ingrosso di questo articolo.',
+  ar: 'يرجى إرسال عرض سعر بالجملة لهذا المنتج.',
+};
+
 export function dictionary(code: Target): Record<string, string> {
   const row = rows[code].split('|');
-  return Object.fromEntries([...terms.map((term, i) => [term, row[i]]), ['Soccer Jersey', row[2]]]);
+  const values = ui[code].split('|');
+  return Object.fromEntries([
+    [
+      'Selected football shirts, bringing together different teams and classic styles. Support personal consultation and bulk purchases, welcome to contact us for product details and offers.',
+      footer[code],
+    ],
+    ...actions.map((k, i) => [k, values[i]]),
+    ['Request a quote', values[2]],
+    ['Please send a wholesale quote for this item.', buyerQuote[code]],
+    ['&larr; Back to shop', '&larr; ' + shop[code]],
+    ['Supply &amp; Quality', row[terms.indexOf('Supply & Quality')]],
+    ...terms.map((term, i) => [term, row[i]]),
+    ['Soccer Jersey', row[2]],
+    ['Shorts', shorts[code]],
+    [
+      'Contact us via WhatsApp⟪inline⟫with your quantity, size breakdown, print requirements and delivery destination.',
+      values[actions.indexOf('Contact us via WhatsApp')] + '⟪inline⟫' + orderBrief[code],
+    ],
+  ]);
+}
+// Localize only the existing storefront Offer template. Preserve the exact tier.
+export function offerText(code: Code, source: string) {
+  const range = /^Unit price for orders of ([0-9]+(?:–[0-9]+|\+)?) pieces\. Wholesale pricing is based on total order quantity\.$/.exec(source)?.[1];
+  if (!range || code === 'en') return source;
+  return {
+    es: 'Precio unitario para pedidos de ' + range + ' unidades. El precio mayorista depende de la cantidad total del pedido.',
+    pt: 'Preço unitário para pedidos de ' + range + ' peças. O preço de atacado depende da quantidade total do pedido.',
+    fr: 'Prix unitaire pour les commandes de ' + range + ' pièces. Le tarif de gros dépend de la quantité totale commandée.',
+    ar: 'سعر القطعة للطلبات من ' + range + ' قطعة. يعتمد سعر الجملة على إجمالي كمية الطلب.',
+    de: 'Stückpreis bei einer Bestellmenge von ' + range + ' Stück. Der Großhandelspreis richtet sich nach der gesamten Bestellmenge.',
+    it: 'Prezzo unitario per ordini di ' + range + ' pezzi. Il prezzo all’ingrosso dipende dalla quantità totale ordinata.',
+    nl: 'Stukprijs voor bestellingen van ' + range + ' stuks. De groothandelsprijs hangt af van de totale bestelhoeveelheid.',
+  }[code];
 }
 export const signature: Record<Target, RegExp> = {
   es: /\b(de|para|camiseta|fútbol|con|el|los|pedido|equipo)\b/i,

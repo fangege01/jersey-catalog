@@ -1,3 +1,4 @@
+import { publicFailure } from './features/http/publicFailure';
 import { localized } from './features/i18n/render';
 import { publicPath, resolve } from './features/i18n/international';
 import { handle } from '@astrojs/cloudflare/handler';
@@ -81,7 +82,7 @@ async function runScheduledSweeps(): Promise<void> {
   }
 }
 
-export default {
+const worker = {
   async fetch(request, bindings, context) {
     // Preflights need the route's own CORS response on the requested origin.
     const target = request.method === 'OPTIONS' ? null : canonicalHostRedirect(request.url, env.CANONICAL_ORIGIN);
@@ -200,4 +201,23 @@ export default {
   },
   // Bindings are reached through the `cloudflare:workers` env import (as every
   // other module here does), so the handler itself needs no Env generic.
+} satisfies ExportedHandler<Cloudflare.Env>;
+
+export default {
+  ...worker,
+  async fetch(request, bindings, context) {
+    const report = (status: number, error?: unknown) => {
+      const version = (bindings as { CF_VERSION_METADATA?: { id: string } }).CF_VERSION_METADATA?.id;
+      const record = publicFailure(request, status, version, error);
+      if (record) console.error(record);
+    };
+    try {
+      const response = await worker.fetch(request, bindings, context);
+      if (response.status >= 500) report(response.status);
+      return response;
+    } catch (error) {
+      report(500, error);
+      throw error;
+    }
+  },
 } satisfies ExportedHandler<Cloudflare.Env>;
