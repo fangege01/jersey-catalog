@@ -343,6 +343,14 @@ assert.equal(
   paragraphMask('2021 Argentina Away Jersey. More details.').masked,
   '⟦0⟧ Argentina Away Jersey. More details.',
 );
+for (const code of langs) {
+  const dict = dictionary(code);
+  const brief = dict['Contact us via WhatsApp⟪inline⟫with your quantity, size breakdown, print requirements and delivery destination.'];
+  assert.equal(brief.split('⟪inline⟫').length, 2);
+  assert.equal(brief.split('⟪inline⟫')[0], dict['Contact us via WhatsApp']);
+  assert.ok(brief.split('⟪inline⟫')[1].length > 20);
+  assert.ok(dict.Shorts && dict.Shorts !== 'Shorts');
+}
 const patches = paragraphMask('2022 France Navy Gold Fan Home Kit with Patches');
 assert.equal(patches.masked, 'France Navy Gold Fan Home Kit with Patches');
 assert.equal(patches.restore('Tenue domicile avec écussons'), '2022 Tenue domicile avec écussons');

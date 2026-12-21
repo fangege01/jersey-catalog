@@ -68,6 +68,21 @@ const shop: Record<Target, string> = {
   nl: 'Terug naar de winkel',
 };
 
+// Reuse the contact link and its complete, fixed order brief as one unit.
+const orderBrief: Record<Target, string> = {
+  es: 'e indica la cantidad, el desglose por tallas, los requisitos de impresión y el destino de entrega.',
+  pt: 'e informe a quantidade, a distribuição por tamanho, os requisitos de impressão e o destino da entrega.',
+  fr: 'en précisant la quantité, la répartition par taille, les besoins en impression et le lieu de livraison.',
+  ar: 'مع ذكر الكمية وتوزيع المقاسات ومتطلبات الطباعة ووجهة التسليم.',
+  de: 'und nennen Sie uns die Bestellmenge, die Größenverteilung, die Druckwünsche und den Lieferort.',
+  it: 'indicando la quantità, la ripartizione delle taglie, le esigenze di stampa e la destinazione della consegna.',
+  nl: 'en vermeld de hoeveelheid, de maatverdeling, de gewenste bedrukking en de bestemming.',
+};
+const shorts: Record<Target, string> = {
+  es: 'Pantalones cortos', pt: 'Shorts de futebol', fr: 'Short de football',
+  ar: 'سراويل قصيرة', de: 'Fußballshorts', it: 'Pantaloncini', nl: 'Voetbalbroeken',
+};
+
 export function dictionary(code: Target): Record<string, string> {
   const row = rows[code].split('|');
   const values = ui[code].split('|');
@@ -82,6 +97,11 @@ export function dictionary(code: Target): Record<string, string> {
     ['Supply &amp; Quality', row[terms.indexOf('Supply & Quality')]],
     ...terms.map((term, i) => [term, row[i]]),
     ['Soccer Jersey', row[2]],
+    ['Shorts', shorts[code]],
+    [
+      'Contact us via WhatsApp⟪inline⟫with your quantity, size breakdown, print requirements and delivery destination.',
+      values[actions.indexOf('Contact us via WhatsApp')] + '⟪inline⟫' + orderBrief[code],
+    ],
   ]);
 }
 export const signature: Record<Target, RegExp> = {
