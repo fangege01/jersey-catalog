@@ -276,6 +276,14 @@ assert.ok(
     'inquiry',
   ),
 );
+const footerSource =
+  'Selected football shirts, bringing together different teams and classic styles. Support personal consultation and bulk purchases, welcome to contact us for product details and offers.';
+for (const lang of langs) {
+  const res = await reuse(db, { ...(await read('/')), segments: [footerSource] }, lang, model);
+  assert.ok(!res.todo.includes(footerSource));
+  assert.ok(res.labels[footerSource]?.length > 60);
+  assert.deepEqual(mask(res.labels[footerSource]).parts, []);
+}
 const common = 'Repeated footer phrase';
 const sample = async (path) => ({
   ...(await read(path)),
