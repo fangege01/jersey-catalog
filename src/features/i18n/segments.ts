@@ -140,6 +140,29 @@ export function plan(snapshot: Snapshot, code: Target, previous: Record<string, 
   }
   return { todo, labels };
 }
+// Review only visible copy. Product slugs and URLs are deliberately English.
+export function fieldWarnings(code: Target, src: string, dest: string) {
+  const warnings: string[] = [];
+  const visible = (s: string) => s.replace(/https?:\/\/\S+/gi, '');
+  const original = visible(src);
+  const value = visible(dest);
+  if (/(?:19|20)\d{2}(?:\/\d\d)?[\p{L}]/u.test(value) && !/(?:19|20)\d{2}(?:\/\d\d)?[\p{L}]/u.test(original))
+    warnings.push('year-spacing');
+  if (code === 'de' || code === 'nl') {
+    for (const name of ['France', 'Brazil', 'Germany']) {
+      const team = new RegExp('\\b' + name + '\\b');
+      if (team.test(original) && team.test(value)) {
+        warnings.push('team-language');
+        break;
+      }
+    }
+  }
+  // Multiword descriptions only. Single colours, brands and model codes are ambiguous.
+  const phrase = /\b(?:navy gold button collar|navy blue horizontal stripe|white gold tricolor edge|dark graphic gold script|royal blue peach|half-zip training set|long sleeve goalkeeper|kids navy gold|home player jersey|away fan jersey)\b/gi;
+  const retained = new Set(value.toLowerCase().match(phrase));
+  if (original.toLowerCase().match(phrase)?.some((v) => retained.has(v))) warnings.push('mixed-copy');
+  return warnings;
+}
 export function review(s: Snapshot, code: Target, labels: Record<string, string>) {
   const issues = new Set<string>();
   const all = [s.title, s.seo, s.meta, s.message, ...s.segments];
@@ -151,6 +174,7 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
   const seen = new Map<string, string>();
   for (const src of all) {
     const dest = labels[src] || '';
+    for (const warning of fieldWarnings(code, src, dest)) issues.add(warning);
     if (Object.hasOwn(known, src) && known[src] !== dest)
       issues.add(src.includes('WhatsApp') ? 'inquiry' : 'terminology');
     if (code === 'nl' && /\btonal effect\b/i.test(dest)) issues.add('terminology');

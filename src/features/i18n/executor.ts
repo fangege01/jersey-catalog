@@ -271,7 +271,7 @@ async function processOne(
           : locale === 'es'
             ? 'international Spanish'
             : locale) +
-      '. Write natural commercial copy for buyers. WhatsApp is the channel for contacting the supplier and requesting quotes. Never quote WhatsApp itself. Use idiomatic kit names and SEO titles. Keep order conditions, specifications and purchase intent. Translate each paragraph as a sentence across inline boundaries, keeping linked words in their original slot. Never expand a linked team name to the whole product phrase. Translate its name exactly as in navigation. For paragraphs with {TEAM} and {YEAR}, move these two tokens as required for natural word order. Keep both literal tokens exactly once. Put prepositions outside the tokens. Both must have surrounding text. ' +
+      '. Write natural commercial copy for buyers. WhatsApp is the channel for contacting the supplier and requesting quotes. Never quote WhatsApp itself. Use idiomatic kit names and SEO titles. Localize team names and full color and garment descriptions consistently in body text, image labels, related cards and inquiry text. Keep official marks, identifiers and URLs intact. Use Frankreich and Brasilien in German, Frankrijk and Brazilië in Dutch. Separate seasons from words. Keep order conditions, specifications and purchase intent. Translate each paragraph as a sentence across inline boundaries, keeping linked words in their original slot. Never expand a linked team name to the whole product phrase. Translate its name exactly as in navigation. For paragraphs with {TEAM} and {YEAR}, move these two tokens as required for natural word order. Keep both literal tokens exactly once. Put prepositions outside the tokens. Both must have surrounding text. ' +
       instruction +
       (locale === 'es'
         ? 'Spanish example: La camiseta de visitante de {TEAM} de {YEAR} que aparece ... '
@@ -334,7 +334,10 @@ async function processOne(
         .prepare('UPDATE locale_usage SET result=?,finished=unixepoch() WHERE lease=?')
         .bind(limited ? 'rate-limit' : 'unknown', lease)
         .run();
-      return await stop(limited ? 'rate-limit' : 'provider-unknown', limited);
+      // A throttled response has no confirmed usage. Keep its reservation and
+      // require reconciliation before any new provider call.
+      if (limited) await db.prepare('UPDATE locale_policy SET running=0 WHERE id=1').run();
+      return await stop(limited ? 'rate-limit' : 'provider-unknown');
     }
     const { input, output } = answer;
     const measured =
