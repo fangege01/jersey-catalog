@@ -83,6 +83,17 @@ const shorts: Record<Target, string> = {
   ar: 'سراويل قصيرة', de: 'Fußballshorts', it: 'Pantaloncini', nl: 'Voetbalbroeken',
 };
 
+// Buyer-to-supplier message, distinct from a storefront call to action.
+const buyerQuote: Record<Target, string> = {
+  es: 'Por favor, envíanos una cotización al por mayor para este artículo.',
+  pt: 'Por favor, envie um orçamento de atacado para este produto.',
+  fr: 'Merci de nous envoyer un devis pour cet article en gros.',
+  de: 'Bitte senden Sie uns ein Großhandelsangebot für diesen Artikel.',
+  nl: 'Stuur ons een groothandelsofferte voor dit artikel.',
+  it: 'Inviaci un preventivo per l’acquisto all’ingrosso di questo articolo.',
+  ar: 'يرجى إرسال عرض سعر بالجملة لهذا المنتج.',
+};
+
 export function dictionary(code: Target): Record<string, string> {
   const row = rows[code].split('|');
   const values = ui[code].split('|');
@@ -93,6 +104,7 @@ export function dictionary(code: Target): Record<string, string> {
     ],
     ...actions.map((k, i) => [k, values[i]]),
     ['Request a quote', values[2]],
+    ['Please send a wholesale quote for this item.', buyerQuote[code]],
     ['&larr; Back to shop', '&larr; ' + shop[code]],
     ['Supply &amp; Quality', row[terms.indexOf('Supply & Quality')]],
     ...terms.map((term, i) => [term, row[i]]),
