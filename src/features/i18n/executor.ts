@@ -402,6 +402,12 @@ async function processOne(
         .prepare('UPDATE locale_usage SET result=? WHERE lease=?')
         .bind('invalid-' + reason + (field < 0 ? '' : '-' + field), lease)
         .run();
+      // Discard every invalid value. One metered retry for dropped slots or numbers only.
+      if (
+        (reason === 'facts' || reason === 'placeholder') &&
+        task.attempts === 1 &&
+        task.tokens_used + tokens + maxIn + maxOut <= task.token_limit
+      ) return await stop('retry-format', true, tokens);
       return await stop('invalid-output',false,tokens);
     }
   }

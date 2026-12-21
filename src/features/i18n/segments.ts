@@ -35,11 +35,11 @@ export function mask(text: string) {
 export function paragraphMask(text: string, anchors: number[] = [], labels: Record<string, string> = {}) {
   const parts = text.split(boundary);
   // Keep a catalog season prefix out of model output. Only match standalone
-  // jersey titles, never price rows, prose or rich-text link groups.
+  // catalog titles or training set image labels, never price rows, prose or rich-text link groups.
   const title =
     !anchors.length &&
     !text.includes(boundary) &&
-    /^((?:19|20)\d{2}(?:\/\d{2})?) ([\p{L}][\p{L}0-9 '&.-]{1,148} Jersey)$/u.exec(text);
+    /^((?:19|20)\d{2}(?:\/\d{2})?) ([\p{L}][\p{L}0-9 '&.-]{1,148} (?:Jersey|Shorts|Training Set|training set - [a-z -]+))$/u.exec(text);
   if (title) {
     const body = mask(title[2]);
     return {

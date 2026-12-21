@@ -99,7 +99,7 @@ const provider = {
       input: mode === 'unknown' ? null : 500,
       output: mode === 'unknown' ? null : 300,
       fields: Object.fromEntries(
-        Object.entries(text).map(([k, v]) => [k, mode === 'bad' ? '<script>' : prefix + ' ' + v]),
+        Object.entries(text).map(([k, v]) => [k, mode === 'bad' ? '<script>' : mode === 'lost' ? prefix + ' 999' : prefix + ' ' + v]),
       ),
     };
   },
@@ -215,6 +215,14 @@ mode = 'decode';
 assert.equal(await work(), 'invalid-output');
 assert.equal(n('SELECT cost_micros FROM locale_usage ORDER BY started DESC LIMIT 1'), 600);
 assert.equal(n('SELECT result FROM locale_usage ORDER BY started DESC LIMIT 1'), 'invalid-schema');
+await reset();
+mode = 'lost';
+sql.exec('UPDATE locale_policy SET running=1, failures=0');
+assert.equal(await work(), 'retry-format');
+now += 2;
+assert.equal(await work(), 'invalid-output');
+now += 1000;
+assert.equal(await work(), 'idle');
 await reset();
 mode = 'structural';
 sql.exec('UPDATE locale_policy SET running=1, failures=0');
@@ -335,6 +343,9 @@ assert.equal(
   paragraphMask('2021 Argentina Away Jersey. More details.').masked,
   '⟦0⟧ Argentina Away Jersey. More details.',
 );
+const ankle = paragraphMask('2025/26 France Royal Blue Peach Half-Zip training set - ankle edge');
+assert.equal(ankle.restore('Francia conjunto de entrenamiento - bajo del pantalón'), '2025/26 Francia conjunto de entrenamiento - bajo del pantalón');
+assert.throws(() => ankle.restore('Francia 2025/26'));
 const numbered = paragraphMask('2025/26 France Zizou 10 Blue Red Stripe Tribute Jersey');
 assert.equal(numbered.masked, 'France Zizou ⟦0⟧ Blue Red Stripe Tribute Jersey');
 assert.equal(numbered.restore('قميص فرنسا زيزو ⟦0⟧'), '2025/26 قميص فرنسا زيزو 10');
