@@ -252,8 +252,8 @@ try {
                   : 'Para ' + v,
             ]),
           ),
-          input: null,
-          output: null,
+          input: 500,
+          output: 300,
         };
       },
     };
