@@ -248,6 +248,20 @@ for (const v of [
   '<b>{YEAR} {TEAM}</b>',
 ])
   assert.throws(() => linked.restore(v));
+for (const season of ['2021', '2024/25']) {
+  const item = paragraphMask(season + ' Argentina Dark Teal Retro Away Jersey');
+  assert.equal(item.masked, 'Argentina Dark Teal Retro Away Jersey');
+  assert.equal(
+    item.restore('قميص الأرجنتين الاحتياطي الكلاسيكي'),
+    season + ' قميص الأرجنتين الاحتياطي الكلاسيكي',
+  );
+  for (const bad of ['قميص 2022', 'قميص ٢٠٢١', 'قميص ⟦0⟧', '<b>قميص</b>', 'قميص $10', '⟪inline⟫'])
+    assert.throws(() => item.restore(bad));
+}
+assert.equal(
+  paragraphMask('2021 Argentina Away Jersey. More details.').masked,
+  '⟦0⟧ Argentina Away Jersey. More details.',
+);
 const arLink = paragraphMask(paragraph, [1], { Argentina: 'الأرجنتين' });
 assert.equal(
   arLink.restore('قميص منتخب {TEAM} الاحتياطي لموسم {YEAR} الظاهر هنا.'),
