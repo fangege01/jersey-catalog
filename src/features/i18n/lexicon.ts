@@ -58,6 +58,16 @@ const footer: Record<Target, string> = {
   it: 'Scopri la nostra selezione di maglie da calcio di diverse squadre e i modelli classici. Offriamo consulenza personalizzata e vendita all’ingrosso. Contattaci per dettagli sui prodotti e sulle offerte.',
   nl: 'Ontdek onze selectie voetbalshirts van verschillende teams en klassieke modellen. We bieden persoonlijk advies en de mogelijkheid om in bulk te bestellen. Neem contact op voor productinformatie en aanbiedingen.',
 };
+const shop: Record<Target, string> = {
+  es: 'Volver a la tienda',
+  pt: 'Voltar à loja',
+  fr: 'Retour à la boutique',
+  ar: 'العودة إلى المتجر',
+  de: 'Zurück zum Shop',
+  it: 'Torna al negozio',
+  nl: 'Terug naar de winkel',
+};
+
 export function dictionary(code: Target): Record<string, string> {
   const row = rows[code].split('|');
   const values = ui[code].split('|');
@@ -68,6 +78,8 @@ export function dictionary(code: Target): Record<string, string> {
     ],
     ...actions.map((k, i) => [k, values[i]]),
     ['Request a quote', values[2]],
+    ['&larr; Back to shop', '&larr; ' + shop[code]],
+    ['Supply &amp; Quality', row[terms.indexOf('Supply & Quality')]],
     ...terms.map((term, i) => [term, row[i]]),
     ['Soccer Jersey', row[2]],
   ]);

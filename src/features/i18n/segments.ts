@@ -90,6 +90,12 @@ export function paragraphMask(text: string, anchors: number[] = [], labels: Reco
     },
   };
 }
+// The rewriter exposes encoded source text. Decode these display symbols once
+// and keep the default HTMLRewriter escaping for all translated text.
+export function displayText(text: string) {
+  return text.replaceAll('&larr;', '←').replaceAll('&copy;', '©').replaceAll('&amp;', '&');
+}
+
 export interface Snapshot {
   anchors?: Record<string, number[]>;
   groups?: { start: number; key: string }[];

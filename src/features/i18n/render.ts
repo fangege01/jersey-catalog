@@ -1,5 +1,5 @@
 import { dictionary, type Target } from './lexicon';
-import { boundary, snapshot } from './segments';
+import { boundary, displayText, snapshot } from './segments';
 import {
   fixed,
   codes,
@@ -317,8 +317,8 @@ export async function localized(
           if (!t.lastInTextNode) return;
           const key = buffer.trim();
           const piece = key ? pieces.get(node++) : undefined;
-          if (piece && piece[0] === key) t.after(buffer.replace(key, () => piece[1]));
-          else if (key && Object.hasOwn(copy.labels, key)) t.after(buffer.replace(key, () => label(key)));
+          if (piece && piece[0] === key) t.after(buffer.replace(key, () => displayText(piece[1])));
+          else if (key && Object.hasOwn(copy.labels, key)) t.after(buffer.replace(key, () => displayText(label(key))));
           else t.after(buffer, { html: true });
           buffer = '';
         },

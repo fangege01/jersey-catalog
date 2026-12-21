@@ -4,7 +4,7 @@ import { releaseReviewed } from '../../src/features/i18n/release.ts';
 import { tick, requestTranslation, pilot, pauseTranslation } from '../../src/features/i18n/executor.ts';
 import { dictionary } from '../../src/features/i18n/lexicon.ts';
 import { codes, fixed } from '../../src/features/i18n/international.ts';
-import { mask, review, paragraphMask } from '../../src/features/i18n/segments.ts';
+import { displayText, mask, review, paragraphMask } from '../../src/features/i18n/segments.ts';
 import { searchLocale } from '../../src/features/i18n/search.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
@@ -217,6 +217,10 @@ console.log('Locale executor passed', total, 'simulated language tasks');
 
 for (const lang of langs) {
   const dict = dictionary(lang);
+  assert.match(displayText(dict['&larr; Back to shop']), /^← .+/);
+  assert.ok(dict['Supply &amp; Quality']);
+  assert.equal(dict['Supply &amp; Quality'], dict['Supply & Quality']);
+  assert.equal(displayText('&copy; FXF &amp; &lt; &amp;copy;'), '© FXF & &lt; &copy;');
   for (const k of [
     'Get a quote on WhatsApp',
     'Contact us via WhatsApp',
