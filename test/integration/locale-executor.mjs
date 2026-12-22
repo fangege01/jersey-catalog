@@ -494,3 +494,59 @@ await schedule(db, parallel, sample, now + 900);
 assert.equal(requests, 17);
 assert.equal(n('SELECT running FROM locale_policy'), 0);
 console.log('Burst, review memory, circuit breaker and concurrent scheduler checks passed');
+
+// A malformed price in an otherwise valid response must not replay the other fields.
+sql.exec("UPDATE locale_policy SET automatic=0,running=1,burst=0,failures=0,cooldown=0; UPDATE locale_queue SET paused=1; UPDATE products SET active=1 WHERE id=1");
+mode = 'ok';
+now += 2000;
+const prepareRetry = async () => {
+  sql.exec(`UPDATE storefront_translations SET publication_json='{"owner":"machine"}' WHERE public_id='p0' AND locale='es'`);
+  await reset();
+  await pauseTranslation(db, 'es', 'product', 'p0', false);
+};
+await prepareRetry();
+const sizes = [];
+const repair = {
+  model,
+  async run(system, fields) {
+    sizes.push(Object.keys(fields).length);
+    const answer = await provider.run(system, fields);
+    if (sizes.length % 2 === 1) {
+      const i = Object.keys(fields).find(key => fields[key].includes('Quote for'));
+      assert.ok(i);
+      answer.fields[i] += ' 999';
+    }
+    return answer;
+  },
+};
+assert.equal(await tick(db, repair, read, now++), 'retry-format');
+const retryState = JSON.parse(n("SELECT checkpoint FROM locale_queue WHERE locale='es' AND public_id='p0'"));
+assert.equal(retryState.pending.length, 1);
+assert.equal(retryState.labels[retryState.pending[0]], undefined);
+assert.ok(!JSON.stringify(retryState).includes(' 999'));
+assert.equal(await tick(db, repair, read, now++), 'review');
+assert.ok(sizes[0] > 1);
+assert.equal(sizes[1], 1);
+assert.equal(n("SELECT checkpoint FROM locale_queue WHERE locale='es' AND public_id='p0'"), null);
+await prepareRetry();
+assert.equal(await tick(db, repair, read, now++), 'retry-format');
+assert.equal(await tick(db, repair, async path => ({ ...await read(path), title: 'Changed' }), now++), 'stale-checkpoint');
+assert.equal(sizes.length, 3);
+
+sql.exec("UPDATE locale_policy SET burst=1,failures=0,cooldown=0,running=1; UPDATE products SET description='shared' WHERE id=1");
+await requestTranslation(db, 'product', 'p0', ['fr','es','pt']);
+for (const code of ['fr','es','pt']) await pauseTranslation(db, code, 'product', 'p0', false);
+let reads = 0;
+peak = requests = 0;
+await schedule(db, parallel, async path => { reads++; return sample(path); }, now + 300, true, ['es','pt']);
+assert.equal(peak, 2);
+assert.equal(requests, 2);
+assert.equal(reads, 1);
+assert.equal(n("SELECT status FROM locale_publications WHERE public_id='p0' AND locale='fr'"), 'queued');
+const term = 'Football Leagues';
+const menu = { ...source, segments:[term], contexts:{[term]:'header'} };
+assert.equal((await reuse(db, menu, 'es', model)).labels[term], 'Ligas de fútbol');
+assert.equal((await reuse(db, menu, 'pt', model)).labels[term], 'Ligas de futebol');
+assert.ok((await reuse(db, {...menu, contexts:{}}, 'pt', model)).todo.includes(term));
+assert.equal((await reuse(db, menu, 'es', model, {[term]:'Editor'})).labels[term], 'Editor');
+console.log('Two-language shared snapshot, targeted retries and context isolation passed', sizes);

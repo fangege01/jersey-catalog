@@ -118,6 +118,7 @@ export async function schedule(
   read: (path: string) => Promise<Snapshot>,
   now = Math.floor(Date.now() / 1000),
   drain = true,
+  targets?: Target[],
 ) {
   const policy = await db
     .prepare(
@@ -139,12 +140,12 @@ export async function schedule(
         'SELECT * FROM locale_changes WHERE EXISTS (SELECT 1 FROM locale_policy WHERE automatic=1) ORDER BY rowid LIMIT 1',
       )
       .first<{ entity: string; public_id: string; version: string }>();
-    if (event)
+    if (event && targets?.length !== 0)
       await requestTranslation(
         db,
         event.entity,
         event.public_id,
-        codes.slice(1) as Target[],
+        targets ?? (codes.slice(1) as Target[]),
         0,
         event.version,
       );
@@ -153,9 +154,19 @@ export async function schedule(
     const limit = drain && policy.burst === 1 ? 12 : 1;
     let result = 'idle';
     for (let done = 0; done < limit && Date.now() - start < 90000;) {
-      const width = policy.cooldown > now ? 1 : Math.min(3, limit - done);
+      const width = policy.cooldown > now ? 1 : Math.min(3, targets?.length ?? 3, limit - done);
+      if (width === 0) break;
+      // Share only within this wave. No promises or customer HTML cross requests.
+      const snapshots = new Map<string, Promise<Snapshot>>();
+      const sharedRead = (path: string) => {
+        const pending = snapshots.get(path);
+        if (pending) return pending;
+        const result = read(path);
+        snapshots.set(path, result);
+        return result;
+      };
       const outcomes = await Promise.allSettled(
-        Array.from({ length: width }, () => processOne(db, provider, read, now, policy)),
+        Array.from({ length: width }, () => processOne(db, provider, sharedRead, now, policy, targets)),
       );
       const error = outcomes.find((x) => x.status === 'rejected');
       if (error) throw error.reason;
@@ -190,15 +201,21 @@ export async function schedule(
       .run();
   }
 }
+async function sourceDigest(s: Snapshot) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(s)));
+  return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function processOne(
   db: DB,
   provider: Provider,
   read: (path: string) => Promise<Snapshot>,
   now: number,
   policy: Policy,
+  targets?: Target[],
 ) {
   const lease = crypto.randomUUID();
-  const task = await claim(db, now, lease).first<Task>();
+  const task = await claim(db, now, lease, targets).first<Task>();
   if (!task) return 'idle';
   const { locale, entity, public_id: id, revision } = task;
   const ids = [locale, entity, id],
@@ -212,13 +229,13 @@ async function processOne(
           live,
       )
       .bind(value, ...ids, ...args);
-  const stop = async (reason: string, retry = false, spent = 0) => {
+  const stop = async (reason: string, retry = false, spent = 0, partial: string | null = null) => {
     const again = retry && task.attempts < 4;
     await db.batch([
       status(again ? 'queued' : 'failed'),
       db
-        .prepare('UPDATE locale_queue SET issue=?,available=?,tokens_used=tokens_used+?,lease=NULL WHERE ' + where)
-        .bind(reason, now + (reason === 'retry-format' ? 1 : 60 * 2 ** task.attempts), spent, ...args),
+        .prepare('UPDATE locale_queue SET issue=?,available=?,tokens_used=tokens_used+?,lease=NULL,checkpoint=coalesce(?,checkpoint) WHERE ' + where)
+        .bind(reason, now + (reason === 'retry-format' ? 1 : 60 * 2 ** task.attempts), spent, partial, ...args),
     ]);
     return reason;
   };
@@ -237,14 +254,20 @@ async function processOne(
     .first<string>('publication_json');
   const prior = JSON.parse(original || '{}');
   if (prior.owner !== 'machine') return await stop('protected');
+  const saved = JSON.parse(task.checkpoint || 'null');
+  // Only a partial retry uses the envelope. Existing plain checkpoints remain valid.
+  const retry = saved?.format === 1 && Array.isArray(saved.pending);
+  if (retry && (saved.model !== provider.model || saved.source !== await sourceDigest(s)))
+    return await stop('stale-checkpoint');
   const { todo, labels, hits } = await reuse(
     db,
     s,
     locale,
     provider.model,
-    JSON.parse(task.checkpoint || 'null') ?? (prior.translationModel === provider.model ? prior.labels : {}),
+    (retry ? saved.labels : saved) ?? (prior.translationModel === provider.model ? prior.labels : {}),
   );
-  const batch = chunk(todo);
+  const failedKeys = retry ? todo.filter(k => saved.pending.includes(k)) : [];
+  const batch = chunk(failedKeys.length ? failedKeys : todo);
   if (todo.length && !batch.length) return await stop('oversize');
   const masked = batch.map((k) => paragraphMask(k, s.anchors?.[k], labels));
   const text = Object.fromEntries(masked.map((m, i) => [String(i), m.masked]));
@@ -377,13 +400,23 @@ async function processOne(
       return await stop(reason,false,tokens);
     }
     let field = -1;
+    const pending: string[] = [];
+    let recoverable: Error | undefined;
     try {
       if (Object.keys(answer.fields).length !== batch.length) throw Error();
       batch.forEach((key, i) => {
         field = i;
         const val = answer.fields[String(i)];
         if (typeof val !== 'string') throw Error();
-        const translated = masked[i].restore(val);
+        let translated: string;
+        try {
+          translated = masked[i].restore(val);
+        } catch (error) {
+          if (!(error instanceof Error) || !['facts', 'placeholder'].includes(error.message)) throw error;
+          pending.push(key);
+          recoverable ??= error;
+          return;
+        }
         if (!key.includes(boundary)) labels[key] = translated;
         else {
           const parts = translated.split(boundary);
@@ -393,6 +426,10 @@ async function processOne(
             .join(boundary);
         }
       });
+      if (recoverable) {
+        field = batch.indexOf(pending[0]);
+        throw recoverable;
+      }
     } catch (e) {
       const reason =
         e instanceof Error &&
@@ -410,7 +447,13 @@ async function processOne(
         (reason === 'facts' || reason === 'placeholder') &&
         task.attempts === 1 &&
         task.tokens_used + tokens + maxIn + maxOut <= task.token_limit
-      ) return await stop('retry-format', true, tokens);
+      ) {
+        // Never persist raw provider responses or promote unreviewed fields to memory.
+        const partial = JSON.stringify({
+          format: 1, model: provider.model, source: await sourceDigest(s), pending, labels,
+        });
+        return await stop('retry-format', true, tokens, partial);
+      }
       return await stop('invalid-output',false,tokens);
     }
   }

@@ -163,6 +163,12 @@ try {
     if (process.env.LOCALE_SAMPLE && locale === 'ar')
       await import('node:fs').then((fs) => fs.writeFileSync(process.env.LOCALE_SAMPLE, out));
   }
+  // A warm parse plan must never cache the publication decision or a translated response.
+  await db.prepare("UPDATE locale_publications SET status='review' WHERE locale='es' AND path=?").bind(base).run();
+  await html('/es' + base, 404);
+  assert.ok(!(await html('/pt' + base)).includes('hreflang="es"'));
+  await db.prepare("UPDATE locale_publications SET status='published' WHERE locale='es' AND path=?").bind(base).run();
+  assert.ok((await html('/es' + base)).includes('Test body es'));
   for (const path of [
     '/',
     '/products',
