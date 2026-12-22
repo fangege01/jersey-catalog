@@ -142,10 +142,10 @@ try {
   for (const locale of ['en', ...languages]) {
     const url = (locale === 'en' ? '' : '/' + locale) + base;
     const out = await html(url);
-    assert.ok(out.includes('lang="' + locale + '"'), locale);
+    assert.ok(/<html\b[^>]*\slang="([^"]+)"/.exec(out)?.[1] === (locale === 'pt' ? 'pt-BR' : locale), locale);
     assert.ok(out.includes('rel="canonical" href="' + site + url + '"'), locale + ' canonical');
     assert.ok(out.includes('hreflang="x-default"'), locale + ' default');
-    for (const code of languages) assert.ok(out.includes('hreflang="' + code + '"'));
+    for (const code of languages) assert.ok(out.includes('hreflang="' + (code === 'pt' ? 'pt-BR' : code) + '"'));
     if (locale === 'en') continue;
     assert.ok(out.includes(locale === 'ar' ? 'قميص منتخب الأرجنتين' : 'Test body ' + locale));
     assert.ok(out.includes('SEO ' + locale));

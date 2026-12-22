@@ -1,4 +1,4 @@
-import { locales, type Code } from "./international.ts";
+import { languageTag, locales, type Code } from "./international.ts";
 
 // Only injected when this exact page has at least one published translation.
 export const languageStyle = `<style>
@@ -23,7 +23,7 @@ export function languageMenu(code: Code, links: string) {
   return `<details class="fxf-lang" name="fxf-header">
     <summary aria-label="Language · ${locales[code][0]}">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/></svg>
-      <span lang="${code}">${locales[code][0]}</span>
+      <span lang="${languageTag(code)}">${locales[code][0]}</span>
     </summary>
     <nav aria-label="Language">${links}</nav>
   </details>`;

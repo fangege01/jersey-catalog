@@ -1,3 +1,4 @@
+import punctuation from './pilotPunctuation.json' with { type: 'json' };
 import { dictionary, signature, type Target } from './lexicon.ts';
 export const boundary = '⟪inline⟫';
 // Size labels are standalone tokens. ASCII word boundaries split München and Italian elisions.
@@ -209,10 +210,17 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
     if (src.length > 70 && dest.length < src.length * 0.35) issues.add('truncated');
     if (src === s.title && /jersey/i.test(src) && /\bjersey\b/i.test(dest)) issues.add('title');
 
+    // Only exact reviewed prose may drop the encoded apostrophe of an English
+    // contraction or use the localized Supply & Quality anchor. Preserve all
+    // other entities, numbers, links and inline boundaries.
+    const pair = (punctuation as Record<string, Record<string, string>>)[code];
+    const checked = pair && Object.hasOwn(pair, src) && pair[src] === dest
+      ? src.replaceAll('&#39;', '').replaceAll('Supply &amp; Quality', 'Supply Quality')
+      : src;
     if (
       JSON.stringify(dest.match(protectedParts)?.filter((v) => v !== boundary) ?? []) !==
       JSON.stringify(
-        (Object.hasOwn(known, src) && known[src] === dest ? src.replaceAll('&amp;', '') : src)
+        (Object.hasOwn(known, src) && known[src] === dest ? src.replaceAll('&amp;', '') : checked)
           .match(protectedParts)
           ?.filter((v) => v !== boundary) ?? [],
       )
@@ -230,7 +238,7 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
   return [...issues];
 }
 // Work on rendered text only. Tags, Markdown delimiters and href/src never go to the model.
-export async function snapshot(res: Response): Promise<Snapshot> {
+export async function snapshot(res: Response, linkOrigin?: string): Promise<Snapshot> {
   if (res.status !== 200 || !res.headers.get('content-type')?.includes('text/html')) throw Error('source');
   const result: Snapshot = {
     title: '',
@@ -332,6 +340,7 @@ export async function snapshot(res: Response): Promise<Snapshot> {
           });
         }
         if (href.startsWith('/')) result.links.push(href);
+        else if (linkOrigin && href.startsWith(linkOrigin + '/')) result.links.push(href.slice(linkOrigin.length));
         if (href.startsWith('https://wa.me/')) add(new URL(href).searchParams.get('text'));
       },
     })

@@ -88,15 +88,6 @@ const worker = {
     const target = request.method === 'OPTIONS' ? null : canonicalHostRedirect(request.url, env.CANONICAL_ORIGIN);
     if (request.method === 'GET' || request.method === 'HEAD') {
       const source = new URL(request.url);
-      // Production stays English-only until editorial review and explicit opt-in.
-      if ((bindings as {FXF_INTERNATIONAL?: string}).FXF_INTERNATIONAL === '1' &&
-          (resolve(source.pathname).code!=='en' || publicPath(resolve(source.pathname).base) || /^\/sitemap(?:-[a-z]{2}-\d+)?\.xml$/.test(source.pathname))) {
-        if (target) return Response.redirect(target,301);
-        if (source.pathname==='/sitemap.xml') source.search='';
-        if (source.pathname==='/sitemap.xml' && request.url!==source.href) return Response.redirect(source.href,301);
-        return localized(request, env.DB, publicOrigin(source.origin,env.CANONICAL_ORIGIN),
-          req=>handle(req,bindings,context));
-      }
       const chinesePrefix = source.pathname.match(/^\/(zh-cn|zh)(?=\/|$)/)?.[0];
       if (chinesePrefix) {
         const path = source.pathname.slice(chinesePrefix.length) || '/';
@@ -172,6 +163,15 @@ const worker = {
         if (archivedCatalog) return response;
         await response.body?.cancel();
         if (archivedHomeQuery) return Response.redirect(routed.href, 301);
+      }
+      // Preserve legacy redirects before applying the locale overlay.
+      if ((bindings as {FXF_INTERNATIONAL?: string}).FXF_INTERNATIONAL === '1' &&
+          (resolve(source.pathname).code!=='en' || publicPath(resolve(source.pathname).base) || /^\/sitemap(?:-[a-z]{2}-\d+)?\.xml$/.test(source.pathname))) {
+        if (target) return Response.redirect(target,301);
+        if (source.pathname==='/sitemap.xml') source.search='';
+        if (source.pathname==='/sitemap.xml' && request.url!==source.href) return Response.redirect(source.href,301);
+        return localized(request, env.DB, publicOrigin(source.origin,env.CANONICAL_ORIGIN),
+          req=>handle(req,bindings,context));
       }
     }
     return target ? Response.redirect(target, 301) : handle(request, bindings, context);
