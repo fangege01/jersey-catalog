@@ -318,6 +318,40 @@ try {
   assert.equal(task.token_limit, 2500);
   assert.equal(await claim(db, 101, 'worker-two').first(), null);
   assert.equal((await claim(db, 401, 'worker-two').first()).attempts, 2);
+  // Same published catalog for every storefront, even when the product has
+  // no translation. Public navigation text must not count as product copy.
+  await db.batch([
+    db.prepare("UPDATE languages SET is_enabled=1 WHERE locale IN ('es','pt')"),
+    db.prepare("INSERT INTO products(name,slug,description,team,price_cents,active,public_id,product_type) VALUES ('Gold keeper','gold-keeper','Golden stripe','Germany',1200,1,'prod_zzzzzzzzzz','Away Jersey')"),
+  ]);
+  for (const lang of ['es','pt']) {
+    await db.prepare("INSERT INTO storefront_translations(locale,entity,public_id,title,body,publication_json,revision) VALUES (?,'page','/search','Buscar','Buscar',?,1)")
+      .bind(lang, JSON.stringify({seo:'Buscar',meta:'Buscar',labels:{Search:'Buscar'},segments:true})).run();
+    await db.prepare("INSERT INTO locale_publications VALUES (?,'page','/search','/search','published')").bind(lang).run();
+  }
+  for (const prefix of ['', '/es', '/pt']) {
+    for (const word of ['Germany', 'Alemania', 'camisa visitante', 'camiseta de visitante', 'Germnay', 'Germnay keeper']) {
+      const result = await html(prefix + '/search?q=' + encodeURIComponent(word));
+      assert.ok(result.includes('Gold keeper') && result.includes('href="/products/gold-keeper"'), prefix + word);
+    }
+  }
+  await db.prepare("INSERT INTO storefront_translations(locale,entity,public_id,title,body,publication_json,revision) VALUES ('es','product','prod_zzzzzzzzzz','Dorado','Francia pieenlace',?,1)")
+    .bind(JSON.stringify({labels:{France:'Francia',Footer:'pieenlace','Golden stripe':'franjadorada'}})).run();
+  await db.prepare("INSERT INTO locale_publications VALUES ('es','product','prod_zzzzzzzzzz','/products/gold-keeper','published')").run();
+  for (const prefix of ['', '/es', '/pt']) {
+    const page = await html(prefix + '/search?q=franjadorada');
+    assert.ok(page.includes('href="' + (prefix === '/es' ? '/es' : '') + '/products/gold-keeper"'));
+    assert.ok(page.includes(prefix === '/es' ? 'Dorado' : 'Gold keeper'));
+    for (const word of ['Francia','pieenlace']) {
+      assert.ok(!(await html(prefix + '/search?q=' + word)).includes('/products/gold-keeper'));
+    }
+  }
+  await db.prepare("UPDATE languages SET is_enabled=0 WHERE locale='es'").run();
+  assert.ok(!(await html('/search?q=franjadorada')).includes('/products/gold-keeper'));
+  await db.prepare("UPDATE languages SET is_enabled=1 WHERE locale='es'").run();
+  assert.ok((await html('/search?q=franjadorada')).includes('/products/gold-keeper'));
+  await db.prepare("UPDATE products SET active=0 WHERE slug='gold-keeper'").run();
+  assert.ok(!(await html('/search?q=Germany')).includes('/products/gold-keeper'));
   console.log('International integration passed');
 } finally {
   await mf.dispose();

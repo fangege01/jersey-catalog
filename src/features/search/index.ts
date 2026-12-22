@@ -1,3 +1,5 @@
+import { searchCatalog } from '../i18n/search';
+import { suggestQuery } from '../products/search';
 import { env } from 'cloudflare:workers';
 import { getConfig } from '../../config';
 import type { Product } from '../products/db';
@@ -109,7 +111,22 @@ export async function getRelatedStored(
 
 export async function getSearchProvider(): Promise<SearchProvider> {
   const cfg = getConfig().search;
-  if (!(await vectorReady())) return createFtsSearch(env.DB);
+  if (!(await vectorReady())) {
+    const legacy = createFtsSearch(env.DB);
+    if ((env as { FXF_INTERNATIONAL?: string }).FXF_INTERNATIONAL !== '1') return legacy;
+    return {
+      async search(query, options = {}) {
+        if (options.excludeIds?.length) return legacy.search(query, options);
+        const {limit = 50, offset = 0} = options;
+        const result = await searchCatalog(env.DB, query, limit, offset);
+        if (result.total || !query.trim()) return result;
+        const suggestion = await suggestQuery(env.DB, query, true);
+        if (!suggestion) return result;
+        const retry = await searchCatalog(env.DB, suggestion, limit, offset);
+        return retry.total ? { ...retry, correctedTo: suggestion } : result;
+      },
+    };
+  }
 
   const vector = createVectorSearch({
     db: env.DB,
