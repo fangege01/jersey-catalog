@@ -1,24 +1,85 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import type { Product } from '../products/db';
-import type { Target } from './lexicon';
+import type { SearchResult } from '../search/provider';
 
-export async function searchLocale(
+// All storefronts share the same vocabulary. Country queries describe the
+// team, not the location of a tournament mentioned in another team's copy.
+const teams = new Map<string, string>();
+for (const group of [
+  'france francia franca',
+  'germany alemania alemanha deutschland',
+  'brazil brasil',
+  'argentina',
+  'spain espana espanha',
+  'italy italia',
+  'portugal',
+  'england inglaterra',
+  'netherlands holanda',
+  'mexico',
+]) {
+  const names = group.split(' ');
+  for (const word of names)
+    teams.set(word, '{team name} : (' + names.map((n) => '"' + n + '"').join(' OR ') + ')');
+}
+
+const synonyms = new Map<string, string>();
+for (const group of [
+  'home local titular',
+  'away visitante reserva',
+  'goalkeeper portero goleiro',
+  'training entrenamiento treino',
+  'player jugador jogador',
+  'fan aficionado torcedor',
+  'version versao',
+  'sleeve manga',
+  'long larga longa',
+  'shorts pantalon calcoes',
+  'kids infantil ninos criancas',
+  'set conjunto',
+]) {
+  const words = group.split(' ');
+  for (const word of words) synonyms.set(word, '(' + words.map((w) => '"' + w + '"*').join(' OR ') + ')');
+}
+
+// A shorts description can mention that the matching shirt is sold separately.
+for (const w of ['jersey', 'jerseys', 'camiseta', 'camisetas', 'camisa', 'camisas']) {
+  synonyms.set(w, '{name attributes} : ("jersey"* OR "camiseta"* OR "camisa"*)');
+}
+
+export function catalogMatch(query: string) {
+  const words =
+    query
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? [];
+  const terms = words.filter((w) => !['de', 'del', 'da', 'do', 'la', 'el', 'para', 'dos', 'das'].includes(w));
+  return [...new Set(terms.length ? terms : words)]
+    .map((w) => teams.get(w) ?? synonyms.get(w) ?? '"' + w + '"*')
+    .join(' AND ');
+}
+
+// Only the page of matching rowids needs to read the products table. The
+// active-only index supplies the total even for an out-of-range offset.
+export async function searchCatalog(
   db: D1Database,
-  code: Target,
   query: string,
   limit: number,
   offset: number,
-) {
-  const words = query.match(/[\p{L}\p{N}]+/gu)?.slice(0, 10) ?? [];
-  if (!words.length) return { products: [] as Product[], total: 0, correctedTo: null };
-  const match = words.map((w) => '"' + w + '"*').join(' AND ');
-  const from = ` FROM locale_search f JOIN products p ON p.public_id=f.public_id AND p.active=1
- JOIN locale_publications l ON l.public_id=f.public_id AND l.entity='product' AND l.locale=f.locale
- JOIN languages g ON g.locale=l.locale AND g.is_enabled=1
- WHERE l.status='published' AND f.locale=? AND locale_search MATCH ?`;
-  const [rows, count] = await db.batch<{ n?: number }>([
-    db.prepare('SELECT p.*' + from + ' ORDER BY rank,p.id LIMIT ? OFFSET ?').bind(code, match, limit, offset),
-    db.prepare('SELECT count(*) n' + from).bind(code, match),
+): Promise<SearchResult> {
+  const match = catalogMatch(query);
+  if (!match) return { products: [], total: 0, correctedTo: null };
+  const [rows, count] = await db.batch<{ n: number }>([
+    db
+      .prepare(
+        `SELECT p.* FROM (
+      SELECT rowid, rank FROM catalog_terms WHERE catalog_terms MATCH ?
+      ORDER BY rank, rowid LIMIT ? OFFSET ?
+    ) hits CROSS JOIN products p ON p.id=hits.rowid
+    WHERE p.active=1 ORDER BY hits.rank,hits.rowid`,
+      )
+      .bind(match, limit, offset),
+    db.prepare('SELECT count(*) n FROM catalog_terms WHERE catalog_terms MATCH ?').bind(match),
   ]);
   return {
     products: rows.results as unknown as Product[],

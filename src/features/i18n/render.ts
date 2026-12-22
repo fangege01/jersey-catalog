@@ -87,7 +87,7 @@ export async function localized(
   const rows = await published(db, base);
   // Shared UI dictionary belongs to the reviewed home translation.
   const home =
-    code !== 'en' && base !== '/' ? (await published(db, '/')).find((r) => r.locale === code) : null;
+    code !== 'en' && base !== '/' && base !== '/search' ? (await published(db, '/')).find((r) => r.locale === code) : null;
   const row = rows.find((r) => r.locale === code);
   const english = origin + base;
   const dir = code === 'ar' ? 'rtl' : 'ltr';
@@ -105,8 +105,6 @@ export async function localized(
       { status: 404, headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } },
     );
   const internal = new Request(english + url.search, request);
-  internal.headers.delete('x-fxf-search-language');
-  if (base === '/search' && row) internal.headers.set('x-fxf-search-language', code);
   const response = await render(internal);
   if (
     !rows.length ||
@@ -212,6 +210,10 @@ export async function localized(
       if (v === 'No products match these filters.') return es ? 'No hay productos con estos filtros.' : 'Nenhum produto corresponde aos filtros.';
       if (v === 'Previous') return 'Anterior';
       if (base === '/search') {
+        if (v === 'Prev') return 'Anterior';
+        if (v === 'Pagination') return es ? 'Paginación' : 'Paginação';
+        const correction = /^No matches for “(.*)” — showing results for$/.exec(v);
+        if (correction) return es ? 'Sin resultados para “' + correction[1] + '”. Resultados para' : 'Nenhum resultado para “' + correction[1] + '”. Resultados para';
         const result = /^(\d+) results? for “(.*)”$/.exec(v);
         if (result) return result[1] + (result[1] === '1' ? ' resultado para “' : ' resultados para “') + result[2] + '”';
         const empty = /^No products match “(.*)”\. Try a different word\.$/.exec(v);

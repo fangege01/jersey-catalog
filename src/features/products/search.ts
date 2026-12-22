@@ -101,10 +101,15 @@ async function productVocabulary(db: D1Database): Promise<string[]> {
  * to the nearest product word within a small edit distance. Returns null if no
  * token is improved. Runs in the Worker (no spellfix1 needed on D1).
  */
-export async function suggestQuery(db: D1Database, raw: string): Promise<string | null> {
+export async function suggestQuery(db: D1Database, raw: string, catalog = false): Promise<string | null> {
   const tokens = raw.toLowerCase().match(/[a-z0-9]+/g);
   if (!tokens || tokens.length === 0) return null;
-  const vocab = await productVocabulary(db);
+  const vocab = catalog
+    ? (await db.prepare(
+        "SELECT term FROM catalog_words WHERE length(term) BETWEEN ? AND ? AND term NOT GLOB '*[^a-z0-9]*'",
+      ).bind(Math.max(3, Math.min(...tokens.map(t => t.length)) - 2), Math.max(...tokens.map(t => t.length)) + 2)
+        .all<{ term: string }>()).results.map(r => r.term)
+    : await productVocabulary(db);
   if (vocab.length === 0) return null;
 
   let changed = false;

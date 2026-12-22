@@ -6,7 +6,7 @@ import { tick, requestTranslation, pilot, pauseTranslation } from '../../src/fea
 import { dictionary, offerText } from '../../src/features/i18n/lexicon.ts';
 import { codes, fixed } from '../../src/features/i18n/international.ts';
 import { plan, fieldWarnings, displayText, inlineText, kitTerms, mask, review, paragraphMask } from '../../src/features/i18n/segments.ts';
-import { searchLocale } from '../../src/features/i18n/search.ts';
+import { searchCatalog } from '../../src/features/i18n/search.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -22,6 +22,7 @@ for (const file of [
   '0071_international',
   '0072_locale_executor',
   '0073_locale_memory',
+  '0074_catalog_terms',
 ])
   sql.exec(readFileSync('migrations/' + file + '.sql', 'utf8'));
 const db = {
@@ -155,7 +156,7 @@ await pilot(db, ['p0', 'p0'], langs);
 sql.exec('UPDATE products SET price_cents=999');
 assert.equal(await work(), 'idle');
 assert.equal(calls, total);
-assert.equal((await searchLocale(db, 'es', 'camiseta', 10, 0)).total, 0);
+assert.equal((await searchCatalog(db, 'camiseta', 10, 0)).total, 0);
 
 const approval = {
   entity: 'product',
@@ -175,7 +176,7 @@ sql.exec(
 assert.equal(await approve({ ...approval, revision: 2 }), false);
 assert.equal(await approve(approval, false), false);
 assert.equal(await approve(), true);
-assert.equal((await searchLocale(db, 'es', 'camiseta', 10, 0)).total, 1);
+assert.equal((await searchCatalog(db, 'camiseta', 10, 0)).total, 1);
 sql.exec(
   "UPDATE storefront_translations SET publication_json='{}' WHERE public_id='p9' AND locale='es'; UPDATE products SET description='protected' WHERE id=10",
 );
