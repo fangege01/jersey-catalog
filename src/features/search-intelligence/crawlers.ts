@@ -1,11 +1,17 @@
 import { requestJson, type Fetch } from './http';
 
+const anthropicPrefixList = 'https://claude.com/crawling/bots.json';
 const officialLists = {
   'OAI-SearchBot': 'https://openai.com/searchbot.json',
   'GPTBot': 'https://openai.com/gptbot.json',
   'ChatGPT-User': 'https://openai.com/chatgpt-user.json',
   'Googlebot': 'https://developers.google.com/crawling/ipranges/common-crawlers.json',
   'bingbot': 'https://www.bing.com/toolbox/bingbot.json',
+  'Claude-SearchBot': anthropicPrefixList,
+  'Claude-User': anthropicPrefixList,
+  'ClaudeBot': anthropicPrefixList,
+  'PerplexityBot': 'https://www.perplexity.ai/perplexitybot.json',
+  'Perplexity-User': 'https://www.perplexity.ai/perplexity-user.json',
 } as const;
 type Bot = keyof typeof officialLists;
 type Range = { family: number; prefix: bigint; shift: bigint };
@@ -42,11 +48,12 @@ function range(value: unknown): Range | null {
 export async function crawlerVerifier(agents: readonly string[], fetcher: Fetch = fetch) {
   const selected = (Object.keys(officialLists) as Bot[]).filter(bot => agents.includes(bot));
   const checkedAt = selected.length ? new Date().toISOString() : null;
-  const lists = new Map(await Promise.all(selected.map(async bot => {
+  const urls = [...new Set(selected.map(bot => officialLists[bot]))];
+  const lists = new Map(await Promise.all(urls.map(async url => {
     let ranges: Range[] = [];
     let error: string | null = null;
     try {
-      const { raw } = await requestJson(officialLists[bot], {}, fetcher);
+      const { raw } = await requestJson(url, {}, fetcher);
       ranges = (Array.isArray(raw.prefixes) ? raw.prefixes : []).slice(0, 6000)
         .flatMap((entry: {ipv4Prefix?: string; ipv6Prefix?: string}) => {
           const item = range(entry?.ipv4Prefix ?? entry?.ipv6Prefix);
@@ -56,18 +63,25 @@ export async function crawlerVerifier(agents: readonly string[], fetcher: Fetch 
     } catch {
       error = 'prefix_list_unavailable';
     }
-    return [bot, { ranges, error }] as const;
+    return [url, { ranges, error }] as const;
   })));
   return {
-    evidence: selected.map(bot => ({bot, url:officialLists[bot], checkedAt, error:lists.get(bot)?.error ?? null})),
+    evidence: selected.map(bot => {
+      const url = officialLists[bot];
+      return { bot, url, checkedAt, error: lists.get(url)?.error ?? null,
+        scope: url === anthropicPrefixList ? 'provider' : 'agent' };
+    }),
     verify(agent: string | null, ip: string | undefined) {
       if (!agent || !ip) return 'user_agent_only';
       const parsed = address(ip);
       if (!parsed) return 'unparseable_ip';
-      const list = lists.get(agent as Bot);
+      const url = officialLists[agent as Bot];
+      const list = lists.get(url);
       if (!list || list.error) return list ? 'prefix_list_unavailable' : 'user_agent_only';
-      return list.ranges.some(item => item.family === parsed.family && (parsed.bits >> item.shift) === item.prefix)
-        ? 'official_prefix_match_imported' : 'official_prefix_no_match';
+      if (!list.ranges.some(item => item.family === parsed.family && (parsed.bits >> item.shift) === item.prefix)) {
+        return 'official_prefix_no_match';
+      }
+      return url === anthropicPrefixList ? 'official_provider_prefix_match_imported' : 'official_prefix_match_imported';
     },
   };
 }
