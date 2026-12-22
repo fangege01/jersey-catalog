@@ -210,6 +210,9 @@ export async function localized(
       if (v === 'No products match these filters.') return es ? 'No hay productos con estos filtros.' : 'Nenhum produto corresponde aos filtros.';
       if (v === 'Previous') return 'Anterior';
       if (base === '/search') {
+        if (v === 'USD / pc') return es ? 'USD / ud.' : 'USD / un.';
+        const tier = /^(\d+(?:[–-]\d+|\+)?) pcs$/.exec(v);
+        if (tier) return tier[1] + (es ? ' uds.' : ' un.');
         if (v === 'Prev') return 'Anterior';
         if (v === 'Pagination') return es ? 'Paginación' : 'Paginação';
         const correction = /^No matches for “(.*)” — showing results for$/.exec(v);

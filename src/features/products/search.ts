@@ -96,6 +96,25 @@ async function productVocabulary(db: D1Database): Promise<string[]> {
   return [...words];
 }
 
+// On a miss, seek into the FTS vocabulary instead of loading product bodies.
+// Only spelling hints use these bounds. Exact search never limits the catalog.
+async function catalogVocabulary(db: D1Database, tokens: string[]) {
+  if (tokens.length > 10) return [];
+  const initials = [...new Set(tokens.map(t => t[0]))];
+  const ranges = initials.map(() =>
+    "SELECT term FROM catalog_words WHERE term >= ? AND term < ?",
+  ).join(' UNION ALL ');
+  const lengths = tokens.map(t => t.length);
+  const { results } = await db.prepare(
+    `SELECT term FROM (${ranges})
+     WHERE length(term) BETWEEN ? AND ? AND term NOT GLOB '*[^a-z0-9]*'`,
+  ).bind(
+    ...initials.flatMap(c => [c, String.fromCharCode(c.charCodeAt(0) + 1)]),
+    Math.max(3, Math.min(...lengths) - 2), Math.max(...lengths) + 2,
+  ).all<{ term: string }>();
+  return results.map(r => r.term);
+}
+
 /**
  * When a search finds nothing, propose a corrected query by snapping each token
  * to the nearest product word within a small edit distance. Returns null if no
@@ -105,10 +124,7 @@ export async function suggestQuery(db: D1Database, raw: string, catalog = false)
   const tokens = raw.toLowerCase().match(/[a-z0-9]+/g);
   if (!tokens || tokens.length === 0) return null;
   const vocab = catalog
-    ? (await db.prepare(
-        "SELECT term FROM catalog_words WHERE length(term) BETWEEN ? AND ? AND term NOT GLOB '*[^a-z0-9]*'",
-      ).bind(Math.max(3, Math.min(...tokens.map(t => t.length)) - 2), Math.max(...tokens.map(t => t.length)) + 2)
-        .all<{ term: string }>()).results.map(r => r.term)
+    ? await catalogVocabulary(db, tokens)
     : await productVocabulary(db);
   if (vocab.length === 0) return null;
 

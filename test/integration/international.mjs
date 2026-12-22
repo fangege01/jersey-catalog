@@ -330,7 +330,7 @@ try {
     await db.prepare("INSERT INTO locale_publications VALUES (?,'page','/search','/search','published')").bind(lang).run();
   }
   for (const prefix of ['', '/es', '/pt']) {
-    for (const word of ['Germany','Alemania','camisa visitante','camiseta de visitante']) {
+    for (const word of ['Germany', 'Alemania', 'camisa visitante', 'camiseta de visitante', 'Germnay', 'Germnay keeper']) {
       const result = await html(prefix + '/search?q=' + encodeURIComponent(word));
       assert.ok(result.includes('Gold keeper') && result.includes('href="/products/gold-keeper"'), prefix + word);
     }
