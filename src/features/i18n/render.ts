@@ -27,6 +27,33 @@ const xml = (body: string, tag: string) =>
     { headers: { 'content-type': 'application/xml', 'cache-control': 'no-store' } },
   );
 const missing = () => new Response('Not found', { status: 404 });
+// Cache only the parse plan for byte-identical public HTML in this isolate.
+// Translations, prices, availability and linked destinations are read on every request.
+type Layout = Pick<Awaited<ReturnType<typeof snapshot>>, 'links' | 'groups' | 'anchors'>;
+const layouts = new Map<string, Layout>();
+async function layout(request: Request, source: Response, origin: string, base: string): Promise<Layout> {
+  const headers = source.headers;
+  if (request.method !== 'GET' || !base.startsWith('/products/') || new URL(request.url).search ||
+      request.headers.has('authorization') || request.headers.has('cookie') || headers.has('set-cookie') ||
+      !/\bpublic\b/i.test(headers.get('cache-control') ?? '') ||
+      /private|no-store/i.test(headers.get('cache-control') ?? ''))
+    return snapshot(source.clone(), origin);
+
+  const bytes = await source.clone().arrayBuffer();
+  const parse = () => snapshot(new Response(bytes, { headers: { 'content-type': 'text/html' } }), origin);
+  if (bytes.byteLength > 384 * 1024) return parse();
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const key = origin + base + ':' + Array.from(new Uint8Array(digest)).join('.');
+  const hit = layouts.get(key);
+  if (hit) return hit;
+  const { links, groups, anchors } = await parse();
+  const plan = { links, groups, anchors };
+  if (JSON.stringify(plan).length <= 32000) {
+    if (layouts.size >= 32) layouts.delete(layouts.keys().next().value!);
+    layouts.set(key, plan);
+  }
+  return plan;
+}
 export async function localized(
   request: Request,
   db: D1Database,
@@ -84,10 +111,12 @@ export async function localized(
         'content-type': 'text/plain;charset=utf-8',
       },
     });
-  const rows = await published(db, base);
+  const [rows, shared] = await Promise.all([
+    published(db, base),
+    code !== 'en' && base !== '/' && base !== '/search' ? published(db, '/') : [],
+  ]);
   // Shared UI dictionary belongs to the reviewed home translation.
-  const home =
-    code !== 'en' && base !== '/' && base !== '/search' ? (await published(db, '/')).find((r) => r.locale === code) : null;
+  const home = shared.find(r => r.locale === code);
   const row = rows.find((r) => r.locale === code);
   const english = origin + base;
   const dir = code === 'ar' ? 'rtl' : 'ltr';
@@ -169,7 +198,7 @@ export async function localized(
   }
   if (row) {
     const copy = JSON.parse(row.publication_json);
-    const page = await snapshot(response.clone(), origin);
+    const page = await layout(request, response, origin, base);
     const paths = new Set([base, ...fixed, ...page.links.map((x) => x.split(/[?#]/)[0]).filter(publicPath)]);
     const linked = await db
       .prepare(

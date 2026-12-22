@@ -2,6 +2,24 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { dictionary, type Target } from './lexicon.ts';
 import { plan, type Snapshot } from './segments.ts';
 
+// Exact public UI phrases checked against the published es/pt corpus.
+// Avoid ambiguous labels, product facts and cross-context substitutions.
+const commonCopy = new Map<string, readonly [string, string]>([
+  ['header:Argentina', ['Argentina', 'Argentina']],
+  ['header:Football Leagues', ['Ligas de fútbol', 'Ligas de futebol']],
+  ['header:Premier League', ['Premier League', 'Premier League']],
+  ['header:National Teams', ['Selecciones nacionales', 'Seleções nacionais']],
+  ['footer:Guangzhou, Guangdong, China', ['Guangzhou, Guangdong, China', 'Guangzhou, Guangdong, China']],
+  ['footer:&copy; FXF', ['&copy; FXF', '&copy; FXF']],
+  ['privacy:Choose whether we can measure site use and advertising performance.', [
+    'Elige si podemos medir el uso del sitio y el rendimiento publicitario.',
+    'Escolha se podemos medir o uso do site e o desempenho da publicidade.',
+  ]],
+  ['terms:Heat-transfer printing available for player names and numbers', [
+    'Impresión por transferencia térmica disponible para nombres y números de jugador',
+    'Impressão por transferência térmica disponível para nomes e números de jogadores',
+  ]],
+]);
 const digest = async (s: string) =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), (b) =>
     b.toString(16).padStart(2, '0'),
@@ -27,6 +45,11 @@ export async function reuse(
       continue;
     if (!/^(header|footer|privacy|terms|quote|table)(-aria-label|-placeholder|-title)?$/.test(context))
       continue;
+    const local = commonCopy.get(context + ':' + text);
+    if (local && (locale === 'es' || locale === 'pt')) {
+      labels[text] = local[locale === 'es' ? 0 : 1];
+      continue;
+    }
     const terms = Object.entries(dictionary(locale)).filter(([term]) =>
       text.toLowerCase().includes(term.toLowerCase()),
     );

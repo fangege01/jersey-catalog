@@ -33,5 +33,6 @@ export async function run(
       },
     },
     async (path) => snapshot(await render(path)),
+    undefined, true, ['es', 'pt'],
   );
 }

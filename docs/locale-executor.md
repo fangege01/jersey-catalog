@@ -13,10 +13,16 @@ Use one product per invocation on constrained plans. No public model calls.
   daily budget in micro-units, and approve the pilot independently of public exposure.
   Match locale_policy.model exactly to the existing AI workflow text model.
   Both running and FXF_TRANSLATE must be on. Leave automatic off for selected trials.
-* Each Cron pass consumes at most one event and one chunk, 30 segments or 3500 characters.
-  Leases expire at 300s. Attempts are per chunk. A 429 backs off up to four attempts.
-  Stopping running or pausing a row stops future dispatch, not an in-flight charge.
-  Unknown costs retain the reservation for the UTC day. Reconcile interrupted or unknown
+* The scheduled storefront runner selects es and pt. It does not start jobs unless
+  the execution flags and budget allow them. One event per pass, up to 24 segments
+  and 4700 UTF-16 units per chunk. Without burst, only one chunk runs. With burst,
+  the runner permits one active lease per language and up to twelve slots within
+  the 90-second dispatch window. Concurrent jobs share one source read per path
+  per wave. The explicit single-step pilot still runs one chunk.
+* Leases expire at 300s. On a metered facts/placeholder error, one retry targets
+  failed fields only, retaining a source/model-bound checkpoint. Source drift stops
+  the retry. Whole-response failures cannot reuse unverified fields. A 429 halts
+  execution for reconciliation. Unknown costs retain the reservation for the UTC day. Reconcile interrupted or unknown
   bills with the provider before considering a retry. Do not reset leases to replay them.
 * Inspect locale_queue.issue, attempts, available and paused, locale_usage by started
   and locale_publications by status. No task means untranslated. Review with issues
