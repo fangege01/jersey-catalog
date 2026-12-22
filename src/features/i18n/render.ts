@@ -199,7 +199,11 @@ export async function localized(
     }
     const destinations = new Set(linked.results.map((x) => x.path));
     for (const item of linked.results) {
-      if (item.name && item.path !== base) copy.labels[item.name] = item.title;
+      if (item.name && item.path !== base) {
+        // JSON-LD supplies plain names, HTMLRewriter text nodes retain entities.
+        copy.labels[item.name] = item.title;
+        copy.labels[item.name.replaceAll('&', '&amp;')] = item.title;
+      }
     }
     const label = (v: string) => {
       if (Object.hasOwn(copy.labels, v)) return copy.labels[v];
@@ -378,7 +382,7 @@ export async function localized(
             if (v?.['@type'] === 'ListItem' && v.item === canonical) v.name = displayText(row.title);
             if (['Product', 'Article', 'WebPage'].includes(v?.['@type'])) {
               if (v['@type'] === 'Article') v.headline = displayText(row.title);
-              else v.name = row.title;
+              else v.name = displayText(row.title);
               v.description = displayText(copy.meta);
               if (v['@type'] !== 'Product') v.inLanguage = languageTag(code);
             }
