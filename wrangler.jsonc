@@ -19,6 +19,8 @@
 	"main": "./src/worker.ts",
 	// Keep environment-specific dashboard variables such as CANONICAL_ORIGIN on deploy.
 	"keep_vars": true,
+	// Publication still requires enabled languages and reviewed D1 rows.
+	"vars": { "FXF_INTERNATIONAL": "1" },
 	"compatibility_date": "2026-07-20",
 	"compatibility_flags": [
 		"nodejs_compat"

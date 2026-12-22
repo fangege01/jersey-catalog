@@ -1,7 +1,7 @@
 // Read-only. The private pack stays outside the checkout and Worker assets.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { matchesReview } from '../src/features/i18n/reviewPin.ts';
+import { createHash } from 'node:crypto';
 import pins from '../src/features/i18n/review625.json' with { type: 'json' };
 import { review } from '../src/features/i18n/segments.ts';
 
@@ -19,7 +19,8 @@ for (const [index, p] of pack.products.entries()) {
     const key = v.locale + ':' + p.path;
     assert.ok(remaining.delete(key));
     assert.equal(v.sha256, pins[key]);
-    assert.ok(await matchesReview(v.locale, p.path, v.reviewedCopy));
+    // Verify this historical archive against its own pins, not newer release candidates.
+    assert.equal(createHash('sha256').update(v.reviewedCopy).digest('hex'), pins[key]);
     const copy = JSON.parse(v.reviewedCopy);
     assert.deepEqual(copy.links, p.snapshot.links);
     const original = { ...v.original.labels };

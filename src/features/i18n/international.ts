@@ -4,7 +4,7 @@ import { procurementPaths } from '../site-content/procurementPaths.ts';
 export const locales = {
   en: ['English', 'en_US', 'Unavailable'],
   es: ['Español', 'es_ES', 'No disponible'],
-  pt: ['Português', 'pt_BR', 'Indisponível'],
+  pt: ['Português (Brasil)', 'pt_BR', 'Indisponível'],
   fr: ['Français', 'fr_FR', 'Indisponible'],
   ar: ['العربية', 'ar_AR', 'غير متاح'],
   de: ['Deutsch', 'de_DE', 'Nicht verfügbar'],
@@ -12,6 +12,9 @@ export const locales = {
   nl: ['Nederlands', 'nl_NL', 'Niet beschikbaar'],
 } as const;
 export type Code = keyof typeof locales;
+export function languageTag(code: Code) {
+  return code === 'pt' ? 'pt-BR' : code;
+}
 export const codes = Object.keys(locales) as Code[];
 export const states = {
   queued: '待翻译',

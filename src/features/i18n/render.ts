@@ -6,6 +6,7 @@ import {
   codes,
   href,
   locales,
+  languageTag,
   mapSize,
   mapSlice,
   publicPath,
@@ -78,7 +79,7 @@ export async function localized(
     return new Response(dictionary(code as Target)['Page not found'], {
       status: 404,
       headers: {
-        'content-language': code,
+        'content-language': languageTag(code),
         'cache-control': 'private, no-store',
         'content-type': 'text/plain;charset=utf-8',
       },
@@ -93,7 +94,7 @@ export async function localized(
   if (code !== 'en' && !row)
     return new Response(
       '<!doctype html><html lang="' +
-        code +
+        languageTag(code) +
         '" dir="' +
         dir +
         '"><meta charset="utf-8"><meta name="robots" content="noindex"><h1>' +
@@ -120,7 +121,7 @@ export async function localized(
     .map(
       (c) =>
         '<a lang="' +
-        c +
+        languageTag(c) +
         '" ' +
         (c === code ? 'aria-current="page" ' : '') +
         'href="' +
@@ -134,11 +135,15 @@ export async function localized(
   const headers = new Headers(response.headers);
   for (const key of ['content-length', 'etag', 'last-modified']) headers.delete(key);
   headers.set('cache-control', 'private, no-store');
-  headers.set('content-language', code);
+  headers.set('content-language', languageTag(code));
   const rw = new HTMLRewriter()
     .on('head', { element(el) { el.append(languageStyle, { html: true }); } })
     .on('header.sticky .mobile-nav', { element(el) { el.setAttribute('name','fxf-header'); } })
     .on('header.sticky .actions', { element(el) { el.append(languageMenu(code, links), { html: true }); } });
+  if (code !== 'en' && (base === '/search' || [...url.searchParams.keys()].some(k => !/^(utm_|gclid$|fbclid$)/i.test(k)))) {
+    rw.on('link[hreflang]', { element(el) { el.remove(); } });
+    headers.set('x-robots-tag', 'noindex, follow');
+  }
   if (!url.search && base !== '/search' && !response.headers.get('x-robots-tag')?.includes('noindex')) {
     rw.on('link[hreflang]', {
       element(el) {
@@ -152,7 +157,7 @@ export async function localized(
             .map(
               (c) =>
                 '<link rel="alternate" hreflang="' +
-                c +
+                (c === 'x-default' ? c : languageTag(c)) +
                 '" href="' +
                 origin +
                 href(c === 'x-default' ? 'en' : c, base) +
@@ -166,7 +171,7 @@ export async function localized(
   }
   if (row) {
     const copy = JSON.parse(row.publication_json);
-    const page = await snapshot(response.clone());
+    const page = await snapshot(response.clone(), origin);
     const paths = new Set([base, ...fixed, ...page.links.map((x) => x.split(/[?#]/)[0]).filter(publicPath)]);
     const linked = await db
       .prepare(
@@ -198,10 +203,25 @@ export async function localized(
     for (const item of linked.results) {
       if (item.name && item.path !== base) copy.labels[item.name] = item.title;
     }
-    const label = (v: string) => (Object.hasOwn(copy.labels, v) ? copy.labels[v] : v);
+    const label = (v: string) => {
+      if (Object.hasOwn(copy.labels, v)) return copy.labels[v];
+      if (code !== 'es' && code !== 'pt') return v;
+      const es = code === 'es';
+      const count = /^(\d+) products?$/.exec(v);
+      if (count) return count[1] + (es ? ' producto' : ' produto') + (count[1] === '1' ? '' : 's');
+      if (v === 'No products match these filters.') return es ? 'No hay productos con estos filtros.' : 'Nenhum produto corresponde aos filtros.';
+      if (v === 'Previous') return 'Anterior';
+      if (base === '/search') {
+        const result = /^(\d+) results? for “(.*)”$/.exec(v);
+        if (result) return result[1] + (result[1] === '1' ? ' resultado para “' : ' resultados para “') + result[2] + '”';
+        const empty = /^No products match “(.*)”\. Try a different word\.$/.exec(v);
+        if (empty) return es ? 'No hay productos para “' + empty[1] + '”. Prueba otra palabra.' : 'Nenhum produto para “' + empty[1] + '”. Tente outra palavra.';
+      }
+      return v;
+    };
     rw.on('html', {
       element(el) {
-        el.setAttribute('dir', dir).setAttribute('lang', code);
+        el.setAttribute('dir', dir).setAttribute('lang', languageTag(code));
       },
     })
       .on('.collection-intro', {
@@ -211,12 +231,13 @@ export async function localized(
       })
       .on('title', {
         element(el) {
-          el.setInnerContent(copy.seo);
+          el.setInnerContent(displayText(copy.seo));
         },
       })
       .on('h1', {
         element(el) {
-          el.setInnerContent(row.title);
+          if (base === '/search' && url.searchParams.get('q')?.trim()) return;
+          el.setInnerContent(displayText(row.title));
           if (!copy.segments)
             el.after(
               '<p style="white-space:pre-line;overflow-wrap:anywhere">' +
@@ -245,7 +266,7 @@ export async function localized(
             'twitter:description': copy.meta,
           };
           if (k === 'og:locale') el.remove();
-          else if (k && Object.hasOwn(values, k)) el.setAttribute('content', values[k]);
+          else if (k && Object.hasOwn(values, k)) el.setAttribute('content', displayText(values[k]));
         },
       })
       .on('head', {
@@ -261,6 +282,12 @@ export async function localized(
       .on('a[href]', {
         element(el) {
           const raw = el.getAttribute('href')!;
+          if (raw.startsWith(origin + '/')) {
+            const absolute = new URL(raw);
+            if (absolute.origin === origin && destinations.has(absolute.pathname))
+              el.setAttribute('href', origin + href(code, absolute.pathname) + absolute.search + absolute.hash);
+            return;
+          }
           if (raw.startsWith('/') && destinations.has(raw.split(/[?#]/)[0])) {
             el.setAttribute('href', href(code, raw));
             return;
@@ -316,7 +343,7 @@ export async function localized(
           const key = buffer.trim();
           const piece = key ? pieces.get(node++) : undefined;
           if (piece && piece[0] === key) t.after(inlineText(buffer, piece[1], piece[2]));
-          else if (key && Object.hasOwn(copy.labels, key)) t.after(buffer.replace(key, () => displayText(label(key))));
+          else if (key && (Object.hasOwn(copy.labels, key) || label(key) !== key)) t.after(buffer.replace(key, () => displayText(label(key))));
           else t.after(buffer, { html: true });
           buffer = '';
         },
@@ -338,17 +365,17 @@ export async function localized(
               if (v.startsWith(origin + '/') && destinations.has(v.slice(origin.length)))
                 return origin + href(code, v.slice(origin.length));
               if (['name', 'description', 'headline', 'caption', 'alternateName'].includes(key))
-                return label(v);
+                return displayText(label(v));
             }
             if (v?.['@type'] === 'Offer' && typeof v.description === 'string')
               v.description = offerText(code, v.description);
-            if (v?.['@type'] === 'WebSite') v.inLanguage = code;
-            if (v?.['@type'] === 'ListItem' && v.item === canonical) v.name = row.title;
+            if (v?.['@type'] === 'WebSite') v.inLanguage = languageTag(code);
+            if (v?.['@type'] === 'ListItem' && v.item === canonical) v.name = displayText(row.title);
             if (['Product', 'Article', 'WebPage'].includes(v?.['@type'])) {
-              if (v['@type'] === 'Article') v.headline = row.title;
+              if (v['@type'] === 'Article') v.headline = displayText(row.title);
               else v.name = row.title;
-              v.description = copy.meta;
-              if (v['@type'] !== 'Product') v.inLanguage = code;
+              v.description = displayText(copy.meta);
+              if (v['@type'] !== 'Product') v.inLanguage = languageTag(code);
             }
             return v;
           });
