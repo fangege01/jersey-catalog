@@ -66,7 +66,7 @@ try {
       "INSERT INTO categories(name,slug,public_id) VALUES ('Legacy Football','legacy-football','cat_aaaaaaaaaa'), ('Historical Link','historical-link','cat_bbbbbbbbbb')",
     ),
     db.prepare(`INSERT INTO products(name,slug,description,price_cents,active,public_id,image_key,wholesale_prices,release_year,team,product_type,sleeve_type,product_tags)
-      VALUES ('Argentina Fixture Jersey','argentina-fixture','Original description',1400,1,'prod_aaaaaaaaaa','media/fixture.png','[1200,1000,900]',2026,'Argentina','Player','Short sleeve','["Home","National team"]')`),
+      VALUES ('Argentina Fixture & Jersey','argentina-fixture','Original description',1400,1,'prod_aaaaaaaaaa','media/fixture.png','[1200,1000,900]',2026,'Argentina','Player','Short sleeve','["Home","National team"]')`),
     db.prepare(
       "INSERT INTO product_categories(product_id,category_id) SELECT p.id,c.id FROM products p CROSS JOIN categories c WHERE p.slug='argentina-fixture'",
     ),
@@ -113,7 +113,7 @@ try {
       status: 'published',
       reviewed: 'on',
       revision: '0',
-      title: translated.fields.title,
+      title: translated.fields.title + ' Black &amp; Purple',
       body: locale === 'ar' ? 'قميص منتخب الأرجنتين' : 'Test body ' + locale,
       seo: 'SEO ' + locale,
       meta: 'Meta ' + locale,
@@ -153,8 +153,12 @@ try {
     assert.ok(out.includes('fixture.png'));
     assert.ok(!out.includes('Test body ' + (locale === 'es' ? 'it' : 'es')));
     if (locale === 'ar') assert.ok(out.includes('dir="rtl"'));
-    for (const match of out.matchAll(/<script[^>]*application\/ld\+json[^>]*>([^]*?)<\/script>/g))
-      JSON.parse(match[1]);
+    const schemas = Array.from(out.matchAll(/<script[^>]*application\/ld\+json[^>]*>([^]*?)<\/script>/g),
+      match => JSON.parse(match[1])).flatMap(item => item['@graph'] ?? item);
+    const expected = 'Fixture ' + locale + ' Black & Purple';
+    assert.equal(schemas.find(item => item['@type'] === 'Product')?.name, expected);
+    assert.equal(schemas.find(item => item['@type'] === 'BreadcrumbList')?.itemListElement.at(-1).name, expected);
+    assert.match(out, /<h1[^>]*>Fixture \w+ Black &amp; Purple<\/h1>/);
     assert.ok((await html('/sitemap-' + locale + '-0.xml')).includes(site + url));
     if (process.env.LOCALE_SAMPLE && locale === 'ar')
       await import('node:fs').then((fs) => fs.writeFileSync(process.env.LOCALE_SAMPLE, out));
@@ -185,6 +189,7 @@ try {
     const page = await html('/es' + path);
     assert.ok(page.includes('Texto en español'), path);
     assert.ok(page.includes('lang="es"'));
+    if (path === '/products') assert.ok(page.includes('Fixture es Black &amp; Purple'));
   }
   // Run rendered English HTML through workerd's actual text-node collector.
   const { buildSync } = await import('esbuild');
