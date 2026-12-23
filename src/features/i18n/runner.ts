@@ -8,8 +8,14 @@ import { snapshot } from "./segments";
 export async function run(
   db: D1Database,
   render: (path: string) => Promise<Response>,
+  catalog = false,
 ) {
+  if (catalog && !(await db.prepare(
+    'SELECT 1 FROM locale_policy WHERE id=1 AND running=1 AND automatic=0 AND allow_reviewed=0',
+  ).first())) return 'disabled';
   const settings = await workflowSettings();
+  if (catalog && (settings.baseUrl !== 'https://api.deepseek.com' || settings.model !== 'deepseek-flash'))
+    return 'disabled';
   return schedule(
     db,
     {
@@ -33,6 +39,6 @@ export async function run(
       },
     },
     async (path) => snapshot(await render(path)),
-    undefined, true, ['es', 'pt'],
+    undefined, true, ['es', 'pt'], catalog,
   );
 }

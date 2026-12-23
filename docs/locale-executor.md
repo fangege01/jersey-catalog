@@ -40,3 +40,21 @@ Use one product per invocation on constrained plans. No public model calls.
   disable only the 0072 intl_* triggers from the reviewed migration under incident
   authorization and reconcile missed edits before resuming. Never restore a whole
   live database over newer orders, uploads or products.
+
+## Named catalog batches
+
+FXF_TRANSLATE=catalog uses the existing five-minute trigger. There is no HTTP
+endpoint. Keep automatic and allow_reviewed at zero. With running off and no
+active leases, the D1 operator sets locale_changes (catalog-drafts, es-pt)
+version to a JSON array of up to 50 distinct approved product public IDs.
+Check both languages are enabled, the model and positive rates match the
+provider and the daily budget is set before enabling running. Burst allows
+up to twelve work slots per tick with at most one call per language in flight.
+
+Only missing pairs are inserted. Stops at 500 products or 50 outstanding
+translations per language. No existing publication is selected. Review issues
+and failed tasks require inspection. A drained manifest does not mean approval.
+Check locale_publications grouped by status and locale_queue.issue for those
+IDs. Reconcile unknown charges before resuming. Pause future ticks with
+UPDATE locale_policy SET running=0 WHERE id=1 and wait for busy_until to clear
+before replacing the manifest. Never change the queue by deleting history.

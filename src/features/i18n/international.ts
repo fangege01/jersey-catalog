@@ -139,14 +139,15 @@ export function enqueue(
     )
     .bind(budget, locale, entity, id, revision);
 }
-export function claim(db: D1Database, now: number, lease: string, targets?: readonly Code[]) {
+export function claim(db: D1Database, now: number, lease: string, targets?: readonly Code[], priority?: number) {
   return db
     .prepare(
       `UPDATE locale_queue SET lease=?,available=?+300,attempts=attempts+1
     WHERE rowid=(SELECT q.rowid FROM locale_queue q JOIN locale_publications p USING(locale,entity,public_id)
     JOIN storefront_translations t USING(locale,entity,public_id)
-    WHERE (? IS NULL OR q.locale IN (SELECT value FROM json_each(?))) AND paused=0 AND available<253402300799 AND available<=? AND attempts<4 AND tokens_used<token_limit AND q.revision=t.revision
+    WHERE (? IS NULL OR (q.entity='product' AND q.priority=? AND q.public_id IN
+      (SELECT value FROM json_each((SELECT version FROM locale_changes WHERE entity='catalog-drafts' AND public_id='es-pt'))))) AND (? IS NULL OR q.locale IN (SELECT value FROM json_each(?))) AND paused=0 AND available<253402300799 AND available<=? AND attempts<4 AND tokens_used<token_limit AND q.revision=t.revision
       AND NOT EXISTS(SELECT 1 FROM locale_queue active WHERE active.locale=q.locale AND active.lease IS NOT NULL AND active.available>?) AND p.status IN ('queued','running') AND NOT EXISTS (SELECT 1 FROM locale_usage u WHERE u.lease=q.lease AND u.result IN ('reserved','returned','unknown')) ORDER BY priority DESC,available,q.rowid LIMIT 1) RETURNING *`,
     )
-    .bind(lease, now, targets ? JSON.stringify(targets) : null, targets ? JSON.stringify(targets) : null, now, now);
+    .bind(lease, now, priority ?? null, priority ?? null, targets ? JSON.stringify(targets) : null, targets ? JSON.stringify(targets) : null, now, now);
 }
