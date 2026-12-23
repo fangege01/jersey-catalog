@@ -103,7 +103,7 @@ try {
   const mock = {
     translate: async ({ text, locale }) => ({ fields: { title: text.title + ' ' + locale }, tokens: 12 }),
   };
-  const languages = ['es', 'pt', 'fr', 'ar', 'de', 'it', 'nl'];
+  const languages = ['es', 'pt', 'fr', 'ar', 'de', 'it', 'nl', 'pl'];
   for (const locale of languages) {
     const translated = await mock.translate({ locale, text: { title: 'Fixture' } });
     const fields = {

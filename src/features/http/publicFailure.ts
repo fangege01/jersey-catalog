@@ -2,7 +2,7 @@
 // Do not emit raw URLs, request headers, exception messages, SQL or arguments.
 export function publicFailure(request: Request, status: number, version?: string, error?: unknown) {
   const path = new URL(request.url).pathname;
-  const route = /^\/(es|pt|fr|ar|de|it|nl)(?:\/|$)/.test(path) ? 'locale'
+  const route = /^\/(es|pt|fr|ar|de|it|nl|pl)(?:\/|$)/.test(path) ? 'locale'
     : /^\/products\/?$/.test(path) ? 'catalog'
     : /^\/products\/[^/]+\/?$/.test(path) ? 'product' : null;
   if (!route || status < 500) return null;

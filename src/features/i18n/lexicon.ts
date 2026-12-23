@@ -12,6 +12,7 @@ const rows: Record<Target, string> = {
   de: 'Großhandel|Großbestellung|Fußballtrikot|Heimtrikot|Auswärtstrikot|Drittes Trikot|Torwarttrikot|Spielerversion|Fanversion|Retrotrikot|Trainingsset|Nationalmannschaft|Vereinsmannschaft|Individuelle Namen und Nummern|Gemischte Größen|Startseite|Produkte|Suchen|Sortieren nach|Weiter|Zurück|Filter|Keine Ergebnisse|Kontakt|Über uns|Menü|Schließen|Mehr laden|Seite nicht gefunden|Größe|Menge|Anwenden|Zurücksetzen|Preis|Neueste|Alle Produkte|Produktdetails|Ähnliche Produkte|Datenschutzerklärung|Lieferung und Qualität|Personalisierung',
   it: 'Ingrosso|Ordine all’ingrosso|Maglia da calcio|Maglia da casa|Maglia da trasferta|Terza maglia|Maglia da portiere|Versione giocatore|Versione tifoso|Maglia rétro|Completo da allenamento|Nazionale|Squadra di club|Nomi e numeri personalizzati|Taglie assortite|Home|Prodotti|Cerca|Ordina per|Avanti|Indietro|Filtri|Nessun risultato|Contatti|Chi siamo|Menu|Chiudi|Mostra altro|Pagina non trovata|Taglia|Quantità|Applica|Cancella|Prezzo|Più recenti|Tutti i prodotti|Dettagli prodotto|Prodotti correlati|Informativa sulla privacy|Fornitura e qualità|Personalizzazione',
   nl: 'Groothandel|Grote bestelling|Voetbalshirt|Thuisshirt|Uitshirt|Derde shirt|Keepersshirt|Spelersversie|Fanversie|Retroshirt|Trainingsset|Nationaal team|Clubteam|Eigen namen en nummers|Gemengde maten|Home|Producten|Zoeken|Sorteren op|Volgende|Vorige|Filters|Geen resultaten|Contact|Over ons|Menu|Sluiten|Meer laden|Pagina niet gevonden|Maat|Aantal|Toepassen|Wissen|Prijs|Nieuwste|Alle producten|Productdetails|Gerelateerde producten|Privacybeleid|Levering en kwaliteit|Personalisatie',
+  pl: 'Hurt|Zamówienie hurtowe|Koszulka piłkarska|Koszulka domowa|Koszulka wyjazdowa|Trzecia koszulka|Koszulka bramkarska|Wersja piłkarska|Wersja kibicowska|Koszulka retro|Strój treningowy|Reprezentacja|Drużyna klubowa|Własne nazwiska i numery|Różne rozmiary|Strona główna|Produkty|Szukaj|Sortuj według|Dalej|Wstecz|Filtry|Brak wyników|Kontakt|O nas|Menu|Zamknij|Pokaż więcej|Nie znaleziono strony|Rozmiar|Liczba sztuk|Zastosuj|Wyczyść|Cena|Najnowsze|Wszystkie produkty|Szczegóły produktu|Podobne produkty|Polityka prywatności|Dostawy i jakość|Personalizacja',
 };
 const actions = [
   'Get a quote on WhatsApp',
@@ -48,6 +49,7 @@ const ui: Record<Target, string> = {
   de: 'Angebot per WhatsApp anfordern|Kontaktieren Sie uns per WhatsApp|Angebot anfordern|Großhandelsanfrage|Besprechen Sie Ihre Bestellung mit uns|Jetzt per WhatsApp schreiben|Katalog per WhatsApp anfordern|Angebot per E-Mail anfordern|Hauptnavigation|Mobile Navigation|Schnellzugriff|Kontaktdaten|Datenschutzeinstellungen|Produkte in der Fußzeile|Links in der Fußzeile|Trikots suchen|Produkte suchen|Vorheriges Bild|Nächstes Bild|Details ansehen|Staffelpreise|Bestellmenge|Stückpreis|Personalisierung|Versand und Lieferung',
   it: 'Richiedi un preventivo via WhatsApp|Contattaci su WhatsApp|Richiedi un preventivo|Richiesta di acquisto all’ingrosso|Parliamo del tuo ordine|Scrivici su WhatsApp|Richiedi il catalogo via WhatsApp|Richiedi un preventivo via e-mail|Navigazione principale|Navigazione mobile|Link rapidi|Contatti|Preferenze sulla privacy|Prodotti a piè di pagina|Link a piè di pagina|Cerca maglie|Cerca prodotti|Immagine precedente|Immagine successiva|Vedi dettagli|Prezzi per quantità|Quantità ordinata|Prezzo unitario|Personalizzazione|Spedizione e consegna',
   nl: 'Vraag een offerte aan via WhatsApp|Neem contact op via WhatsApp|Offerte aanvragen|Groothandelsaanvraag|Bespreek je bestelling|Stuur ons een WhatsApp-bericht|Vraag de catalogus aan via WhatsApp|Offerte per e-mail aanvragen|Hoofdnavigatie|Mobiele navigatie|Snelkoppelingen|Contactgegevens|Privacyvoorkeuren|Producten in de voettekst|Links in de voettekst|Zoek shirts|Zoek producten|Vorige afbeelding|Volgende afbeelding|Details bekijken|Staffelprijzen|Bestelhoeveelheid|Prijs per stuk|Personalisatie|Verzending en levering',
+  pl: 'Poproś o wycenę przez WhatsApp|Skontaktuj się z nami przez WhatsApp|Poproś o wycenę|Zapytanie hurtowe|Omów zamówienie|Napisz na WhatsApp|Poproś o katalog koszulek przez WhatsApp|Poproś o wycenę e-mailem|Nawigacja główna|Nawigacja mobilna|Przydatne linki|Dane kontaktowe|Ustawienia prywatności|Produkty w stopce|Linki w stopce|Szukaj koszulek|Szukaj produktów|Poprzednie zdjęcie|Następne zdjęcie|Zobacz szczegóły|Ceny zależne od liczby sztuk|Wielkość zamówienia|Cena jednostkowa|Personalizacja|Wysyłka i dostawa',
 };
 const footer: Record<Target, string> = {
   es: 'Descubre nuestra selección de camisetas de fútbol de distintos equipos y estilos clásicos. Ofrecemos atención personalizada y venta al por mayor. Contáctanos para conocer los detalles y las ofertas.',
@@ -57,6 +59,7 @@ const footer: Record<Target, string> = {
   de: 'Entdecken Sie ausgewählte Fußballtrikots verschiedener Mannschaften und klassische Designs. Wir bieten persönliche Beratung und Großbestellungen an. Kontaktieren Sie uns für Produktdetails und Angebote.',
   it: 'Scopri la nostra selezione di maglie da calcio di diverse squadre e i modelli classici. Offriamo consulenza personalizzata e vendita all’ingrosso. Contattaci per dettagli sui prodotti e sulle offerte.',
   nl: 'Ontdek onze selectie voetbalshirts van verschillende teams en klassieke modellen. We bieden persoonlijk advies en de mogelijkheid om in bulk te bestellen. Neem contact op voor productinformatie en aanbiedingen.',
+  pl: 'Poznaj naszą ofertę koszulek piłkarskich różnych drużyn i klasycznych modeli. Doradzamy przy wyborze i przyjmujemy zamówienia hurtowe. Skontaktuj się z nami, aby poznać szczegóły produktów i ofertę.',
 };
 const shop: Record<Target, string> = {
   es: 'Volver a la tienda',
@@ -66,6 +69,7 @@ const shop: Record<Target, string> = {
   de: 'Zurück zum Shop',
   it: 'Torna al negozio',
   nl: 'Terug naar de winkel',
+  pl: 'Wróć do sklepu',
 };
 
 // Reuse the contact link and its complete, fixed order brief as one unit.
@@ -77,10 +81,12 @@ const orderBrief: Record<Target, string> = {
   de: 'und nennen Sie uns die Bestellmenge, die Größenverteilung, die Druckwünsche und den Lieferort.',
   it: 'indicando la quantità, la ripartizione delle taglie, le esigenze di stampa e la destinazione della consegna.',
   nl: 'en vermeld de hoeveelheid, de maatverdeling, de gewenste bedrukking en de bestemming.',
+  pl: 'i podaj liczbę sztuk, podział na rozmiary, wymagania dotyczące nadruku oraz miejsce dostawy.',
 };
 const shorts: Record<Target, string> = {
   es: 'Pantalones cortos', pt: 'Shorts de futebol', fr: 'Short de football',
   ar: 'سراويل قصيرة', de: 'Fußballshorts', it: 'Pantaloncini', nl: 'Voetbalbroeken',
+  pl: 'Spodenki piłkarskie',
 };
 
 // Buyer-to-supplier message, distinct from a storefront call to action.
@@ -90,6 +96,7 @@ const buyerQuote: Record<Target, string> = {
   fr: 'Merci de nous envoyer un devis pour cet article en gros.',
   de: 'Bitte senden Sie uns ein Großhandelsangebot für diesen Artikel.',
   nl: 'Stuur ons een groothandelsofferte voor dit artikel.',
+  pl: 'Proszę o wycenę hurtową tego produktu.',
   it: 'Inviaci un preventivo per l’acquisto all’ingrosso di questo articolo.',
   ar: 'يرجى إرسال عرض سعر بالجملة لهذا المنتج.',
 };
@@ -128,6 +135,7 @@ export function offerText(code: Code, source: string) {
     de: 'Stückpreis bei einer Bestellmenge von ' + range + ' Stück. Der Großhandelspreis richtet sich nach der gesamten Bestellmenge.',
     it: 'Prezzo unitario per ordini di ' + range + ' pezzi. Il prezzo all’ingrosso dipende dalla quantità totale ordinata.',
     nl: 'Stukprijs voor bestellingen van ' + range + ' stuks. De groothandelsprijs hangt af van de totale bestelhoeveelheid.',
+    pl: 'Cena jednostkowa przy zamówieniu ' + range + ' szt. Cena hurtowa zależy od łącznej liczby sztuk.',
   }[code];
 }
 export const signature: Record<Target, RegExp> = {
@@ -138,4 +146,5 @@ export const signature: Record<Target, RegExp> = {
   de: /\b(der|für|mit|das|und|die|von|bestellung)\b|trikot/i,
   it: /\b(di|per|maglia|calcio|con|il|della|ordine)\b/i,
   nl: /\b(voor|van|met|de|het|bestelling)\b|voetbalshirt/i,
+  pl: /\b(dla|przez|na|do|oraz|od|się|sztuk)\b|koszulk|[łżęąś]/i,
 };

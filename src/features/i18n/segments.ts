@@ -149,7 +149,7 @@ export function fieldWarnings(code: Target, src: string, dest: string) {
   const value = visible(dest);
   if (/(?:19|20)\d{2}(?:\/\d\d)?[\p{L}]/u.test(value) && !/(?:19|20)\d{2}(?:\/\d\d)?[\p{L}]/u.test(original))
     warnings.push('year-spacing');
-  if (code === 'de' || code === 'nl') {
+  if (code === 'de' || code === 'nl' || code === 'pl') {
     for (const name of ['France', 'Brazil', 'Germany']) {
       const team = new RegExp('\\b' + name + '\\b');
       if (team.test(original) && team.test(value)) {
@@ -166,6 +166,7 @@ export function fieldWarnings(code: Target, src: string, dest: string) {
     if (!value.toLowerCase().includes(mark.toLowerCase())) warnings.push('brand');
   }
   if (original.includes('DDP') && /\bmost\b/i.test(original) &&
+      !(code === 'pl' && /większoś(?:ć|ci|cią)/i.test(value)) &&
       !/mayor[ií]a|maioria|plupart|معظم|غالبية|meisten|maggior parte|meeste|größte Teil/i.test(value))
     warnings.push('delivery-scope');
   return warnings;

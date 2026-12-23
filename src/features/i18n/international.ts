@@ -10,6 +10,7 @@ export const locales = {
   de: ['Deutsch', 'de_DE', 'Nicht verfügbar'],
   it: ['Italiano', 'it_IT', 'Non disponibile'],
   nl: ['Nederlands', 'nl_NL', 'Niet beschikbaar'],
+  pl: ['Polski', 'pl_PL', 'Niedostępne'],
 } as const;
 export type Code = keyof typeof locales;
 export function languageTag(code: Code) {
