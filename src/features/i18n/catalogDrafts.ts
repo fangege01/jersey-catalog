@@ -141,3 +141,20 @@ export function productCopy(
     },
   };
 }
+
+// Validate inline links before checkpointing a field, while it can still be retried.
+export function catalogField(
+  source: string, translated: string, locale: string,
+  anchors: number[], labels: Record<string,string>,
+) {
+  const parts = source.split('⟪inline⟫');
+  const target = translated.split('⟪inline⟫');
+  if (parts.length !== target.length || target.some(part => !part.trim())) throw Error('placeholder');
+  for (const index of anchors) {
+    const name = parts[index];
+    if (!name || target[index]?.trim() !== (labels[name] || name)) throw Error('placeholder');
+  }
+  if (locale !== 'pt' || !/\bwindbreaker\b/i.test(source) || /https?:|www\./i.test(source))
+    return translated;
+  return translated.replace(/\bwindbreaker\b/gi, token => token[0] === 'W' ? 'Corta-vento' : 'corta-vento');
+}

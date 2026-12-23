@@ -1,4 +1,4 @@
-import { catalogLanguages, catalogPriority, fillCatalog, productCopy } from './catalogDrafts.ts';
+import { catalogField, catalogLanguages, catalogPriority, fillCatalog, productCopy } from './catalogDrafts.ts';
 import type { D1Database } from '@cloudflare/workers-types';
 import { codes, source, publicPath, enqueue, claim } from './international.ts';
 import { reuse, chunk } from './memory.ts';
@@ -197,6 +197,19 @@ export async function schedule(
         if (drain && policy.burst && done < limit) continue;
         return 'retry-format';
       }
+      // A metered content error parks only this draft. Keep the global breaker
+      // for repeated failures and preserve cooldowns for provider errors.
+      if (catalog && failed.length && failed.every(x => x === 'invalid-output')) {
+        const state = await db.prepare(
+          'UPDATE locale_policy SET failures=failures+?,running=CASE WHEN failures+?>=4 THEN 0 ELSE running END WHERE id=1 RETURNING running',
+        ).bind(failed.length, failed.length).first<{ running: number }>();
+        if (!state?.running || !drain || !policy.burst || policy.cooldown > now) return failed[0];
+        if (await fillCatalog(db) === 'full') {
+          await db.prepare('UPDATE locale_policy SET running=0 WHERE id=1').run();
+          return 'catalog-drained';
+        }
+        continue;
+      }
       if (failed.length) {
         await db
           .prepare(
@@ -319,6 +332,9 @@ async function processOne(
             ? 'international Spanish'
             : locale) +
       '. Write natural commercial copy for buyers. WhatsApp is the channel for contacting the supplier and requesting quotes. Never quote WhatsApp itself. Use idiomatic kit names and SEO titles. Localize team names and full color and garment descriptions consistently in body text, image labels, related cards and inquiry text. Keep official marks, identifiers and URLs intact. Use Frankreich and Brasilien in German, Frankrijk and Brazilië in Dutch. Separate seasons from words. Keep order conditions, specifications and purchase intent. Translate each paragraph as a sentence across inline boundaries, keeping linked words in their original slot. Never expand a linked team name to the whole product phrase. Translate its name exactly as in navigation. For paragraphs with {TEAM} and {YEAR}, move these two tokens as required for natural word order. Keep both literal tokens exactly once. Put prepositions outside the tokens. Both must have surrounding text. ' +
+      (catalog ? 'In Brazilian Portuguese use corta-vento for windbreaker. Navy is azul-marinho, never a month. Keep the linked team alone between inline separators. Keep the season before any anniversary or style number. ' : '') +
+      (catalog && failedKeys.length ? 'This retry must use the following exact placeholder sequence per JSON field, once each in order (including empty lists): ' +
+        JSON.stringify(masked.map(v => v.masked.match(/⟦[0-9]+⟧/g) ?? [])) + '. ' : '') +
       instruction +
       (locale === 'es'
         ? 'Spanish example: La camiseta de visitante de {TEAM} de {YEAR} que aparece ... '
@@ -435,6 +451,7 @@ async function processOne(
         let translated: string;
         try {
           translated = masked[i].restore(val);
+          if (catalog) translated = catalogField(key, translated, locale, s.anchors?.[key] ?? [], labels);
         } catch (error) {
           if (!(error instanceof Error) || !['facts', 'placeholder'].includes(error.message)) throw error;
           pending.push(key);
