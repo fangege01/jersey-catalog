@@ -314,6 +314,34 @@ try {
   await html('/es/products/missing', 404);
   assert.ok((await html('/sitemap.xml')).includes('<sitemapindex'));
   assert.ok((await html('/sitemap-en-0.xml')).includes(site + base));
+  // Exercise the migrated D1 trigger and the actual category save helper.
+  const { setProductCategories } = await import('../../src/features/categories/db.ts');
+  const fixture = await db.prepare("SELECT id FROM products WHERE slug='argentina-fixture'").first('id');
+  const categories = (await db.prepare('SELECT category_id FROM product_categories WHERE product_id=?')
+    .bind(fixture).all()).results.map(r => r.category_id);
+  assert.ok(categories.length);
+  const publishedCount = () => db.prepare("SELECT count(*) n FROM locale_publications WHERE entity='product' AND public_id='prod_aaaaaaaaaa' AND status='published'").first('n');
+  const restore = () => db.prepare("UPDATE locale_publications SET status='published' WHERE entity='product' AND public_id='prod_aaaaaaaaaa'").run();
+  const change = (fields) => db.prepare('UPDATE products SET ' + fields + ' WHERE id=?').bind(fixture).run();
+  await setProductCategories(db, fixture, categories);
+  assert.equal(await publishedCount(), languages.length);
+  await setProductCategories(db, fixture, []);
+  assert.equal(await publishedCount(), 0);
+  await setProductCategories(db, fixture, categories);
+  await change("name='Argentina 2026 Fixture',release_year=NULL");
+  await restore();
+  await change('release_year=2026');
+  await change("product_tags=json_array('National team','Home','Player'),product_type=NULL");
+  await change("product_type='Player',product_tags=json_array('Home','National team')");
+  assert.equal(await publishedCount(), languages.length);
+  await html('/fr' + base);
+  for (const fields of ["release_year=2025", "product_type='Fan Version'", "product_tags=json_array('Away')"]) {
+    await change(fields);
+    assert.equal(await publishedCount(), 0, fields);
+    await restore();
+  }
+  await change("name='Argentina Fixture & Jersey',release_year=2026,product_type='Player',product_tags=json_array('Home','National team')");
+  await restore();
   await db.prepare("UPDATE products SET price_cents=1500 WHERE slug='argentina-fixture'").run();
   await html('/fr' + base);
   await db.prepare("UPDATE products SET description='Changed' WHERE slug='argentina-fixture'").run();

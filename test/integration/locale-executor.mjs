@@ -24,6 +24,7 @@ for (const file of [
   '0073_locale_memory',
   '0074_catalog_terms',
   '0075_polish',
+  '0076_locale_facets',
 ])
   sql.exec(readFileSync('migrations/' + file + '.sql', 'utf8'));
 const db = {

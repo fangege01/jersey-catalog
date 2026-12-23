@@ -333,7 +333,10 @@ export async function setProductCategories(
   categoryIds: number[],
 ): Promise<void> {
   const stmts = [
-    db.prepare('DELETE FROM product_categories WHERE product_id = ?').bind(productId),
+    // Re-inserting unchanged links fires the locale invalidation triggers.
+    db.prepare(
+      'DELETE FROM product_categories WHERE product_id = ? AND category_id NOT IN (SELECT value FROM json_each(?))',
+    ).bind(productId, JSON.stringify(categoryIds)),
     ...categoryIds.map((cid) =>
       db
         .prepare(
