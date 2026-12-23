@@ -179,6 +179,7 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
   if (!signature[code].test(all.map((k) => labels[k]).join(' '))) issues.add('language');
   const known = dictionary(code);
   const seen = new Map<string, string>();
+  const sources = new Set(all);
   for (const src of all) {
     const dest = labels[src] || '';
     for (const warning of fieldWarnings(code, src, dest)) issues.add(warning);
@@ -210,13 +211,15 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
     if (src.length > 70 && dest.length < src.length * 0.35) issues.add('truncated');
     if (src === s.title && /jersey/i.test(src) && /\bjersey\b/i.test(dest)) issues.add('title');
 
-    // Only exact reviewed prose may drop the encoded apostrophe of an English
-    // contraction or use the localized Supply & Quality anchor. Preserve all
-    // other entities, numbers, links and inline boundaries.
+    // Related product cards can contain the same name in a decoded attribute
+    // and an encoded text node. Only coalesce literal twins with identical copy.
+    const plain = src.replaceAll('&#39;', "'");
+    const identity = plain !== src && sources.has(plain) && Object.hasOwn(labels, plain) &&
+      labels[plain] === dest ? plain : src;
     const pair = (punctuation as Record<string, Record<string, string>>)[code];
     const checked = pair && Object.hasOwn(pair, src) && pair[src] === dest
       ? src.replaceAll('&#39;', '').replaceAll('Supply &amp; Quality', 'Supply Quality')
-      : src;
+      : identity;
     if (
       JSON.stringify(dest.match(protectedParts)?.filter((v) => v !== boundary) ?? []) !==
       JSON.stringify(
@@ -232,8 +235,8 @@ export function review(s: Snapshot, code: Target, labels: Record<string, string>
     )
       issues.add('english');
     if (/<script|javascript:|\bon\w+\s*=/i.test(dest)) issues.add('unsafe');
-    if (src.length > 55 && seen.has(dest) && seen.get(dest) !== src) issues.add('duplicate');
-    seen.set(dest, src);
+    if (src.length > 55 && seen.has(dest) && seen.get(dest) !== identity) issues.add('duplicate');
+    seen.set(dest, identity);
   }
   return [...issues];
 }
