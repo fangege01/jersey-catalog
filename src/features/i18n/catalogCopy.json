@@ -1,0 +1,173 @@
+{
+  "inquiry": [
+    "Hello, I am interested in this product.\n\nProduct: {title}\nProduct URL: {url}\n\nOrder details (optional):\nOrder Quantity:\nSize Breakdown:\nCustom Names & Numbers:\nSponsor Logo:\nDestination Country:\nPostal Code:",
+    "Hola, me interesa este producto.\n\nProducto: {title}\nURL del producto: {url}\n\nDetalles del pedido (opcionales):\nCantidad del pedido:\nCantidad por talla:\nNombres y números personalizados:\nLogotipo del patrocinador:\nPaís de destino:\nCódigo postal:",
+    "Olá, tenho interesse neste produto.\n\nProduto: {title}\nURL do produto: {url}\n\nDetalhes do pedido (opcional):\nQuantidade do pedido:\nQuantidade por tamanho:\nNomes e números personalizados:\nLogotipo do patrocinador:\nPaís de destino:\nCEP:"
+  ],
+  "copy": {
+    "FXF": [
+      "FXF",
+      "FXF"
+    ],
+    "National Teams": [
+      "Selecciones nacionales",
+      "Seleções nacionais"
+    ],
+    "Brazil National Team": [
+      "Selección nacional de Brasil",
+      "Seleção brasileira"
+    ],
+    "France National Team": [
+      "Selección nacional de Francia",
+      "Seleção francesa"
+    ],
+    "Germany National Team": [
+      "Selección nacional de Alemania",
+      "Seleção alemã"
+    ],
+    "About Us": [
+      "Sobre nosotros",
+      "Sobre nós"
+    ],
+    "Breadcrumb": [
+      "Ruta de navegación",
+      "Trilha de navegação"
+    ],
+    "Product labels": [
+      "Etiquetas del producto",
+      "Rótulos do produto"
+    ],
+    "Product attributes": [
+      "Atributos del producto",
+      "Atributos do produto"
+    ],
+    "Short Sleeve": [
+      "Manga corta",
+      "Manga curta"
+    ],
+    "(USD / pc)": [
+      "(USD / ud.)",
+      "(USD / peça)"
+    ],
+    "1–9 pcs": [
+      "1–9 uds.",
+      "1–9 peças"
+    ],
+    "10–49 pcs": [
+      "10–49 uds.",
+      "10–49 peças"
+    ],
+    "50–199 pcs": [
+      "50–199 uds.",
+      "50–199 peças"
+    ],
+    "200+ pcs": [
+      "200+ uds.",
+      "200+ peças"
+    ],
+    "Wholesale pricing is based on total order quantity.": [
+      "El precio mayorista se basa en la cantidad total del pedido.",
+      "O preço de atacado é baseado na quantidade total do pedido."
+    ],
+    "Customization:⟪inline⟫Add player names and numbers for +$1/pc; sponsor logo printing costs +$1–$2/pc. Most US/EU orders are shipped DDP, with duties prepaid and no unexpected customs charges.": [
+      "Personalización:⟪inline⟫Añade nombres y números de jugadores por +$1/ud. El estampado del logotipo del patrocinador cuesta +$1–$2/ud. La mayoría de los pedidos a EE. UU. y la UE se envían en modalidad DDP, con aranceles prepagados y sin cargos aduaneros inesperados.",
+      "Personalização:⟪inline⟫Adicione nomes e números de jogadores por +$1/peça. A impressão do logotipo do patrocinador custa +$1–$2/peça. A maioria dos pedidos para os EUA e a UE é enviada na modalidade DDP, com impostos pré-pagos e sem taxas alfandegárias inesperadas."
+    ],
+    "Product specifications": [
+      "Especificaciones del producto",
+      "Especificações do produto"
+    ],
+    "AAA-grade fan replica · Breathable polyester fabric": [
+      "Réplica de aficionado de calidad AAA · Tejido de poliéster transpirable",
+      "Réplica versão torcedor AAA · Tecido de poliéster respirável"
+    ],
+    "Available sizes: Adult XS–4XL · Youth sizes 16–28": [
+      "Tallas disponibles: Adulto XS–4XL · Tallas juveniles 16–28",
+      "Tamanhos disponíveis: Adulto XS–4XL · Tamanhos infantis 16–28"
+    ],
+    "Sponsor and league badges available": [
+      "Insignias de patrocinador y liga disponibles",
+      "Emblemas de patrocinador e liga disponíveis"
+    ],
+    "Sample orders accepted · Minimum order: 1 piece": [
+      "Se aceptan pedidos de muestra · Pedido mínimo: 1 pieza",
+      "Pedidos de amostra aceitos · Pedido mínimo: 1 peça"
+    ],
+    "Shipping and payment": [
+      "Envío y pago",
+      "Envio e pagamento"
+    ],
+    "Worldwide DHL / FedEx shipping with tracking · 5–12 days door to door": [
+      "Envío mundial por DHL / FedEx con seguimiento · 5–12 días de puerta a puerta",
+      "Envio mundial por DHL / FedEx com rastreamento · 5–12 dias porta a porta"
+    ],
+    "Payment via bank transfer, PayPal, Alipay, USDT, etc., is supported.": [
+      "Se admite el pago mediante transferencia bancaria, PayPal, Alipay, USDT, etc.",
+      "Aceitamos pagamento por transferência bancária, PayPal, Alipay, USDT etc."
+    ],
+    "Production time: 7–10 days for blank jerseys · 10–15 days for customized printing": [
+      "Tiempo de producción: 7–10 días para camisetas lisas · 10–15 días para impresión personalizada",
+      "Prazo de produção: 7–10 dias para camisas sem personalização · 10–15 dias para estampagem personalizada"
+    ],
+    "Share": [
+      "Compartir",
+      "Compartilhar"
+    ],
+    "Name and number printing — $1 per item. Send the exact spelling and number.": [
+      "Impresión de nombre y número — $1 por artículo. Envía la ortografía exacta y el número.",
+      "Estampagem de nome e número — $1 por peça. Envie a grafia exata e o número."
+    ],
+    "Sponsor logo printing — $1–$2. Share your artwork and preferred placement.": [
+      "Impresión del logotipo del patrocinador — $1–$2. Comparte tu diseño y la ubicación preferida.",
+      "Estampagem de logotipo de patrocinador — $1–$2. Envie sua arte e a posição desejada."
+    ],
+    "We ship worldwide via DHL or FedEx, with estimated delivery in 5–12 days. Most destinations in the USA and EU support DDP (Delivered Duty Paid). Share your destination and postal code when requesting a quote.": [
+      "Enviamos a todo el mundo mediante DHL o FedEx, con entrega estimada en 5–12 días. La mayoría de los destinos en EE. UU. y la UE admiten DDP (Delivered Duty Paid). Comparte tu destino y código postal al solicitar una cotización.",
+      "Enviamos para todo o mundo via DHL ou FedEx, com entrega estimada em 5–12 dias. A maioria dos destinos nos EUA e na UE aceita DDP (Delivered Duty Paid). Informe o destino e o CEP ao pedir um orçamento."
+    ],
+    "You may also like": [
+      "También te puede interesar",
+      "Você também pode gostar"
+    ],
+    "USD / pc": [
+      "USD / ud.",
+      "USD / peça"
+    ],
+    "Privacy preferences": [
+      "Preferencias de privacidad",
+      "Preferências de privacidade"
+    ],
+    "Contact shortcuts": [
+      "Accesos directos de contacto",
+      "Atalhos de contato"
+    ],
+    "Online Support": [
+      "Atención en línea",
+      "Suporte online"
+    ],
+    "Email Us": [
+      "Escríbenos por correo",
+      "Envie-nos um e-mail"
+    ],
+    "Click the button below to get the latest clothes catalogue and offers via WhatsApp.": [
+      "Haz clic en el botón de abajo para recibir el catálogo de ropa y las ofertas más recientes por WhatsApp.",
+      "Clique no botão abaixo para receber o catálogo mais recente de roupas e ofertas via WhatsApp."
+    ],
+    "No need for": [
+      "No es necesario",
+      "Não precisa de"
+    ],
+    "Reject optional": [
+      "Rechazar opcionales",
+      "Rejeitar opcionais"
+    ],
+    "Analytics only": [
+      "Solo analítica",
+      "Apenas análise"
+    ],
+    "Allow analytics and ads": [
+      "Permitir analítica y anuncios",
+      "Permitir análise e anúncios"
+    ]
+  }
+}

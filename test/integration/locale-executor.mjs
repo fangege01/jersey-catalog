@@ -550,3 +550,56 @@ assert.equal((await reuse(db, menu, 'pt', model)).labels[term], 'Ligas de futebo
 assert.ok((await reuse(db, {...menu, contexts:{}}, 'pt', model)).todo.includes(term));
 assert.equal((await reuse(db, menu, 'es', model, {[term]:'Editor'})).labels[term], 'Editor');
 console.log('Two-language shared snapshot, targeted retries and context isolation passed', sizes);
+
+// Isolate the catalog cron from test fixtures for unrelated queue modes.
+sql.exec(`
+  DELETE FROM locale_usage;
+  DELETE FROM locale_queue;
+  DELETE FROM locale_publications;
+  DELETE FROM storefront_translations;
+  DELETE FROM locale_changes;
+  UPDATE languages SET is_enabled=1 WHERE locale IN ('es','pt');
+  UPDATE locale_policy SET running=1,allow_reviewed=0,automatic=0,burst=1,cooldown=0,failures=0;
+  INSERT INTO products(id,public_id,slug,active,name,description) VALUES
+   (201,'prod_test1','catalog-one',1,'One','Description'),
+   (202,'prod_test2','catalog-two',1,'Two','Description'),
+   (203,'prod_test3','catalog-three',0,'Inactive','Description');
+  INSERT INTO storefront_translations(locale,entity,public_id,title) VALUES('es','product','prod_test2','Manual');
+  INSERT INTO locale_changes VALUES('catalog-drafts','es-pt','["prod_test1","prod_test2","prod_test3"]');
+`);
+mode='ok';
+const catalogRun = () => schedule(db,parallel,sample,now+900,true,undefined,true);
+requests = 0;
+sql.exec("UPDATE locale_policy SET allow_reviewed=1");
+assert.equal(await catalogRun(),'disabled');
+sql.exec("UPDATE locale_policy SET allow_reviewed=0");
+const runs = await Promise.all([catalogRun(),catalogRun()]);
+assert.deepEqual(runs.sort(),['catalog-drained','disabled']);
+assert.equal(requests,2);
+assert.equal(n("SELECT count(*) FROM locale_publications WHERE status='review' AND locale IN ('es','pt') AND public_id='prod_test1'"),2);
+assert.equal(n("SELECT count(*) FROM locale_publications"),2);
+assert.equal(n("SELECT title FROM storefront_translations WHERE public_id='prod_test2'"),'Manual');
+assert.equal(n("SELECT running FROM locale_policy"),0);
+assert.equal(await catalogRun(),'disabled');
+sql.exec("UPDATE locale_policy SET running=1");
+assert.equal(await catalogRun(),'catalog-drained');
+assert.equal(requests,2);
+const manifest = ids => sql.prepare("UPDATE locale_changes SET version=? WHERE entity='catalog-drafts'").run(JSON.stringify(ids));
+sql.exec("UPDATE products SET active=1 WHERE public_id='prod_test3'; UPDATE locale_policy SET running=1");
+manifest(Array.from({length:51},(_,i)=>'prod_test'+i));
+assert.equal(await catalogRun(),'catalog-drained');
+assert.equal(requests,2);
+manifest(['prod_test3']);
+sql.exec("UPDATE locale_policy SET running=1; INSERT INTO locale_usage(lease,result) VALUES('orphan','reserved')");
+assert.equal(await catalogRun(),'provider-unknown');
+assert.equal(n('SELECT running FROM locale_policy'),0);
+sql.exec("DELETE FROM locale_usage WHERE lease='orphan'; UPDATE locale_policy SET running=1");
+for (let i=0;i<498;i++) {
+  sql.prepare("INSERT INTO storefront_translations(locale,entity,public_id,title) VALUES('es','product',?,'x')").run('cap'+i);
+  sql.prepare("INSERT INTO locale_publications VALUES('es','product',?,?,'published')").run('cap'+i,'/products/cap'+i);
+}
+assert.equal(n("SELECT count(*) FROM storefront_translations WHERE locale='es'"),500);
+assert.equal(await catalogRun(),'catalog-drained');
+assert.equal(requests,2);
+assert.equal(n("SELECT count(*) FROM storefront_translations WHERE public_id='prod_test3'"),0);
+console.log('Catalog manifest, lock, review-only, restart, billing and 500 limit passed');

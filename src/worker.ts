@@ -185,10 +185,15 @@ const worker = {
   // others. waitUntil keeps the invocation alive for the whole pass.
   scheduled(_controller, _env, ctx) {
     ctx.waitUntil(runScheduledSweeps());
-    if ((_env as {FXF_TRANSLATE?:string}).FXF_TRANSLATE==='1') {
-      ctx.waitUntil(import('./features/i18n/runner').then(({run})=>run(env.DB,async path=>
-        handle(new Request(new URL(path,env.CANONICAL_ORIGIN)),_env,ctx)
-      )).catch(()=>console.error('Locale job failed')));
+    const mode = (_env as { FXF_TRANSLATE?: string }).FXF_TRANSLATE;
+    if (mode === '1' || mode === 'catalog') {
+      ctx.waitUntil(
+        import('./features/i18n/runner').then(({run}) => run(
+          env.DB,
+          path => handle(new Request(new URL(path, env.CANONICAL_ORIGIN)), _env, ctx),
+          mode === 'catalog',
+        )).catch(() => console.error('Locale job failed')),
+      );
     }
     if (env.SEARCH_INTELLIGENCE_SCHEDULE === '1') {
       ctx.waitUntil(scheduledSearchIntelligence().catch(() => console.error('Search Intelligence scheduled job failed')));

@@ -1,3 +1,4 @@
+import { catalogLanguages, catalogPriority, fillCatalog, productCopy } from './catalogDrafts.ts';
 import type { D1Database } from '@cloudflare/workers-types';
 import { codes, source, publicPath, enqueue, claim } from './international.ts';
 import { reuse, chunk } from './memory.ts';
@@ -119,25 +120,36 @@ export async function schedule(
   now = Math.floor(Date.now() / 1000),
   drain = true,
   targets?: Target[],
+  catalog = false,
 ) {
+  if (catalog) targets = [...catalogLanguages];
   const policy = await db
     .prepare(
-      'UPDATE locale_policy SET busy_until=?+240 WHERE id=1 AND running=1 AND busy_until<=? AND model=? AND daily_micros>0 AND input_rate>0 AND output_rate>0 RETURNING *',
+      'UPDATE locale_policy SET busy_until=?+240 WHERE id=1 AND running=1 AND busy_until<=? AND model=? AND daily_micros>0 AND input_rate>0 AND output_rate>0 AND (?=0 OR (automatic=0 AND allow_reviewed=0)) RETURNING *',
     )
-    .bind(now, now, provider.model)
+    .bind(now, now, provider.model, Number(catalog))
     .first<Policy>();
   if (!policy) return 'disabled';
   try {
     // Reservations left by an interrupted call require reconciliation, never an automatic replay.
     await db
       .prepare(
-        `UPDATE locale_publications SET status='failed' WHERE status='running' AND (locale,entity,public_id) IN (SELECT q.locale,q.entity,q.public_id FROM locale_queue q LEFT JOIN locale_usage u ON q.lease=u.lease WHERE q.lease IS NOT NULL AND q.available<=? AND (q.attempts>=4 OR u.result IN ('reserved','returned','unknown')))`,
+        `UPDATE locale_publications SET status='failed' WHERE status='running' AND (?=0 OR (entity='product' AND locale IN ('es','pt') AND public_id IN (SELECT public_id FROM locale_queue WHERE priority=500))) AND (locale,entity,public_id) IN (SELECT q.locale,q.entity,q.public_id FROM locale_queue q LEFT JOIN locale_usage u ON q.lease=u.lease WHERE q.lease IS NOT NULL AND q.available<=? AND (q.attempts>=4 OR u.result IN ('reserved','returned','unknown')))`,
       )
-      .bind(now)
+      .bind(Number(catalog),now)
       .run();
-    const event = await db
+    if (catalog) {
+      const unknown = await db.prepare(
+        "SELECT 1 FROM locale_usage WHERE cost_micros IS NULL OR result IN ('reserved','unknown','rate-limit') LIMIT 1",
+      ).first();
+      if (unknown || await fillCatalog(db) === 'full') {
+        await db.prepare('UPDATE locale_policy SET running=0 WHERE id=1').run();
+        return unknown ? 'provider-unknown' : 'catalog-drained';
+      }
+    }
+    const event = catalog ? null : await db
       .prepare(
-        'SELECT * FROM locale_changes WHERE EXISTS (SELECT 1 FROM locale_policy WHERE automatic=1) ORDER BY rowid LIMIT 1',
+        "SELECT * FROM locale_changes WHERE entity<>'catalog-drafts' AND EXISTS (SELECT 1 FROM locale_policy WHERE automatic=1) ORDER BY rowid LIMIT 1",
       )
       .first<{ entity: string; public_id: string; version: string }>();
     if (event && targets?.length !== 0)
@@ -153,11 +165,12 @@ export async function schedule(
     const start = Date.now();
     const limit = drain && policy.burst === 1 ? 12 : 1;
     let result = 'idle';
+    const snapshots = new Map<string, Promise<Snapshot>>();
     for (let done = 0; done < limit && Date.now() - start < 90000;) {
       const width = policy.cooldown > now ? 1 : Math.min(3, targets?.length ?? 3, limit - done);
       if (width === 0) break;
-      // Share only within this wave. No promises or customer HTML cross requests.
-      const snapshots = new Map<string, Promise<Snapshot>>();
+      // Keep snapshots private to this scheduled invocation.
+      if (!catalog) snapshots.clear();
       const sharedRead = (path: string) => {
         const pending = snapshots.get(path);
         if (pending) return pending;
@@ -166,7 +179,7 @@ export async function schedule(
         return result;
       };
       const outcomes = await Promise.allSettled(
-        Array.from({ length: width }, () => processOne(db, provider, sharedRead, now, policy, targets)),
+        Array.from({ length: width }, () => processOne(db, provider, sharedRead, now, policy, targets, catalog)),
       );
       const error = outcomes.find((x) => x.status === 'rejected');
       if (error) throw error.reason;
@@ -180,6 +193,10 @@ export async function schedule(
         await db.prepare('UPDATE locale_policy SET running=0 WHERE id=1').run();
         return 'provider-unknown';
       }
+      if (catalog && failed.length && failed.every(x => x === 'retry-format')) {
+        if (drain && policy.burst && done < limit) continue;
+        return 'retry-format';
+      }
       if (failed.length) {
         await db
           .prepare(
@@ -190,6 +207,10 @@ export async function schedule(
         return failed[0];
       }
       if (result === 'idle' || values.includes('budget-paused')) break;
+      if (catalog && values.includes('review') && done < limit && await fillCatalog(db) === 'full') {
+        await db.prepare('UPDATE locale_policy SET running=0 WHERE id=1').run();
+        return 'catalog-drained';
+      }
       await db.prepare('UPDATE locale_policy SET failures=0 WHERE id=1 AND failures>0').run();
       if (!policy.burst || !drain || policy.cooldown > now) break;
     }
@@ -213,9 +234,10 @@ async function processOne(
   now: number,
   policy: Policy,
   targets?: Target[],
+  catalog = false,
 ) {
   const lease = crypto.randomUUID();
-  const task = await claim(db, now, lease, targets).first<Task>();
+  const task = await claim(db, now, lease, targets, catalog ? catalogPriority : undefined).first<Task>();
   if (!task) return 'idle';
   const { locale, entity, public_id: id, revision } = task;
   const ids = [locale, entity, id],
@@ -235,7 +257,7 @@ async function processOne(
       status(again ? 'queued' : 'failed'),
       db
         .prepare('UPDATE locale_queue SET issue=?,available=?,tokens_used=tokens_used+?,lease=NULL,checkpoint=coalesce(?,checkpoint) WHERE ' + where)
-        .bind(reason, now + (reason === 'retry-format' ? 1 : 60 * 2 ** task.attempts), spent, partial, ...args),
+        .bind(reason, now + (reason === 'retry-format' ? (catalog ? 0 : 1) : 60 * 2 ** task.attempts), spent, partial, ...args),
     ]);
     return reason;
   };
@@ -255,17 +277,19 @@ async function processOne(
   const prior = JSON.parse(original || '{}');
   if (prior.owner !== 'machine') return await stop('protected');
   const saved = JSON.parse(task.checkpoint || 'null');
-  // Only a partial retry uses the envelope. Existing plain checkpoints remain valid.
+  // Pin multi-step catalog drafts and partial retries to the original source and model.
   const retry = saved?.format === 1 && Array.isArray(saved.pending);
   if (retry && (saved.model !== provider.model || saved.source !== await sourceDigest(s)))
     return await stop('stale-checkpoint');
-  const { todo, labels, hits } = await reuse(
+  const { todo: remaining, labels, hits } = await reuse(
     db,
     s,
     locale,
     provider.model,
     (retry ? saved.labels : saved) ?? (prior.translationModel === provider.model ? prior.labels : {}),
   );
+  const fixed = catalog ? productCopy(s, locale, labels, remaining) : null;
+  const todo = fixed?.pending ?? remaining;
   const failedKeys = retry ? todo.filter(k => saved.pending.includes(k)) : [];
   const batch = chunk(failedKeys.length ? failedKeys : todo);
   if (todo.length && !batch.length) return await stop('oversize');
@@ -462,6 +486,7 @@ async function processOne(
   if (!more && locale === 'nl') {
     for (const k of Object.keys(labels)) labels[k] = kitTerms(locale, k, labels[k]);
   }
+  if (!more) fixed?.finish();
   const issues = more ? [] : review(s, locale, labels);
   const current = 'EXISTS (SELECT 1 FROM locale_publications WHERE ' + key + " AND status='running')";
   const ops = [];
@@ -508,7 +533,7 @@ async function processOne(
           where,
       )
       .bind(
-        more ? JSON.stringify(labels) : null,
+        more ? JSON.stringify(catalog ? { format: 1, model: provider.model, source: await sourceDigest(s), pending: [], labels } : labels) : null,
         tokens,
         issues.join(',') || null,
         more ? 0 : 253402300799,
