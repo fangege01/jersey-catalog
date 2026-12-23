@@ -6,10 +6,10 @@ import type { SearchResult } from '../search/provider';
 // team, not the location of a tournament mentioned in another team's copy.
 const teams = new Map<string, string>();
 for (const group of [
-  'france francia franca frankreich frankrijk',
-  'germany alemania alemanha deutschland allemagne germania duitsland',
-  'brazil brasil bresil brasile brasilien brazilie',
-  'argentina argentine argentinien argentinie',
+  'france francja francji francia franca frankreich frankrijk',
+  'germany alemania alemanha deutschland allemagne germania duitsland niemcy niemiec',
+  'brazil brasil bresil brasile brasilien brazilie brazylia brazylii',
+  'argentina argentine argentinien argentinie argentyna argentyny',
   'spain espana espanha espagne spagna spanien spanje',
   'italy italia italie italien',
   'portugal',
@@ -24,17 +24,17 @@ for (const group of [
 
 const synonyms = new Map<string, string>();
 for (const group of [
-  'home local titular domicile casa',
-  'away visitante reserva exterieur trasferta',
-  'goalkeeper portero goleiro gardien portiere torwart keeper',
-  'training entrenamiento treino entrainement allenamento trainingsanzug trainingspak',
+  'home local titular domicile casa domowa domowe',
+  'away visitante reserva exterieur trasferta wyjazdowa wyjazdowe',
+  'goalkeeper portero goleiro gardien portiere torwart keeper bramkarska bramkarskie',
+  'training entrenamiento treino entrainement allenamento trainingsanzug trainingspak treningowy treningowa',
   'player jugador jogador joueur giocatore spieler speler',
   'fan aficionado torcedor supporter tifoso',
   'version versao',
   'sleeve manga',
   'long larga longa',
-  'shorts pantalon calcoes',
-  'kids infantil ninos criancas enfant bambino kinder kinderen',
+  'shorts pantalon calcoes spodenki',
+  'kids infantil ninos criancas enfant bambino kinder kinderen dziecieca dzieciece',
   'set conjunto',
 ]) {
   const words = group.split(' ');
@@ -42,7 +42,7 @@ for (const group of [
 }
 
 // A shorts description can mention that the matching shirt is sold separately.
-for (const w of ['jersey', 'jerseys', 'camiseta', 'camisetas', 'camisa', 'camisas', 'maillot', 'maillots', 'maglia', 'maglie', 'trikot', 'trikots', 'voetbalshirt', 'voetbalshirts']) {
+for (const w of ['jersey', 'jerseys', 'camiseta', 'camisetas', 'camisa', 'camisas', 'maillot', 'maillots', 'maglia', 'maglie', 'trikot', 'trikots', 'voetbalshirt', 'voetbalshirts', 'koszulka', 'koszulki']) {
   synonyms.set(w, '{name attributes} : ("jersey"* OR "camiseta"* OR "camisa"*)');
 }
 

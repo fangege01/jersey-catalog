@@ -236,6 +236,29 @@ export async function localized(
     }
     const label = (v: string) => {
       if (Object.hasOwn(copy.labels, v)) return copy.labels[v];
+      if (code === 'pl') {
+        const count = /^(\d+) products?$/.exec(v);
+        if (count) {
+          const n = Number(count[1]);
+          const few = [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100);
+          return count[1] + (n === 1 ? ' produkt' : few ? ' produkty' : ' produktów');
+        }
+        if (v === 'No products match these filters.') return 'Brak produktów spełniających te kryteria.';
+        if (v === 'Previous' || v === 'Prev') return 'Wstecz';
+        if (v === 'Next') return 'Dalej';
+        if (v === 'Pagination') return 'Numeracja stron';
+        if (v === 'USD / pc') return 'USD / szt.';
+        const tier = /^(\d+(?:[–-]\d+|\+)?) pcs$/.exec(v);
+        if (tier) return tier[1] + ' szt.';
+        if (base !== '/search') return v;
+        const correction = /^No matches for “(.*)” — showing results for$/.exec(v);
+        if (correction) return 'Brak wyników dla „' + correction[1] + '”. Wyniki dla';
+        const result = /^(\d+) results? for “(.*)”$/.exec(v);
+        if (result) return 'Wyniki dla „' + result[2] + '”: ' + result[1];
+        const empty = /^No products match “(.*)”\. Try a different word\.$/.exec(v);
+        if (empty) return 'Brak produktów dla „' + empty[1] + '”. Spróbuj innego słowa.';
+        return v;
+      }
       if (code === 'de' || code === 'nl') {
         const de = code === 'de';
         const count = /^(\d+) products?$/.exec(v);

@@ -23,6 +23,7 @@ for (const file of [
   '0072_locale_executor',
   '0073_locale_memory',
   '0074_catalog_terms',
+  '0075_polish',
 ])
   sql.exec(readFileSync('migrations/' + file + '.sql', 'utf8'));
 const db = {
@@ -140,7 +141,7 @@ for (let i = 0; i < 3; i++)
     .run('c' + i, 'group-' + i, 'Group ' + i);
 sql.exec("INSERT INTO pages VALUES('custom','custom','Custom',1,'Text')");
 for (const path of fixed) await requestTranslation(db, 'page', path, langs);
-const total = (14 + fixed.length) * 7;
+const total = (14 + fixed.length) * langs.length;
 for (let i = 0; i < total; i++) assert.equal(await work(), 'review');
 assert.equal(calls, total);
 assert.equal(n("SELECT count(*) FROM locale_publications WHERE status='published'"), 0);
@@ -470,7 +471,7 @@ await Promise.all([schedule(db, parallel, sample, now), schedule(db, parallel, s
 assert.equal(requests, 12);
 assert.equal(peak, 3);
 await schedule(db, parallel, sample, now + 300);
-assert.equal(requests, 14);
+assert.equal(requests, 2 * langs.length);
 assert.equal(n('SELECT count(*) FROM locale_memory'), 0);
 assert.equal(n('SELECT sum(reused) FROM locale_usage'), 0);
 const source = await sample('/');
@@ -491,7 +492,7 @@ mode = 'rate';
 await schedule(db, parallel, sample, now + 600);
 assert.equal(n('SELECT cooldown FROM locale_policy'), now + 1500);
 await schedule(db, parallel, sample, now + 900);
-assert.equal(requests, 17);
+assert.equal(requests, 2 * langs.length + 3);
 assert.equal(n('SELECT running FROM locale_policy'), 0);
 console.log('Burst, review memory, circuit breaker and concurrent scheduler checks passed');
 
