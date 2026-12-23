@@ -603,3 +603,26 @@ assert.equal(await catalogRun(),'catalog-drained');
 assert.equal(requests,2);
 assert.equal(n("SELECT count(*) FROM storefront_translations WHERE public_id='prod_test3'"),0);
 console.log('Catalog manifest, lock, review-only, restart, billing and 500 limit passed');
+
+const { catalogField } = await import('../../src/features/i18n/catalogDrafts.ts');
+const inline = 'These stripes⟪inline⟫Argentina⟪inline⟫away';
+for (const broken of ['De Argentina⟪inline⟫⟪inline⟫azul','De⟪inline⟫camiseta Argentina⟪inline⟫azul'])
+  assert.throws(() => catalogField(inline,broken,'es',[1],{}), /placeholder/);
+const validInline = 'De⟪inline⟫Argentina⟪inline⟫azul';
+assert.equal(catalogField(inline,validInline,'es',[1],{}),validInline);
+assert.equal(catalogField('Windbreaker','Windbreaker','pt',[],{}),'Corta-vento');
+const url = 'https://www.fxfsource.com/products/windbreaker';
+assert.equal(catalogField(url,url,'pt',[],{}),url);
+sql.exec("DELETE FROM storefront_translations WHERE public_id LIKE 'cap%'; DELETE FROM locale_publications WHERE public_id LIKE 'cap%'; UPDATE locale_policy SET running=1,failures=0,cooldown=0");
+let tries=0;
+const badDraft={model,async run(system,fields){
+  const result=await provider.run(system,fields);
+  if(++tries>2)assert.match(system,/exact placeholder sequence/);
+  result.fields['0']+=' 999';
+  return result;
+}};
+assert.equal(await schedule(db,badDraft,sample,now+950,true,undefined,true),'catalog-drained');
+assert.equal(tries,4);
+assert.equal(n("SELECT count(*) FROM locale_publications WHERE status='failed' AND public_id='prod_test3'"),2);
+assert.equal(n("SELECT cooldown FROM locale_policy"),0);
+assert.equal(n("SELECT failures FROM locale_policy"),2);
