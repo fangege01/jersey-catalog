@@ -4,7 +4,9 @@ import pilot from './review63.json' with { type: 'json' };
 
 import frIt from './reviewFrIt.json' with { type: 'json' };
 
-const current: Record<string, string> = { ...pins, ...pilot, ...frIt };
+import deNl from './reviewDeNl.json' with { type: 'json' };
+
+const current: Record<string, string> = { ...pins, ...pilot, ...frIt, ...deNl };
 
 // An editorial snapshot pin is not approval. Review, revision and publication
 // switches remain mandatory. Replace the pin through review if the source changes.
