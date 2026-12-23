@@ -7,13 +7,13 @@ import type { SearchResult } from '../search/provider';
 const teams = new Map<string, string>();
 for (const group of [
   'france francia franca',
-  'germany alemania alemanha deutschland',
-  'brazil brasil',
-  'argentina',
-  'spain espana espanha',
-  'italy italia',
+  'germany alemania alemanha deutschland allemagne germania',
+  'brazil brasil bresil brasile',
+  'argentina argentine',
+  'spain espana espanha espagne spagna',
+  'italy italia italie',
   'portugal',
-  'england inglaterra',
+  'england inglaterra angleterre inghilterra',
   'netherlands holanda',
   'mexico',
 ]) {
@@ -24,17 +24,17 @@ for (const group of [
 
 const synonyms = new Map<string, string>();
 for (const group of [
-  'home local titular',
-  'away visitante reserva',
-  'goalkeeper portero goleiro',
-  'training entrenamiento treino',
-  'player jugador jogador',
-  'fan aficionado torcedor',
+  'home local titular domicile casa',
+  'away visitante reserva exterieur trasferta',
+  'goalkeeper portero goleiro gardien portiere',
+  'training entrenamiento treino entrainement allenamento',
+  'player jugador jogador joueur giocatore',
+  'fan aficionado torcedor supporter tifoso',
   'version versao',
   'sleeve manga',
   'long larga longa',
   'shorts pantalon calcoes',
-  'kids infantil ninos criancas',
+  'kids infantil ninos criancas enfant bambino',
   'set conjunto',
 ]) {
   const words = group.split(' ');
@@ -42,7 +42,7 @@ for (const group of [
 }
 
 // A shorts description can mention that the matching shirt is sold separately.
-for (const w of ['jersey', 'jerseys', 'camiseta', 'camisetas', 'camisa', 'camisas']) {
+for (const w of ['jersey', 'jerseys', 'camiseta', 'camisetas', 'camisa', 'camisas', 'maillot', 'maillots', 'maglia', 'maglie']) {
   synonyms.set(w, '{name attributes} : ("jersey"* OR "camiseta"* OR "camisa"*)');
 }
 
@@ -53,7 +53,7 @@ export function catalogMatch(query: string) {
       .replace(/\p{M}/gu, '')
       .toLowerCase()
       .match(/[\p{L}\p{N}]+/gu) ?? [];
-  const terms = words.filter((w) => !['de', 'del', 'da', 'do', 'la', 'el', 'para', 'dos', 'das'].includes(w));
+  const terms = words.filter((w) => !['de', 'del', 'da', 'do', 'la', 'el', 'para', 'dos', 'das', 'du', 'des', 'di', 'della', 'le', 'l', 'd'].includes(w));
   return [...new Set(terms.length ? terms : words)]
     .map((w) => teams.get(w) ?? synonyms.get(w) ?? '"' + w + '"*')
     .join(' AND ');

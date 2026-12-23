@@ -236,6 +236,26 @@ export async function localized(
     }
     const label = (v: string) => {
       if (Object.hasOwn(copy.labels, v)) return copy.labels[v];
+      if (code === 'fr' || code === 'it') {
+        const fr = code === 'fr';
+        const count = /^(\d+) products?$/.exec(v);
+        if (count) return count[1] + ' ' + (fr ? (count[1] === '1' ? 'produit' : 'produits') : (count[1] === '1' ? 'prodotto' : 'prodotti'));
+        if (v === 'No products match these filters.') return fr ? 'Aucun produit ne correspond à ces filtres.' : 'Nessun prodotto corrisponde a questi filtri.';
+        if (v === 'Previous' || v === 'Prev') return fr ? 'Précédent' : 'Precedente';
+        if (v === 'Next') return fr ? 'Suivant' : 'Successivo';
+        if (v === 'Pagination') return fr ? 'Pagination' : 'Paginazione';
+        if (v === 'USD / pc') return fr ? 'USD / pièce' : 'USD / pz';
+        const tier = /^(\d+(?:[–-]\d+|\+)?) pcs$/.exec(v);
+        if (tier) return tier[1] + (fr ? ' pièces' : ' pz');
+        if (base !== '/search') return v;
+        const correction = /^No matches for “(.*)” — showing results for$/.exec(v);
+        if (correction) return fr ? 'Aucun résultat pour « ' + correction[1] + ' » — résultats pour' : 'Nessun risultato per “' + correction[1] + '” — risultati per';
+        const result = /^(\d+) results? for “(.*)”$/.exec(v);
+        if (result) return result[1] + (fr ? (result[1] === '1' ? ' résultat pour « ' : ' résultats pour « ') : (result[1] === '1' ? ' risultato per “' : ' risultati per “')) + result[2] + (fr ? ' »' : '”');
+        const empty = /^No products match “(.*)”\. Try a different word\.$/.exec(v);
+        if (empty) return fr ? 'Aucun produit pour « ' + empty[1] + ' ». Essayez un autre mot.' : 'Nessun prodotto per “' + empty[1] + '”. Prova un’altra parola.';
+        return v;
+      }
       if (code !== 'es' && code !== 'pt') return v;
       const es = code === 'es';
       const count = /^(\d+) products?$/.exec(v);
