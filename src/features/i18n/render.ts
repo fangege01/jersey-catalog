@@ -236,6 +236,26 @@ export async function localized(
     }
     const label = (v: string) => {
       if (Object.hasOwn(copy.labels, v)) return copy.labels[v];
+      if (code === 'de' || code === 'nl') {
+        const de = code === 'de';
+        const count = /^(\d+) products?$/.exec(v);
+        if (count) return count[1] + (de ? (count[1] === '1' ? ' Produkt' : ' Produkte') : (count[1] === '1' ? ' product' : ' producten'));
+        if (v === 'No products match these filters.') return de ? 'Keine Produkte für diese Filter.' : 'Geen producten voor deze filters.';
+        if (v === 'Previous' || v === 'Prev') return de ? 'Zurück' : 'Vorige';
+        if (v === 'Next') return de ? 'Weiter' : 'Volgende';
+        if (v === 'Pagination') return de ? 'Seitennavigation' : 'Paginering';
+        if (v === 'USD / pc') return de ? 'USD / Stück' : 'USD / stuk';
+        const tier = /^(\d+(?:[–-]\d+|\+)?) pcs$/.exec(v);
+        if (tier) return tier[1] + (de ? ' Stück' : ' stuks');
+        if (base !== '/search') return v;
+        const correction = /^No matches for “(.*)” — showing results for$/.exec(v);
+        if (correction) return de ? 'Keine Treffer für „' + correction[1] + '“ — Ergebnisse für' : 'Geen resultaten voor ‘' + correction[1] + '’ — resultaten voor';
+        const result = /^(\d+) results? for “(.*)”$/.exec(v);
+        if (result) return result[1] + (de ? (result[1] === '1' ? ' Ergebnis für „' : ' Ergebnisse für „') : (result[1] === '1' ? ' resultaat voor ‘' : ' resultaten voor ‘')) + result[2] + (de ? '“' : '’');
+        const empty = /^No products match “(.*)”\. Try a different word\.$/.exec(v);
+        if (empty) return de ? 'Keine Produkte für „' + empty[1] + '“. Versuchen Sie ein anderes Suchwort.' : 'Geen producten voor ‘' + empty[1] + '’. Probeer een ander zoekwoord.';
+        return v;
+      }
       if (code === 'fr' || code === 'it') {
         const fr = code === 'fr';
         const count = /^(\d+) products?$/.exec(v);
