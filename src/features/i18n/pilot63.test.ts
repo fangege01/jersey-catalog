@@ -26,3 +26,17 @@ it('permits only the reviewed punctuation pair, never an altered price', () => {
     expect(review(s, code, {[key]:value + '!'})).toContain('facts');
   }
 });
+
+it('checks apostrophe twins once without dropping standalone entities or protected facts', () => {
+  const name = "2026 France Women's Blue Diagonal White Collar Home Jersey";
+  const encoded = name.replace("'", '&#39;');
+  const value = '2026 Camiseta femenina local de Francia azul con diagonales y cuello blanco';
+  const s = {title:name, meta:name, seo:name, message:name, segments:[encoded,name], links:[], missingAlt:false};
+  const labels = {[name]:value, [encoded]:value};
+  expect(review(s, 'es', labels)).toEqual([]);
+  expect(review(s, 'es', {...labels, [encoded]:value+'!'})).toContain('facts');
+  expect(review(s, 'es', {[name]:value+' $7', [encoded]:value+' $7'})).toContain('facts');
+  expect(review({...s,segments:[encoded,name,'Other '+name]}, 'es', {...labels,['Other '+name]:value})).toContain('duplicate');
+  const lone = {...s,title:encoded, meta:encoded, seo:encoded, message:encoded, segments:[encoded]};
+  expect(review(lone, 'es', labels)).toContain('facts');
+});
