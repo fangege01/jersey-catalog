@@ -90,7 +90,7 @@ export async function featuredProducts(db: D1Database): Promise<Product[]> {
             ORDER BY team COLLATE NOCASE LIMIT 1)
     FROM teams WHERE team IS NOT NULL LIMIT 8
   ), recent AS (
-    SELECT id, team FROM products WHERE active=1 ORDER BY created_at DESC LIMIT 8
+    SELECT id, team FROM products WHERE active=1 ORDER BY created_at DESC, id DESC LIMIT 8
   ), pool(team) AS (
     SELECT team COLLATE NOCASE FROM teams WHERE team IS NOT NULL
     UNION SELECT team FROM recent WHERE team > ''

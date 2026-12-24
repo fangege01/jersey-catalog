@@ -44,13 +44,15 @@ try {
   if (process.env.MINSHOP_THEME === 'teal' || !process.env.MINSHOP_THEME) {
     const fixtures = ['France', 'Brazil', 'Germany', 'Argentina', ...Array(9).fill('United'), 'Hidden'];
     await db.batch(fixtures.map((team, i) => db.prepare(
-      "INSERT INTO products(public_id,slug,name,team,price_cents,wholesale_prices,active) VALUES(?,?,?,?,1700,'[1500,1300,1200]',?)",
+      "INSERT INTO products(public_id,slug,name,team,price_cents,wholesale_prices,active,created_at) VALUES(?,?,?,?,1700,'[1500,1300,1200]',?,(SELECT MAX(created_at) FROM products))",
     ).bind('prod_test' + String(i).padStart(6, '0'), 'featured-' + i, team + ' Jersey ' + i, team, Number(team !== 'Hidden'))));
     const home = await (await read('/')).text();
     const links = [...home.matchAll(/href="\/products\/featured-(\d+)"/g)].map(m => Number(m[1]));
     assert.equal(new Set(links).size, 8);
     assert.equal(new Set(links.slice(0, 5).map(i => fixtures[i])).size, 5);
     assert.ok(!links.includes(13));
+    // Same-second imports must not let older rows displace the most recent fill-ins.
+    assert.deepEqual(links, [12, 3, 2, 1, 0, 4, 11, 10]);
     assert.ok(home.includes('$12.00') && home.includes('$17.00') && home.includes('200+ pcs'));
     await db.batch(fixtures.map((_, i) => db.prepare('DELETE FROM products WHERE slug=?').bind('featured-' + i)));
   }
