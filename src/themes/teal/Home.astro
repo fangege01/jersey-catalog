@@ -7,6 +7,23 @@ interface Props { model: CatalogPageModel; landing: NonNullable<CatalogPageModel
 const { model, landing } = Astro.props;
 const { copy, image, supply, metrics = [], whatsappHref: contact, bulkGuideHref } = landing;
 const faqs = landing.faqs ?? [];
+const splitAt = Math.ceil(faqs.length / 2);
+const faqColumns = [faqs.slice(0, splitAt), faqs.slice(splitAt)].filter(column => column.length);
+// Match the source question before localization, so reordering entries keeps their icons.
+const faqIcons: [RegExp, string][] = [
+  [/whatsapp|quote/i, 'M21 11a9 9 0 0 1-13 8l-5 2 1.7-5A9 9 0 1 1 21 11ZM8 10h8m-8 4h5'],
+  [/ship|delivery/i, 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18Z'],
+  [/mix/i, 'm12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5'],
+  [/sample/i, 'm3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10M8 5l9 4v4'],
+  [/size|fit\b/i, 'M3 7h18v10H3zM7 7v5m5-5v3m5-3v5'],
+  [/names|numbers|custom/i, 'm4 16 13-13 4 4-13 13-5 1zM14 6l4 4M12 21h9'],
+  [/fan|player/i, 'm8 3-6 4 2 5 3-1v10h10V11l3 1 2-5-6-4a4 4 0 0 1-8 0ZM10 10h4l-3 6'],
+  [/cost|pric/i, 'M3 3h9l9 9-9 9-9-9zM9 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0'],
+  [/minimum|wholesale/i, 'M3 13h8v8H3zM13 13h8v8h-8zM8 3h8v8H8zM12 3v3M7 13v3m10-3v3'],
+  [/single|just one/i, 'M5 8h14l1 13H4zM9 10V6a3 3 0 1 1 6 0v4'],
+];
+const faqIcon = (question: string) => faqIcons.find(([topic]) => topic.test(question))?.[1]
+  ?? 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M9 9a3 3 0 1 1 5 2.2Q12 12.5 12 14m0 3v.1';
 const zh = model.locale === 'zh-CN';
 const t = (en: string, cn: string) => zh ? cn : en;
 const accentSegments = copy.heroAccent.split(/\s*[·•]\s*/u);
@@ -204,7 +221,18 @@ const supplyIcons: Record<string, string> = {
   <div class="frame">
     <h2 id="home-faq-title">{copy.faqTitle}</h2>
     <div class="questions">
-      {faqs.map(({ question, answer }) => <details><summary>{question}</summary><p>{answer}</p></details>)}
+      {faqColumns.map(column => <div class="question-column">
+        {column.map(({ question, answer }) => <details>
+          <summary>
+            <span class="question-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+                stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" focusable="false"><path d={faqIcon(question)} /></svg>
+            </span>
+            <span>{question}</span>
+          </summary>
+          <p>{answer}</p>
+        </details>)}
+      </div>)}
     </div>
   </div>
 </section>}
@@ -438,9 +466,47 @@ const supplyIcons: Record<string, string> = {
   .steps > li { transition: none; }
   .steps > li:hover { transform: none; }
 }
-.questions{display:grid;gap:.55rem;margin-top:1.2rem;}
-.questions details{border:1px solid #dcebe9;border-radius:12px;padding:.9rem 1rem;}
-.questions summary{overflow-wrap:anywhere;font-weight:650;}.questions p{padding-top:.5rem;}
+#faq { background: linear-gradient(white, #f3faf8); }
+#home-faq-title { text-align: center; overflow-wrap: anywhere; }
+#home-faq-title::after {
+  content: ''; display: block; margin: 1rem auto 0; width: 3rem; height: 3px;
+  border-radius: 2px; background: var(--color-teal-main);
+}
+.questions, .question-column { display: grid; gap: .8rem; align-content: start; }
+.questions { margin: clamp(1.6rem, 3vw, 2.6rem) auto 0; max-width: 74rem; }
+.question-column:not(:has(details)) { display: none; }
+.questions details {
+  min-width: 0; background: white; border: 1px solid var(--color-line); border-radius: 16px;
+  box-shadow: 0 4px 16px #073f3606;
+}
+.questions summary {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  gap: 1rem; padding: .9rem 1.2rem; min-height: 5rem; list-style: none; cursor: pointer;
+  overflow-wrap: anywhere; font-weight: 700; line-height: 1.45; border-radius: inherit;
+}
+.questions summary::-webkit-details-marker { display: none; }
+.questions summary:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 3px; }
+.question-icon {
+  display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 12px;
+  background: #e7f6f1; color: var(--color-brand);
+}
+.questions summary::after {
+  content: ''; width: 1rem; height: 1rem; color: var(--color-brand);
+  background: linear-gradient(currentColor 0 0) center / 100% 2px no-repeat,
+              linear-gradient(currentColor 0 0) center / 2px 100% no-repeat;
+}
+.questions details[open] summary::after { background-size: 100% 2px, 0 0; }
+.questions details[open], .questions details:hover { border-color: #76bfb2; }
+.questions details[open] .question-icon { background: var(--color-brand); color: white; }
+.questions p { padding: 0 2rem 1.3rem 4.8rem; }
+@media (min-width: 56rem) {
+  .questions { grid-template-columns: repeat(auto-fit, minmax(45%, 1fr)); column-gap: 1.35rem; }
+}
+@media (max-width: 40rem) {
+  .questions summary { padding: .9rem; gap: .7rem; min-height: 4rem; font-size: .94rem; }
+  .question-icon { width: 2.15rem; height: 2.15rem; border-radius: 10px; }
+  .questions p { padding: 0 1rem 1rem; }
+}
 @media(max-width:62rem){.grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media (max-width: 47rem) {
   .frame { width: calc(100% - 2rem); }
