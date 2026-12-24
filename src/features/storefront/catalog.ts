@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import { listProducts, countProducts } from '../products/db';
+import { listProducts, countProducts, featuredProducts } from '../products/db';
 import { listPublicCategories, childrenOf, collectionPath } from '../categories/db';
 import { storefrontOrderByClause, parseStoreSortQuery, STORE_SORTS } from '../products/sort';
 import { MAX_PUBLIC_PAGE, PUBLIC_PRODUCT_PAGE_SIZE, paginate, queryHref, requestedPage } from '../../pagination';
@@ -139,7 +139,8 @@ export async function loadCatalogPage(
   const [total, categories, firstProducts] = await Promise.all([
     options.landing ? 0 : countProducts(db),
     options.publicCategories ?? listPublicCategories(db),
-    firstPage ? listProducts(db, pageSize, 0, order) : null,
+    options.landing && options.catalogOnly ? featuredProducts(db)
+      : firstPage ? listProducts(db, pageSize, 0, order) : null,
   ]);
   const { page, offset, totalPages } = paginate(
     options.searchParams,

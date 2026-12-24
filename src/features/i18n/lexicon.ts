@@ -101,10 +101,23 @@ const buyerQuote: Record<Target, string> = {
   ar: 'يرجى إرسال عرض سعر بالجملة لهذا المنتج.',
 };
 
+const shoppingLabels: Record<Target, string[]> = {
+  es: ['Desde', 'Minorista', 'Años de experiencia en fabricación', 'Producción anual', 'Pedidos entregados', 'Tasa de entregas puntuales'],
+  pt: ['A partir de', 'Varejo', 'Anos de experiência em fabricação', 'Produção anual', 'Pedidos entregues', 'Taxa de entregas no prazo'],
+  fr: ['Dès', 'Au détail', 'Années d’expérience en confection', 'Production annuelle', 'Commandes livrées', 'Taux de livraison à temps'],
+  it: ['Da', 'Al dettaglio', 'Anni di esperienza nella produzione', 'Produzione annua', 'Ordini consegnati', 'Percentuale di consegne puntuali'],
+  de: ['Ab', 'Einzelhandel', 'Jahre Erfahrung in der Herstellung', 'Jahresproduktion', 'Ausgelieferte Bestellungen', 'Anteil pünktlicher Lieferungen'],
+  nl: ['Vanaf', 'Particulier', 'Jaar productie-ervaring', 'Jaarproductie', 'Geleverde bestellingen', 'Percentage tijdige leveringen'],
+  pl: ['Od', 'Detal', 'Lata doświadczenia w produkcji', 'Roczna produkcja', 'Dostarczone zamówienia', 'Odsetek terminowych dostaw'],
+  ar: ['ابتداءً من', 'التجزئة', 'سنوات الخبرة في التصنيع', 'الإنتاج السنوي', 'الطلبات المسلّمة', 'نسبة التسليم في الموعد'],
+};
+
 export function dictionary(code: Target): Record<string, string> {
   const row = rows[code].split('|');
   const values = ui[code].split('|');
   return Object.fromEntries([
+    ...['From', 'Retail', 'Years of Manufacturing Experience', 'Annual Production', 'Orders Delivered', 'On-Time Delivery Rate']
+      .map((key, index) => [key, shoppingLabels[code][index]]),
     [
       'Selected football shirts, bringing together different teams and classic styles. Support personal consultation and bulk purchases, welcome to contact us for product details and offers.',
       footer[code],

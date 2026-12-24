@@ -28,12 +28,22 @@ const zh = model.locale === 'zh-CN';
 const t = (en: string, cn: string) => zh ? cn : en;
 const accentSegments = copy.heroAccent.split(/\s*[·•]\s*/u);
 const slides = landing.slides?.length ? landing.slides : [image];
+// Only polish the original labels. Respect subsequent custom copy and units.
+const metricLabels = new Map([
+  ['Year of Production of Clothing', 'Years of Manufacturing Experience'],
+  ['annual production', 'Annual Production'],
+  ['Order has been delivered.', 'Orders Delivered'],
+  ['Delivery on time.', 'On-Time Delivery Rate'],
+]);
 const shownMetrics = metrics.map(metric => {
   const decimals = metric.value.split('.')[1]?.length ?? 0;
   const displayValue = new Intl.NumberFormat(model.locale ?? 'en', {
     minimumFractionDigits: decimals, maximumFractionDigits: decimals,
   }).format(Number(metric.value));
-  return { ...metric, displayValue };
+  const label = metricLabels.get(metric.label) ?? metric.label;
+  const redundant = (label === 'Years of Manufacturing Experience' && metric.suffix === 'yrs')
+    || (label === 'Orders Delivered' && metric.suffix === 'orders');
+  return { ...metric, displayValue, label, suffix: redundant ? '' : metric.suffix };
 });
 const orderPaths = [
   { kind: 'retail', label: copy.retailLabel, title: copy.retailCardTitle, description: copy.retailText, button: copy.retailButton, href: t('/products', '/zh/products') },
@@ -278,9 +288,9 @@ const supplyIcons: Record<string, string> = {
 }
 .hero-stats li { min-width: 0; padding-inline: 14% 4%; border-left: 1px solid #c4dcd7; }
 .hero-stats li:first-child { border: none; padding-left: 0; }
-.hero-stat-label { color: #43605b; font-size: .82rem; }
+.hero-stat-label { display:block; margin-top:.32rem; color:#355a54; font-size:.82rem; font-weight:600; line-height:1.45; text-wrap:balance; overflow-wrap:anywhere; }
 .hero-stat-value { container-type: inline-size; display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem; color: #075e55; }
-.hero-stat-value strong { font-size: clamp(.875rem, min(19cqi, calc(100cqi / var(--number-width))), 1.95rem); font-weight: 800; letter-spacing: -.035em; line-height: 1.2; }
+.hero-stat-value strong { font-size: clamp(.875rem, min(19cqi, calc(100cqi / var(--number-width))), 2.15rem); font-weight: 800; letter-spacing: -.035em; line-height: 1.2; font-variant-numeric:tabular-nums; }
 .hero-visual {
   grid-area: 1 / 2; position: relative; align-self: stretch; margin-right: calc(min(44vw, 40rem) - 50vw);
   margin-left: -14%; min-width: 0;

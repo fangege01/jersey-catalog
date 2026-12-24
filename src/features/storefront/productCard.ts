@@ -77,7 +77,8 @@ export function buildProductCard(
   product: Product,
   options: ProductCardOptions,
 ): ProductCardModel {
-  const lowest = options.catalogOnly ? lowestWholesaleTier(wholesaleTiers(product.price_cents, product.wholesale_prices)) : null;
+  const tiers = options.catalogOnly ? wholesaleTiers(product.price_cents, product.wholesale_prices) : [];
+  const lowest = lowestWholesaleTier(tiers);
   const name = options.catalogOnly ? displayFxfBrand(product.name) : product.name;
   return {
     id: requirePublicId(product.public_id, product.id, 'product'),
@@ -87,6 +88,9 @@ export function buildProductCard(
     // The store's currency, not the row's: a product row can carry a legacy
     // currency, and the catalog has always displayed one consistent currency.
     formattedPrice: formatMoney(product.price_cents, options.currency),
+    ...(lowest && { isVolumeOffer: lowest.range !== tiers[0].range }),
+    ...(lowest && tiers[0]?.price && lowest.price < tiers[0].price
+      ? { retailAmount: formatMoneyAmount(tiers[0].price, product.currency) } : {}),
     ...(options.catalogOnly && { wholesalePrice: lowest
       ? { range: lowest.range, amount: formatMoneyAmount(lowest.price, product.currency), currency: product.currency.toUpperCase() }
       : null }),
