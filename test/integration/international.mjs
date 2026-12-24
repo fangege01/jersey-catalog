@@ -188,13 +188,21 @@ try {
         .bind(
           entity,
           id,
-          JSON.stringify({ seo: 'Camisetas', meta: 'Descripción', labels: { Home: 'Inicio' } }),
+          JSON.stringify({ seo: 'Camisetas', meta: 'Descripción', labels: { Home: 'Inicio', 'Frequently asked questions': 'Preguntas frecuentes',
+            'What should I include in a quote request?': '¿Qué información debo enviar?',
+            'Send the product link, sizes, quantity, and delivery destination.': 'Envía el enlace y las tallas.',
+            'Can I ask about customization?': '¿Puedo personalizar?' } }),
         ),
       db.prepare("INSERT INTO locale_publications VALUES ('es',?,?,?,'published')").bind(entity, id, path),
     ]);
     const page = await html('/es' + path);
     assert.ok(page.includes('Texto en español'), path);
     assert.ok(page.includes('lang="es"'));
+    if (path === '/') {
+      assert.match(page, /Preguntas frecuentes/);
+      assert.match(page, /Envía el enlace y las tallas/);
+      assert.doesNotMatch(page, /¿Puedo personalizar|How do I confirm shipping/);
+    }
     if (path === '/products') assert.ok(page.includes('Fixture es Black &amp; Purple'));
   }
   // Run rendered English HTML through workerd's actual text-node collector.

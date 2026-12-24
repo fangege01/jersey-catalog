@@ -1,0 +1,74 @@
+---
+import { faqIds, faqLimit } from './homeFaq';
+interface Props { draft: Record<string, string>; fieldClass: string }
+const { draft, fieldClass } = Astro.props;
+const ids = faqIds(draft);
+---
+<div data-faq-editor data-limit={faqLimit} class="space-y-3">
+  <input type="hidden" name="faqBaseline" value={ids.join(',')} />
+  <p class="text-sm text-muted">每组问题和回答一起排序。删除全部可隐藏此区块。修改后请点击「保存常见问题」。</p>
+  <div data-list class="space-y-3">
+    {[...ids, 'new'].map((id, i) => (
+      <fieldset data-row disabled={id === 'new'} hidden={id === 'new'} class="min-w-0 rounded-lg border border-line p-3">
+        <input type="hidden" name="faqId" value={id} />
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <strong data-number class="text-sm">问答 {i + 1}</strong>
+          <div class="flex gap-3 text-sm">
+            <button type="button" data-move="up" class="text-brand disabled:opacity-40">上移</button>
+            <button type="button" data-move="down" class="text-brand disabled:opacity-40">下移</button>
+            <button type="button" data-remove class="text-red-700">删除</button>
+          </div>
+        </div>
+        <label class="mt-2 block text-sm font-medium">问题
+          <input type="text" class={fieldClass} name="faqQuestion" value={draft['question' + id] ?? ''} maxlength="120" required />
+        </label>
+        <label class="mt-3 block text-sm font-medium">回答
+          <textarea name="faqAnswer" class={fieldClass} maxlength="600" required rows="3">{draft['answer' + id] ?? ''}</textarea>
+        </label>
+      </fieldset>
+    ))}
+  </div>
+  <div class="flex flex-wrap items-center gap-3">
+    <button type="button" data-add class="rounded-md border border-brand px-4 py-2 text-sm font-semibold text-brand disabled:opacity-50">＋ 新增问答</button>
+    <span role="status" class="text-sm text-muted">已有 {ids.length} 组</span>
+  </div>
+</div>
+<script>
+  for (const editor of document.querySelectorAll<HTMLElement>('[data-faq-editor]')) {
+    const list = editor.querySelector<HTMLElement>('[data-list]')!;
+    const template = list.querySelector<HTMLFieldSetElement>('[data-row][disabled]')!;
+    template.remove();
+    const add = editor.querySelector<HTMLButtonElement>('[data-add]')!;
+    const refresh = () => {
+      const rows = list.querySelectorAll<HTMLFieldSetElement>('[data-row]');
+      rows.forEach((row, index) => {
+        row.querySelector('[data-number]')!.textContent = '问答 ' + (index + 1);
+        row.querySelector<HTMLButtonElement>('[data-move="up"]')!.disabled = !index;
+        row.querySelector<HTMLButtonElement>('[data-move="down"]')!.disabled = index === rows.length - 1;
+      });
+      add.disabled = rows.length >= Number(editor.dataset.limit);
+      editor.querySelector('[role="status"]')!.textContent = '已有 ' + rows.length + ' 组' + (add.disabled ? '，已达上限' : '');
+    };
+    refresh();
+    add.addEventListener('click', () => {
+      const row = template.cloneNode(true) as HTMLFieldSetElement;
+      row.disabled = row.hidden = false;
+      list.appendChild(row);
+      refresh();
+      row.querySelector<HTMLInputElement>('[name="faqQuestion"]')!.focus();
+    });
+    list.addEventListener('click', event => {
+      const button = event.target instanceof Element && event.target.closest('button');
+      if (!button) return;
+      const row = button.closest('fieldset')!;
+      if (button.hasAttribute('data-remove')) {
+        if (confirm('删除这组问答？保存后生效。')) row.remove();
+      } else if (button.dataset.move === 'up' && row.previousElementSibling) {
+        list.insertBefore(row, row.previousElementSibling);
+      } else if (button.dataset.move === 'down' && row.nextElementSibling) {
+        list.insertBefore(row.nextElementSibling, row);
+      }
+      refresh();
+    });
+  }
+</script>

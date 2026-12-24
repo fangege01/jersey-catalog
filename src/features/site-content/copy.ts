@@ -348,6 +348,8 @@ export function readStoredSiteCopy(raw: string | undefined): Record<string, unkn
   return {};
 }
 
+import { faqFields, pruneFaq } from './homeFaq.ts';
+
 export function readSiteCopy<T extends SiteSection>(
   values: SiteContentSettings | undefined, section: T, locale: StoreLocale,
 ): SiteCopy<T> {
@@ -356,7 +358,7 @@ export function readSiteCopy<T extends SiteSection>(
     ? saved.aboutVersion === 1
     : typeof saved.step4Title === 'string' && saved.step4Title.trim() !== '';
   const hasOrderingPaths = typeof saved.optionsKicker === 'string' && saved.optionsKicker.trim() !== '';
-  return Object.fromEntries(Object.entries(siteSections[section].fields).map(([key, field]) => {
+  const result: Record<string, string> = Object.fromEntries(Object.entries(siteSections[section].fields).map(([key, field]) => {
     if ('optional' in field && field.optional && saved[key] === '') return [key, ''];
     const legacyKey = key === 'retailCardTitle' ? 'retailTitle' : key === 'wholesaleCardTitle' ? 'wholesaleTitle' : key;
     const value = saved[key] ?? saved[legacyKey];
@@ -376,7 +378,15 @@ export function readSiteCopy<T extends SiteSection>(
     return [key, typeof value === 'string' && value.trim() && value.length <= field.max &&
         (hasUpdatedField || !('legacyDefault' in field) || (value !== field.legacyDefault[locale] && (locale !== 'en' || !('olderEn' in field) || value !== field.olderEn)))
       ? value : locale === 'zh-CN' ? field.zh : field.en];
-  }).map(([key, value]) => [key, displayFxfBrand(value)])) as SiteCopy<T>;
+  }).map(([key, value]) => [key, displayFxfBrand(value)]));
+  if (section === 'home' && typeof saved.faqOrder === 'string') {
+    for (const [key, limit] of Object.entries(faqFields(saved))) {
+      const value = saved[key];
+      result[key] = typeof value === 'string' && value.length <= limit ? displayFxfBrand(value) : '';
+    }
+    return pruneFaq(result, saved.faqOrder) as SiteCopy<T>;
+  }
+  return result as SiteCopy<T>;
 }
 
 export function isInformationPath(path: string): boolean {

@@ -134,6 +134,7 @@ export interface StorefrontPaginationModel {
 export interface CatalogPageModel {
   landing?: {
     whatsappHref: string | null;
+    faqs?: { question: string; answer: string }[];
     bulkGuideHref?: string;
     copy: import('../site-content/copy').SiteCopy<'home'>;
     image: StorefrontImage;

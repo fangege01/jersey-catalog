@@ -111,6 +111,7 @@ export function inlineText(buffer: string, translated: string, followsTeam: bool
 }
 
 export interface Snapshot {
+  faq?: string[][];
   anchors?: Record<string, number[]>;
   groups?: { start: number; key: string }[];
   contexts?: Record<string, string>;
@@ -271,7 +272,15 @@ export async function snapshot(res: Response, linkOrigin?: string): Promise<Snap
   let teamLink = 0;
   const groups: NonNullable<Snapshot['groups']> = (result.groups = []);
   let block: { links: number[]; start: number; nodes: string[]; scope: string } | undefined;
+  let faqPart: string[] | undefined;
   await new HTMLRewriter()
+    .on('#home-faq-title, #faq details', {
+      element(el) {
+        faqPart = [];
+        (result.faq ??= []).push(faqPart);
+        el.onEndTag(() => { faqPart = undefined; });
+      },
+    })
     .on('p,.markdown-content li', {
       element(e) {
         if (skip || block || scope === 'header' || scope === 'footer' || scope === 'privacy') return;
@@ -390,6 +399,7 @@ export async function snapshot(res: Response, linkOrigin?: string): Promise<Snap
         if (t.lastInTextNode) {
           if (h1) result.title += buf;
           else if (buf.trim()) {
+            faqPart?.push(buf.trim());
             if (buf.includes(boundary)) throw Error('reserved marker');
             if (block) {
               if (teamLink) block.links.push(block.nodes.length);

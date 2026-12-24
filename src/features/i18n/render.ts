@@ -29,7 +29,7 @@ const xml = (body: string, tag: string) =>
 const missing = () => new Response('Not found', { status: 404 });
 // Cache only the parse plan for byte-identical public HTML in this isolate.
 // Translations, prices, availability and linked destinations are read on every request.
-type Layout = Pick<Awaited<ReturnType<typeof snapshot>>, 'links' | 'groups' | 'anchors'>;
+type Layout = Pick<Awaited<ReturnType<typeof snapshot>>, 'links' | 'groups' | 'anchors' | 'faq'>;
 const layouts = new Map<string, Layout>();
 async function layout(request: Request, source: Response, origin: string, base: string): Promise<Layout> {
   const headers = source.headers;
@@ -320,6 +320,17 @@ export async function localized(
       }
       return v;
     };
+    // Never mix an untranslated question or answer into a published locale.
+    if (base === '/' && page.faq) {
+      const [heading, ...rows] = page.faq;
+      const ready = (keys: string[]) => keys.every(k =>
+        Object.hasOwn(copy.labels, k) && typeof copy.labels[k] === 'string' && copy.labels[k].trim());
+      const visible = rows.map(keys => keys.length === 2 && ready(keys));
+      let index = 0;
+      if (!heading?.length || !ready(heading) || !visible.some(Boolean))
+        rw.on('#faq', { element(el) { el.remove(); } });
+      else rw.on('#faq details', { element(el) { if (!visible[index++]) el.remove(); } });
+    }
     rw.on('html', {
       element(el) {
         el.setAttribute('dir', dir).setAttribute('lang', languageTag(code));

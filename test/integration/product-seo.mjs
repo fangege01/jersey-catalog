@@ -43,6 +43,38 @@ try {
   const login = await post('/admin/login', new URLSearchParams({ password }));
   const cookie = login.headers.getSetCookie().find(value => value.startsWith('admin_session='))?.split(';')[0];
   assert.ok(cookie);
+  {
+    const url = '/admin/site-content?section=home';
+    const editor = await (await read(url, { cookie })).text();
+    assert.ok(editor.includes('新增问答') && editor.includes('询价时需要提供哪些资料'));
+    const submit = data => post(url, data, cookie);
+    const faqForm = (ids, baseline) => {
+      const data = new FormData();
+      for (const [name, value] of Object.entries({ _action: 'copy', group: 'faq-copy', faqTitle: 'Order questions', faqBaseline: baseline }))
+        data.set(name, value);
+      ids.forEach((id, i) => {
+        data.append('faqId', id);
+        data.append('faqQuestion', 'Question ' + (i + 1));
+        data.append('faqAnswer', 'Answer ' + (i + 1) + ' <script>test</script>');
+      });
+      return data;
+    };
+    assert.equal((await submit(faqForm(Array(10).fill('new'), '1,2,3'))).status, 303);
+    const html = await (await read('/')).text();
+    assert.ok(html.includes('Question 10') && html.includes('Answer 10 &lt;script'));
+    assert.ok((await (await read(url, { cookie })).text()).includes('Question 10'));
+    const order = '4,5,6,7,8,9,10,11,12,13';
+    const broken = faqForm(['4'], order);
+    broken.delete('faqAnswer');
+    assert.equal((await submit(broken)).status, 400);
+    assert.equal((await submit(faqForm(['13','4'], order))).status, 303);
+    const latest = JSON.parse(await db.prepare("SELECT value FROM settings WHERE key='site_content:home:en'").first('value'));
+    assert.equal(latest.faqOrder, '13,4');
+    assert.equal(latest.question5, undefined);
+    assert.equal((await submit(faqForm([], '13,4'))).status, 303);
+    assert.ok(!(await (await read('/')).text()).includes('id="home-faq-title"'));
+    await db.prepare("DELETE FROM settings WHERE key IN ('site_content:home:en','site_content:home:zh-CN','site_content_sync:home')").run();
+  }
   const saved = (response) => {
     assert.equal(response.status, 303);
     assert.equal(response.headers.get('location'), '/admin/products');
