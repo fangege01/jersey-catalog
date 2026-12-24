@@ -79,6 +79,7 @@ async function gate(context: APIContext, next: MiddlewareNext): Promise<Response
     !path.startsWith('/partials/');
   const protectedRoute = isProtected(path);
   let pageCredential: AdminCredential | undefined;
+  let degraded = false;
   if (isDocument) {
     // Storefront documents also need the header/footer menus. Both reads go in
     // ONE batch so /cart, /checkout, /account, /order, and /pay — which are never
@@ -106,6 +107,7 @@ async function gate(context: APIContext, next: MiddlewareNext): Promise<Response
         context.locals.settings = await getStoreSettings(env.DB);
       }
     } catch {
+      degraded = true;
       // A batch is all-or-nothing, so a missing `menu_items` table (pre-migration)
       // would take settings down with it — and losing settings silently
       // disables the first-run setup funnel below. Retry settings alone.
@@ -166,7 +168,13 @@ async function gate(context: APIContext, next: MiddlewareNext): Promise<Response
     }
   }
 
-  if (!protectedRoute) return next();
+  if (!protectedRoute) {
+    const response = await next();
+    if (!degraded || response.status !== 200) return response;
+    const headers = new Headers(response.headers);
+    headers.set('cache-control', 'private, no-store');
+    return new Response(response.body, { headers });
+  }
 
   // 1. Localhost dev has no Access edge — don't lock yourself out.
   if (import.meta.env.DEV) return next();

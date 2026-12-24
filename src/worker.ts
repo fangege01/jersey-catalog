@@ -1,3 +1,4 @@
+import { storefrontTemplate } from './features/cache/template';
 import { publicFailure } from './features/http/publicFailure';
 import { localized } from './features/i18n/render';
 import { publicPath, resolve } from './features/i18n/international';
@@ -171,7 +172,9 @@ const worker = {
         if (source.pathname==='/sitemap.xml') source.search='';
         if (source.pathname==='/sitemap.xml' && request.url!==source.href) return Response.redirect(source.href,301);
         return localized(request, env.DB, publicOrigin(source.origin,env.CANONICAL_ORIGIN),
-          req=>handle(req,bindings,context));
+          req => storefrontTemplate(req, (bindings as { CF_VERSION_METADATA?: { id: string } }).CF_VERSION_METADATA?.id,
+            () => handle(req, bindings, context), task => context.waitUntil(task),
+            typeof caches === 'undefined' ? undefined : caches.default));
       }
     }
     return target ? Response.redirect(target, 301) : handle(request, bindings, context);

@@ -86,17 +86,27 @@ export async function entries(db: D1Database, entity: string, id: string) {
       .all<Entry>()
   ).results;
 }
-export async function published(db: D1Database, path: string) {
+// Publication FK guarantees a translation exists. Only materialize the requested
+// copy; other languages need just their published path for alternate links.
+export async function renderLocales(db: D1Database, path: string, code: Code) {
   return (
     await db
       .prepare(
-        `SELECT p.locale,p.status,p.path,t.title,t.body,t.publication_json,t.revision,t.updated_at
-    FROM locale_publications p JOIN storefront_translations t USING(locale,entity,public_id)
-    JOIN languages l ON l.locale=p.locale AND l.is_enabled=1
-    WHERE p.path=? AND p.status='published'`,
+        `SELECT l.locale,p.path,t.title,t.body,t.publication_json,
+      CASE WHEN p.locale=?1 AND ?2 NOT IN ('/','/search') THEN (
+        SELECT h.publication_json FROM locale_publications hp
+        JOIN storefront_translations h USING(locale,entity,public_id)
+        WHERE hp.locale=?1 AND hp.path='/' AND hp.status='published'
+      ) END AS shared
+    FROM languages l
+    LEFT JOIN locale_publications p ON p.locale=l.locale AND p.path=?2 AND p.status='published'
+    LEFT JOIN storefront_translations t ON t.locale=CASE WHEN p.locale=?1 THEN p.locale END
+      AND t.entity=p.entity AND t.public_id=p.public_id
+    WHERE l.is_enabled=1`,
       )
-      .bind(path)
-      .all<Entry>()
+      .bind(code, path)
+      .all<{ locale: Code; path: string | null; title: string | null; body: string | null;
+        publication_json: string | null; shared: string | null }>()
   ).results.filter((r) => codes.includes(r.locale));
 }
 export const mapSize = 1000;
