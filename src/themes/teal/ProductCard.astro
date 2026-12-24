@@ -59,11 +59,15 @@ const symbol = offer && offer.currency === 'USD' ? '$' : '';
 .card-band{width:100%;display:flex;}
 .card-details{color:var(--color-brand);font-weight:650;}
 @media(max-width:47rem){
-  .card-content{padding:.65rem 0;gap:.55rem;}
-  .card-title{font-size:.875rem;}
-  .card-meta{align-items:flex-start;flex-direction:column;}
-  .card-price{font-size:1.16rem;}
-  .card-quantity{font-size:.72rem;padding:.25rem .4rem;}
-  .card-details{font-size:.75rem;}
+  .card-link>div:first-child{border-radius:.9rem;}
+  .card-content{padding:.7rem .1rem;gap:.5rem;}
+  .card-title{font-size:.875rem;line-height:1.4;min-height:2.8em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+  .card-link:focus-visible .card-title{-webkit-line-clamp:unset;}
+  .card-meta{align-items:flex-start;flex-direction:column;gap:.32rem;border:0;padding:0;}
+  .card-price{font-size:1.2rem;letter-spacing:-.025em;}
+  .card-quantity{font-size:.72rem;padding:.2rem .48rem;border-radius:.5rem;}
+  .card-details{display:none;}
+  .card-retail{font-size:.76rem;}
+  .card-quote{flex-wrap:wrap;}
 }
 </style>

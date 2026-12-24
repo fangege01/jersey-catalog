@@ -33,3 +33,18 @@ const t = (english: string, chinese: string) => display(locale, english, chinese
 <script>
   import './tracking.browser';
 </script>
+<style>
+  @media(max-width:40rem){
+    [data-consent-panel] {
+      inset-inline:.5rem;bottom:max(.5rem,env(safe-area-inset-bottom));padding:.75rem;
+      max-width:calc(100vw - 1rem);
+      margin-inline:auto;max-height:70dvh;overflow:auto;background:white;border-radius:1rem;
+      font-size:.8125rem;line-height:1.35;box-shadow:0 4px 28px #082f3026;
+    }
+    [data-consent-panel] h2{font-weight:750;}
+    [data-consent-panel] p{margin-top:.15rem;}
+    [data-consent-panel] div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.32rem;margin-top:.55rem;}
+    [data-consent-panel] button{padding:.35rem .2rem;min-height:44px;border-radius:.65rem;overflow-wrap:anywhere;font-size:.75rem;font-weight:650;line-height:1.25;text-wrap:balance;}
+    [data-consent-panel] button:not([data-consent=all]){background:#eff7f5;color:#11574f;}
+  }
+</style>
