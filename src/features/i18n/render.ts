@@ -10,7 +10,7 @@ import {
   mapSize,
   mapSlice,
   publicPath,
-  published,
+  renderLocales,
   resolve,
   type Code,
 } from './international';
@@ -33,7 +33,7 @@ type Layout = Pick<Awaited<ReturnType<typeof snapshot>>, 'links' | 'groups' | 'a
 const layouts = new Map<string, Layout>();
 async function layout(request: Request, source: Response, origin: string, base: string): Promise<Layout> {
   const headers = source.headers;
-  if (request.method !== 'GET' || !base.startsWith('/products/') || new URL(request.url).search ||
+  if (request.method !== 'GET' || base === '/search' || new URL(request.url).search ||
       request.headers.has('authorization') || request.headers.has('cookie') || headers.has('set-cookie') ||
       !/\bpublic\b/i.test(headers.get('cache-control') ?? '') ||
       /private|no-store/i.test(headers.get('cache-control') ?? ''))
@@ -46,8 +46,8 @@ async function layout(request: Request, source: Response, origin: string, base: 
   const key = origin + base + ':' + Array.from(new Uint8Array(digest)).join('.');
   const hit = layouts.get(key);
   if (hit) return hit;
-  const { links, groups, anchors } = await parse();
-  const plan = { links, groups, anchors };
+  const { links, groups, anchors, faq } = await parse();
+  const plan = { links, groups, anchors, faq };
   if (JSON.stringify(plan).length <= 32000) {
     if (layouts.size >= 32) layouts.delete(layouts.keys().next().value!);
     layouts.set(key, plan);
@@ -63,7 +63,9 @@ export async function localized(
   const url = new URL(request.url);
   const { code, base } = resolve(url.pathname);
   const file = url.pathname.match(/^\/sitemap-([a-z]{2})-(\d+)\.xml$/);
-  const enabled = (
+  const pages = !file && url.pathname !== '/sitemap.xml' && publicPath(base)
+    ? await renderLocales(db, base, code) : null;
+  const enabled = pages ?? (
     await db.prepare('SELECT locale FROM languages WHERE is_enabled=1').all<{ locale: string }>()
   ).results;
   const active = codes.filter((c) => enabled.some((r) => r.locale === c));
@@ -111,13 +113,11 @@ export async function localized(
         'content-type': 'text/plain;charset=utf-8',
       },
     });
-  const [rows, shared] = await Promise.all([
-    published(db, base),
-    code !== 'en' && base !== '/' && base !== '/search' ? published(db, '/') : [],
-  ]);
-  // Shared UI dictionary belongs to the reviewed home translation.
-  const home = shared.find(r => r.locale === code);
-  const row = rows.find((r) => r.locale === code);
+  const rows = pages?.filter(r => r.path === base) ?? [];
+  const current = rows.find(r => r.locale === code);
+  const home = current?.shared ? { publication_json: current.shared } : undefined;
+  const row = current?.publication_json && current.title !== null && current.body !== null
+    ? { publication_json: current.publication_json, title: current.title, body: current.body } : null;
   const english = origin + base;
   const dir = code === 'ar' ? 'rtl' : 'ltr';
   if (code !== 'en' && !row)
