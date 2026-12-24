@@ -27,6 +27,11 @@ const isCatalog = (href: string) => href === '/products' && groups.length > 0;
         : <a href={link.href} aria-current={link.current ? 'page' : undefined} class="hover:text-brand">{link.text}</a>)}
     </nav>
     <div class="actions">
+      {links.length > 0 && <a class="quick-search" href={model.search.action} aria-label={zh ? '搜索' : 'Search'}>
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+          <circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/>
+        </svg>
+      </a>}
       {model.whatsappHref && <a class="contact" data-whatsapp-inquiry href={model.whatsappHref}>WhatsApp</a>}
       {model.cart.enabled && <StoreCartControl href={model.cart.href} />}
       {model.account.enabled && <StoreAccountControl href={model.account.href} />}
@@ -71,4 +76,23 @@ const isCatalog = (href: string) => href === '/products' && groups.length > 0;
 .mobile-nav nav a{display:flex;align-items:center;min-height:44px;padding:.65rem .7rem;border-radius:8px;}
 @media(max-width:76rem){.desktop-nav,.desktop-search{display:none;}.mobile-nav{display:block;}.actions{position:relative;}}
 @media(max-width:30rem){.shell{width:calc(100% - 1.25rem);min-height:62px;gap:.45rem;}.identity{font-size:.88rem;gap:.4rem;}.mark{font-size:1.3rem;}.actions .contact{font-size:.75rem;padding:.5rem .7rem;}.mobile-nav{order:-1;}.identity img{max-width:min(28vw,7rem);}}
+.quick-search{display:none;}
+@media(max-width:76rem){
+  .quick-search{display:grid;place-items:center;width:42px;height:44px;color:var(--color-ink);border-radius:12px;}
+  .quick-search:focus-visible,.quick-search:hover{background:#e8f6f2;color:var(--color-brand);}
+  .mobile-nav{position:static;}
+  .mobile-nav nav{inset-inline-end:0;max-height:calc(100dvh - 10rem);overflow:auto;}
+}
+@media(max-width:30rem){
+  .actions{gap:.25rem;}
+  .mobile-nav summary{font-size:0;display:flex;align-items:center;justify-content:center;width:40px;height:44px;}
+  .mobile-nav summary::before{content:"";width:18px;height:2px;border-radius:2px;background:currentColor;box-shadow:0 -6px,0 6px;}
+  .mobile-nav[open] summary{color:var(--color-brand);background:var(--color-surface);border-radius:12px;}
+  .actions .contact{min-height:42px;padding-inline:.6rem;}
+}
+@media(max-width:22rem){
+  .actions{gap:.125rem;}
+  .identity img{max-width:16vw;}
+  .actions .contact{padding-inline:.45rem;}
+}
 </style>

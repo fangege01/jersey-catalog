@@ -89,7 +89,7 @@ if (loaded.backfillRelated) {
 ---
 
 <Layout title={seo.title} description={seo.description ?? undefined} image={seo.imagePath} imageAlt={seo.imageAlt} ogTitle={seo.ogTitle} ogDescription={seo.ogDescription}
-  exactTitle exactDescription ogType="product" productLanguagePaths={paths}>
+  exactTitle exactDescription ogType="product" productLanguagePaths={paths} productQuote={purchase.inquiry?.href}>
   <div class="mx-auto w-full max-w-[75rem] px-4 pt-4 sm:px-6">
     <Breadcrumb links={crumbs} {locale} origin={publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN)} />
   </div>

@@ -37,6 +37,7 @@ interface Props {
   ogTitle?: string;
   ogDescription?: string;
   ogType?: 'website' | 'product';
+  productQuote?: string | null;
   exactDescription?: boolean;
   showNonIndexableDescription?: boolean;
   exactTitle?: boolean;
@@ -272,7 +273,7 @@ const shell = {
     )}
     <StoreFooter model={shell} />
     {contactCopy && features.catalogOnly && showLanguages && Astro.response.status === 200 && (
-      <FloatingContact copy={contactCopy} {locale} {whatsappHref} />
+      <FloatingContact copy={contactCopy} {locale} {whatsappHref} productQuote={Astro.props.productQuote} />
     )}
     <ContactPopup locale={locale} path={Astro.response.status === 200 ? Astro.url.pathname : ''} settings={Astro.locals.settings?.contactPopup} href={whatsappHref} />
     <Tracking locale={locale} path={Astro.response.status === 200 ? Astro.url.pathname : ''} pixelSettings={Astro.locals.settings?.adPixels} {footerPrivacyPreferences} />

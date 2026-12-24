@@ -2,17 +2,18 @@
 import type { SiteCopy } from './copy';
 import { localizedHref, type StoreLocale } from '../i18n/locale';
 
-interface Props { copy: SiteCopy<'contact'>; locale: StoreLocale; whatsappHref: string | null }
-const { copy, locale, whatsappHref } = Astro.props;
+interface Props { copy: SiteCopy<'contact'>; locale: StoreLocale; whatsappHref: string | null; productQuote?: string | null }
+const { copy, locale, whatsappHref, productQuote } = Astro.props;
 const button = 'group grid justify-items-center gap-1.5 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4';
 const circle = 'contact-icon grid size-11 place-items-center rounded-full text-white ring-2 ring-white/90 shadow-lg sm:size-14';
 const label = 'rounded-full border border-line bg-surface px-2 py-1 text-[0.65rem] leading-tight font-semibold text-ink shadow-sm sm:text-xs';
 ---
 <nav aria-label={locale === 'zh-CN' ? '快捷联系' : 'Contact shortcuts'} data-floating-contact
   class="fixed right-[max(.5rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 grid justify-items-center gap-2 sm:right-5 sm:gap-4">
-  {whatsappHref && <a href={whatsappHref} target="_blank" rel="noopener" data-whatsapp-inquiry class={button}>
+  {whatsappHref && <a href={productQuote || whatsappHref} target="_blank" rel="noopener" data-whatsapp-inquiry class={button} data-product-quote={productQuote ? '' : undefined}>
     <span class:list={[circle, 'pulse-whatsapp']} aria-hidden="true"></span>
     <span class={label}>{copy.floatingSupport}</span>
+    {productQuote && <span class="quote-label">{locale === 'zh-CN' ? '通过 WhatsApp 询价' : 'Get a quote on WhatsApp'}</span>}
   </a>}
   <a href={localizedHref('/contact#contact-inquiry', locale)} data-floating-inquiry class={button}>
     <span class:list={[circle, 'pulse-email bg-[#245da8] group-hover:bg-[#184781]']}>
@@ -25,6 +26,7 @@ const label = 'rounded-full border border-line bg-surface px-2 py-1 text-[0.65re
 </nav>
 
 <style>
+  .quote-label { display: none; }
   .contact-icon {
     position: relative;
     isolation: isolate;
@@ -83,5 +85,14 @@ const label = 'rounded-full border border-line bg-surface px-2 py-1 text-[0.65re
     }
     .contact-icon, .contact-icon svg { width: 1.15rem; height: 1.15rem; flex: none; }
     .contact-icon::before { display: none; }
+    :global(body:has([data-consent-panel]:not([hidden]))) [data-floating-contact]{visibility:hidden;}
+    [data-floating-contact] {box-shadow:0 -6px 24px #0738320c;}
+    [data-floating-contact] a {gap:.45rem;border-radius:.78rem;text-align:center;}
+    [data-product-quote] .quote-label {display:block;line-height:1.2;}
+    [data-product-quote] span:nth-child(2) {display:none;}
+    [data-product-quote] + [data-floating-inquiry] {flex:0 0 3rem;}
+    [data-product-quote] + [data-floating-inquiry] span:last-child {
+      position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+    }
   }
 </style>
