@@ -6,6 +6,26 @@ import { formatMoney, formatMoneyAmount } from '../../money';
 import { lowestWholesaleTier, wholesaleTiers } from '../products/wholesale';
 import type { ProductCardModel, StorefrontImage } from './models';
 import { displayFxfBrand } from '../site-content/brand';
+import cardVariants from './cardImages.json';
+
+// Static, content-addressed derivatives for known catalog covers only. Never
+// replace the canonical src, detail gallery, metadata or an existing CDN ladder.
+const covers = cardVariants as unknown as Record<string, [number, [number, string][]]>;
+
+function catalogCover(product: Product, name: string, options: ProductCardOptions): StorefrontImage {
+  const image = buildStorefrontImage(product.image_key, name, options);
+  const key = product.image_key;
+  if (!options.catalogOnly || !key || options.baseUrl || image.srcset || !Object.hasOwn(covers, key)) return image;
+  const [width, variants] = covers[key];
+  const candidates = variants.map(([w, hash]) => `/teal/responsive/cards/${hash}.webp ${w}w`);
+  if (variants.length === 1) candidates.push(`${image.src} ${width}w`);
+  const fallback = options.sizes || '(max-width: 48rem) 50vw, 320px';
+  return {
+    ...image,
+    srcset: candidates.join(', '),
+    sizes: image.priority ? fallback : 'auto, ' + fallback,
+  };
+}
 
 /**
  * Builders that turn authoritative product data into the presentation models
@@ -84,7 +104,7 @@ export function buildProductCard(
     id: requirePublicId(product.public_id, product.id, 'product'),
     name,
     href: `/products/${product.slug}`,
-    image: buildStorefrontImage(product.image_key, name, options),
+    image: catalogCover(product, name, options),
     // The store's currency, not the row's: a product row can carry a legacy
     // currency, and the catalog has always displayed one consistent currency.
     formattedPrice: formatMoney(product.price_cents, options.currency),

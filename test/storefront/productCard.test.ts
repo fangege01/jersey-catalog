@@ -4,9 +4,11 @@ import ProductCard from '#theme/ProductCard.astro';
 import AltProductCard from './fixtures/product-card/AltProductCard.astro';
 import {
   buildProductCard,
+  buildStorefrontImage,
   type ProductCardOptions,
 } from '../../src/features/storefront/productCard';
 import type { Product } from '../../src/features/products/db';
+import covers from '../../src/features/storefront/cardImages.json';
 
 const product = (overrides: Partial<Product> = {}): Product => ({
   id: 42,
@@ -44,6 +46,21 @@ const render = async (component: unknown, model: unknown) => {
 };
 
 describe('buildProductCard', () => {
+  it('keeps original URLs and scopes prepared sizes to the matching catalog cover', () => {
+    const key = Object.keys(covers)[0];
+    const options = { catalogOnly: true, sizes: '300px' };
+    const source = product({ image_key: key });
+    const { image } = cardFor(source, options);
+    expect(image.src).toBe('/images/' + key);
+    expect(image.srcset).toContain('/teal/responsive/cards/');
+    expect(image.sizes).toBe('auto, 300px');
+    expect(cardFor(source, { ...options, priority: true }).image.sizes).toBe('300px');
+    expect(cardFor(product({ image_key: key + '.new' }), options).image.srcset).toBeUndefined();
+    expect(buildStorefrontImage(key, source.name, { priority: true }).srcset).toBeUndefined();
+    expect(cardFor(source, { ...options, baseUrl: 'https://img.example.com', delivery: 'cloudflare' })
+      .image.srcset).toContain('/cdn-cgi/image/');
+  });
+
   it('only pairs a separate retail price with a cheaper volume tier', () => {
     const quote = (price_cents: number, wholesale_prices: string) =>
       cardFor(product({ price_cents, wholesale_prices }), { catalogOnly: true });
