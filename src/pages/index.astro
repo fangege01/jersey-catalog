@@ -4,6 +4,7 @@ import Layout from '../layouts/Layout.astro';
 import ProductList from '../features/products/ProductList.astro';
 import { resolveHomePath } from '../features/settings/home';
 import { localizedHref } from '../features/i18n/locale';
+import { faqIds } from '../features/site-content/homeFaq';
 import { readSiteCopy, siteImageKey } from '../features/site-content/copy';
 import Showcase from '../features/site-content/Showcase.astro';
 import Testimonials from '../features/testimonials/Testimonials.astro';
@@ -33,6 +34,9 @@ if (landing && hasLegacyCatalogQuery(searchParams)) {
 }
 const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, 'home', locale);
+const text: Record<string, string> = copy;
+const faqs = faqIds(text).map(id => ({ question: text['question' + id], answer: text['answer' + id] }))
+  .filter(row => row.question?.trim() && row.answer?.trim());
 const bulkGuideHref = locale === 'en' && procurementArticlesEnabled() ? procurementArticles.bulk.path : undefined;
 const imageKey = settings?.siteImages?.[siteImageKey('home')];
 const heroSizes = '(max-width: 47rem) 100vw, 60vw';
@@ -80,7 +84,7 @@ const supply = {
 
 <Layout title={landing ? copy.seoTitle : undefined} exactTitle={landing} description={landing ? copy.seoDescription : undefined}
   image={landing ? image.src : undefined} imageAlt={landing ? image.alt : undefined} hasInlineCases={landing}>
-  <ProductList landing={landing ? { copy, image, slides, supply, bulkGuideHref, whatsappHref: whatsappInquiryUrl(settings?.whatsappNumber) } : undefined}>
+  <ProductList landing={landing ? { copy, faqs, image, slides, supply, bulkGuideHref, whatsappHref: whatsappInquiryUrl(settings?.whatsappNumber) } : undefined}>
     <Fragment slot="homepage-cases">
       {landing && <>
         <Showcase section="cases" />

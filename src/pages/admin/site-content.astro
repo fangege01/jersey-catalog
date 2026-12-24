@@ -1,5 +1,7 @@
 ---
 import { env } from 'cloudflare:workers';
+import HomeFaqEditor from '../../features/site-content/HomeFaqEditor.astro';
+import { faqField, faqFields, parseFaq, pruneFaq } from '../../features/site-content/homeFaq';
 import FactoryAudienceEditor from '../../features/site-content/FactoryAudienceEditor.astro';
 import FactoryClosingEditor from '../../features/site-content/FactoryClosingEditor.astro';
 import FactoryGalleryEditor from '../../features/site-content/FactoryGalleryEditor.astro';
@@ -172,6 +174,7 @@ if (Astro.request.method === 'POST') {
       const group = (factory ? Object.values(factoryGroups) : pageGroups).find(item => item.id === selected && item.pattern);
       if (selected && !group) error = '无法识别要保存的区块。';
       if (group) savedAnchor = '#' + group.id;
+      const editingFaq = section === 'home' && selected === 'faq-copy' && form.has('faqBaseline');
       if (action === 'supply-services') savedAnchor = '#factory-services';
       let submittedFields = fields.filter(([name]) => !group || group.pattern?.test(name));
       if (action === 'supply-services') {
@@ -188,6 +191,9 @@ if (Astro.request.method === 'POST') {
       } else if (action === 'retry-english') {
         submittedFields = [];
       }
+      if (section === 'home' && selected === 'faq-copy' && !editingFaq && previous.faqOrder !== undefined)
+        error = '请刷新后使用新版常见问题编辑器。';
+      if (editingFaq) submittedFields = submittedFields.filter(([name]) => name === 'faqTitle');
       const values: Record<string, string> = {};
       for (const [name, field] of submittedFields) {
         const raw = form.get(name);
@@ -198,7 +204,16 @@ if (Astro.request.method === 'POST') {
         if (name === 'contactEmail' && value && !validContactEmail(value)) error ||= '请输入有效的联系邮箱。';
         values[name] = value.slice(0, field.max);
       }
-      draft = { ...previous, ...values };
+      let faqOrder: string | undefined;
+      if (editingFaq) {
+        const result = parseFaq(form, previous);
+        if (result.error) error ||= result.error;
+        else {
+          faqOrder = result.order;
+          Object.assign(values, result.fields);
+        }
+      }
+      draft = { ...previous, ...values, ...(faqOrder !== undefined && { faqOrder }) };
       const includesMetrics = action === 'copy' && priorMetrics && form.has('metricsBaseline');
       if (includesMetrics) metricsDraft = homeMetricsForm(form);
       if (!error) {
@@ -212,6 +227,10 @@ if (Astro.request.method === 'POST') {
         const storedEnglish = (await getSetting(env.DB, englishKey)) ?? undefined;
         const priorEnglish = readSiteCopy({ [englishKey]: storedEnglish }, section, 'en');
         const limits = Object.fromEntries(Object.entries(sectionInfo.fields).map(([name, field]) => [name, field.max]));
+        if (section === 'home') {
+          for (const name of Object.keys(limits)) if (faqField.test(name)) delete limits[name];
+          Object.assign(limits, faqFields(draft));
+        }
         const defaults: Record<string, string> = readSiteCopy(undefined, section, locale);
         const retry = (sync?.remaining ?? (about || factory ? [] : Object.keys(limits).filter(name => previous[name] !== defaults[name])))
           .filter(name => Object.hasOwn(limits, name) && !(section === 'home' && retiredOrderCardFields.test(name)));
@@ -219,12 +238,16 @@ if (Astro.request.method === 'POST') {
         const candidates = Object.fromEntries([...new Set([...(about || factory ? changed : Object.keys(values)), ...retry])]
           .map(name => [name, draft[name]]));
         const { fallback, pending } = prepareEnglishSave(candidates, { source: previous, english: priorEnglish }, retry);
+        // Never pair a changed question with an old answer while English sync is pending.
+        if (section === 'home') for (const name of Object.keys(pending)) {
+          if (faqField.test(name)) fallback[name] = '';
+        }
         const revision = about ? { aboutVersion: 1, aboutCardsVersion: 1 }
           : factory ? { supplyTeamVersion: '1', factoryContentVersion: 1, orderFlowVersion: 1 }
           : section === 'home' ? { supplyTeamVersion: '1' } : {};
         await saveSiteCopy(Astro.locals.cfContext, env.AI, env.DB, { source: key, english: englishKey, sync: syncKey },
-          { ...readStoredSiteCopy(current ?? undefined), ...draft, ...revision },
-          { ...readStoredSiteCopy(storedEnglish), ...priorEnglish, ...fallback, ...revision }, pending, limits,
+          pruneFaq({ ...readStoredSiteCopy(current ?? undefined), ...draft, ...revision }, faqOrder),
+          pruneFaq({ ...readStoredSiteCopy(storedEnglish), ...priorEnglish, ...fallback, ...revision }, faqOrder), pending, limits,
           action === 'stock-preparation' ? { key: stockPreparationKey, value: JSON.stringify(stockPreparation) } : metricsSetting);
         if (metrics && metricsSetting) {
           syncEnglishSetting(Astro.locals.cfContext, env.AI, env.DB, metrics.pending, metrics.limits,
@@ -499,12 +522,13 @@ const descriptions: Record<SiteSection, string> = {
           <input type="hidden" name="_action" value="copy" />
           <input type="hidden" name="group" value={at} />
           <div class="grid gap-4 sm:grid-cols-2">
-            {group.fields.map(([name, field]) => <label class:list={['block text-sm font-medium', (field.max > 160 || at === 'about-company-copy' && name === 'imageAlt') && 'sm:col-span-2']}>{field.label}
+            {group.fields.filter(([name]) => at !== 'faq-copy' || name === 'faqTitle').map(([name, field]) => <label class:list={['block text-sm font-medium', (field.max > 160 || at === 'about-company-copy' && name === 'imageAlt') && 'sm:col-span-2']}>{field.label}
               {field.max > 160 && name !== 'contactEmail' ? <textarea rows={at === 'about-company-copy' && name === 'body' ? 7 : 3} class={fieldClass} name={name} maxlength={field.max} required={!('optional' in field && field.optional)}>{draft[name]}</textarea> :
                 <input type={name === 'contactEmail' ? 'email' : 'text'} class={fieldClass} name={name} value={draft[name]} maxlength={field.max}
                   required={!('optional' in field && field.optional)} />}
             </label>)}
           </div>
+          {at === 'faq-copy' && <HomeFaqEditor {draft} {fieldClass} />}
           {group.id === 'hero-copy' && metricsDraft && <section id="home-metrics" class="scroll-mt-4 space-y-4 border-t border-line pt-4">
             <input type="hidden" name="metricsBaseline" value={metricsBaseline} />
             <div class="flex flex-wrap items-center justify-between gap-2">
