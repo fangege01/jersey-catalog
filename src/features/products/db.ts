@@ -76,6 +76,40 @@ export async function listProducts(
   return results ?? [];
 }
 
+// Homepage only. Seek to the next distinct team instead of ranking the entire
+// catalog. Include newly added teams even beyond the alphabetical sample.
+// Pick one per team, then a contrasting older listing, then fill from recent
+// products (including uncategorized ones). Fetch full rows only for the cards.
+export async function featuredProducts(db: D1Database): Promise<Product[]> {
+  const { results } = await db.prepare(`
+  WITH RECURSIVE teams(team) AS (
+    SELECT (SELECT team FROM products INDEXED BY idx_catalog_team WHERE active=1 AND team COLLATE NOCASE > ''
+            ORDER BY team COLLATE NOCASE LIMIT 1)
+    UNION ALL
+    SELECT (SELECT team FROM products INDEXED BY idx_catalog_team WHERE active=1 AND team COLLATE NOCASE > teams.team
+            ORDER BY team COLLATE NOCASE LIMIT 1)
+    FROM teams WHERE team IS NOT NULL LIMIT 8
+  ), recent AS (
+    SELECT id, team FROM products WHERE active=1 ORDER BY created_at DESC LIMIT 8
+  ), pool(team) AS (
+    SELECT team COLLATE NOCASE FROM teams WHERE team IS NOT NULL
+    UNION SELECT team FROM recent WHERE team > ''
+  ), picks(id, priority) AS (
+    SELECT (SELECT id FROM products INDEXED BY idx_catalog_team WHERE active=1 AND team COLLATE NOCASE = pool.team
+            ORDER BY id DESC LIMIT 1), 0 FROM pool
+    UNION ALL
+    SELECT (SELECT id FROM products INDEXED BY idx_catalog_team WHERE active=1 AND team COLLATE NOCASE = pool.team
+            ORDER BY id ASC LIMIT 1), 1 FROM pool
+    UNION ALL
+    SELECT id, 2 FROM recent
+  )
+  SELECT p.* FROM (SELECT id, min(priority) AS priority FROM picks GROUP BY id) AS picked
+  JOIN products p ON p.id=picked.id
+  ORDER BY picked.priority, p.created_at DESC, p.id DESC LIMIT 8
+  `).all<Product>();
+  return results ?? [];
+}
+
 /** Total active products (for pagination). */
 export async function countProducts(db: D1Database): Promise<number> {
   const row = await db

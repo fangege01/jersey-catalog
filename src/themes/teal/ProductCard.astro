@@ -4,6 +4,9 @@ import StoreImage from '../../features/storefront/controls/StoreImage.astro';
 interface Props { card: ProductCardModel; index?: number; headingLevel?: 'h2' | 'h3'; locale?: 'en' | 'zh-CN'; }
 const { card, headingLevel: Heading = 'h2', locale } = Astro.props;
 const zh = locale === 'zh-CN';
+const offer = card.wholesalePrice;
+const volume = card.isVolumeOffer;
+const symbol = offer && offer.currency === 'USD' ? '$' : '';
 ---
 <li class="card group">
   <a href={card.href} class="card-link">
@@ -14,10 +17,21 @@ const zh = locale === 'zh-CN';
     <div class="card-content">
       <Heading class="card-title">{card.name}</Heading>
       <div class="card-meta">
-        {card.wholesalePrice ? <div class="card-quote">
-          <span class="card-price tabular-nums text-brand">{card.wholesalePrice.amount} <span class="card-unit">{card.wholesalePrice.currency} / {zh ? '件' : 'pc'}</span></span>
-          <span class="card-quantity text-muted">{card.wholesalePrice.range} {zh ? '件' : 'pcs'}</span>
-        </div> : <span class="card-price tabular-nums text-brand">
+        {offer ? <>
+          <div class="card-quote">
+            {volume && <span class="card-prefix">{zh ? '低至' : 'From'}</span>}
+            <span class="card-price tabular-nums text-brand">{symbol}{offer.amount}</span>
+            <span class="card-unit">{offer.currency} / {zh ? '件' : 'pc'}</span>
+          </div>
+          <div class="card-band"><span class="card-quantity">
+            <span>{volume ? (zh ? '批发' : 'Wholesale') : (zh ? '零售' : 'Retail')}</span>
+            <span>{offer.range} {zh ? '件' : 'pcs'}</span>
+          </span></div>
+          {card.retailAmount && <span class="card-retail">
+            <span>{zh ? '零售' : 'Retail'}</span>
+            <strong class="tabular-nums">{symbol}{card.retailAmount}{!symbol && ' ' + offer.currency}</strong>
+          </span>}
+        </> : <span class="card-price tabular-nums text-brand">
           {card.wholesalePrice === null ? (zh ? '询价' : 'On request') : card.formattedPrice}
         </span>}
         <span class="card-details text-muted">{zh ? '查看详情' : 'View details'} <span aria-hidden="true">→</span></span>
@@ -32,17 +46,24 @@ const zh = locale === 'zh-CN';
 .card-link{display:flex;flex-direction:column;height:100%;}
 .card-content{display:flex;flex:1;flex-direction:column;gap:.75rem;padding:.85rem 0;}
 .card-title{font-size:1rem;letter-spacing:-.015em;font-weight:750;line-height:1.38;overflow-wrap:anywhere;}
-.card-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.25rem .55rem;margin-top:auto;}
-.card-quote{display:flex;flex-wrap:wrap;align-items:baseline;gap:.12rem .45rem;min-width:0;}
-.card-price{font-size:1rem;font-weight:700;line-height:1.25;}
-.card-unit,.card-quantity{font-size:.75rem;line-height:1.35;}
-.card-unit,.card-quantity{white-space:nowrap;}
-.card-details{font-size:.8125rem;line-height:1.35;}
+.card-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.48rem .5rem;margin-top:auto;border-top:1px solid var(--color-line);padding-top:.72rem;}
+.card-quote,.card-retail{display:flex;flex-wrap:wrap;align-items:baseline;gap:.1rem .32rem;}
+.card-quote{width:100%;}
+.card-price{font-size:1.35rem;font-weight:800;letter-spacing:-.035em;line-height:1.2;}
+.card-prefix,.card-unit,.card-retail,.card-quantity,.card-details{font-size:.79rem;line-height:1.4;overflow-wrap:anywhere;}
+.card-prefix,.card-retail{color:var(--color-muted);}
+.card-retail strong{color:var(--color-ink);font-weight:700;}
+.card-unit{font-size:.72rem;color:var(--color-muted);white-space:nowrap;}
+.card-quantity{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .4rem;margin-inline-end:auto;max-width:100%;background:#e8f6f2;border-radius:.45rem;padding:.23rem .52rem;font-weight:700;color:#086356;}
+.card-quantity span+span{border-inline-start:1px solid #a3d4c7;padding-inline-start:.4rem;white-space:nowrap;}
+.card-band{width:100%;display:flex;}
+.card-details{color:var(--color-brand);font-weight:650;}
 @media(max-width:47rem){
   .card-content{padding:.65rem 0;gap:.55rem;}
   .card-title{font-size:.875rem;}
   .card-meta{align-items:flex-start;flex-direction:column;}
-  .card-price{font-size:.9375rem;}
+  .card-price{font-size:1.16rem;}
+  .card-quantity{font-size:.72rem;padding:.25rem .4rem;}
   .card-details{font-size:.75rem;}
 }
 </style>

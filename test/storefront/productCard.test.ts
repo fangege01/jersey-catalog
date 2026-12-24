@@ -44,6 +44,18 @@ const render = async (component: unknown, model: unknown) => {
 };
 
 describe('buildProductCard', () => {
+  it('only pairs a separate retail price with a cheaper volume tier', () => {
+    const quote = (price_cents: number, wholesale_prices: string) =>
+      cardFor(product({ price_cents, wholesale_prices }), { catalogOnly: true });
+    expect(quote(1700, '[1500,1300,1200]')).toMatchObject({
+      retailAmount: '17.00', wholesalePrice: { amount: '12.00', range: '200+' },
+    });
+    expect(quote(1700, '[1700,1800,null]').retailAmount).toBeUndefined();
+    expect(quote(0, '[1500,1300,1200]').retailAmount).toBeUndefined();
+    expect(quote(0, '[]').wholesalePrice).toBeNull();
+    expect(quote(1700, 'invalid').retailAmount).toBeUndefined();
+  });
+
   it('pairs each catalog quote with the quantity band that actually offers it', () => {
     const wholesale = product({ price_cents: 1400, wholesale_prices: '[1200,900,null]' });
     const options = { catalogOnly: true };

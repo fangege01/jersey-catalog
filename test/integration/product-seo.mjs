@@ -41,6 +41,19 @@ try {
     redirect: 'manual', method: 'POST', body, headers: { origin, ...(cookie && { cookie }) },
   });
   const login = await post('/admin/login', new URLSearchParams({ password }));
+  if (process.env.MINSHOP_THEME === 'teal' || !process.env.MINSHOP_THEME) {
+    const fixtures = ['France', 'Brazil', 'Germany', 'Argentina', ...Array(9).fill('United'), 'Hidden'];
+    await db.batch(fixtures.map((team, i) => db.prepare(
+      "INSERT INTO products(public_id,slug,name,team,price_cents,wholesale_prices,active) VALUES(?,?,?,?,1700,'[1500,1300,1200]',?)",
+    ).bind('prod_test' + String(i).padStart(6, '0'), 'featured-' + i, team + ' Jersey ' + i, team, Number(team !== 'Hidden'))));
+    const home = await (await read('/')).text();
+    const links = [...home.matchAll(/href="\/products\/featured-(\d+)"/g)].map(m => Number(m[1]));
+    assert.equal(new Set(links).size, 8);
+    assert.equal(new Set(links.slice(0, 5).map(i => fixtures[i])).size, 5);
+    assert.ok(!links.includes(13));
+    assert.ok(home.includes('$12.00') && home.includes('$17.00') && home.includes('200+ pcs'));
+    await db.batch(fixtures.map((_, i) => db.prepare('DELETE FROM products WHERE slug=?').bind('featured-' + i)));
+  }
   const cookie = login.headers.getSetCookie().find(value => value.startsWith('admin_session='))?.split(';')[0];
   assert.ok(cookie);
   {

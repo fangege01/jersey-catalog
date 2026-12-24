@@ -52,6 +52,9 @@ export interface ProductCardModel {
   formattedPrice: string;
   /** Lowest quoted rate and its exact quantity band. Null means quote on request. */
   wholesalePrice?: { range: string; amount: string; currency: string } | null;
+  /** Unit price for 1–9 pieces, only alongside a distinct volume offer. */
+  retailAmount?: string;
+  isVolumeOffer?: boolean;
   /** Availability as a boolean, deliberately not a quantity: exact stock counts
    *  stay private, and bucket-level changes avoid cache invalidation. */
   inStock: boolean;
