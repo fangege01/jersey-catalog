@@ -33,7 +33,7 @@ const linkClass = 'text-teal-100 underline-offset-4 hover:text-white hover:under
         <h2 id="footer-quick-links" class="text-base font-bold">{model.footerTitles?.quick ?? (zh ? '快速链接' : 'Quick Links')}</h2>
         <ul class="mt-4 space-y-3 text-sm">
           {quickLinks.map(link => <li><a class={linkClass} href={link.href}>{link.text}</a></li>)}
-          {model.footerPrivacyPreferences && <li><button type="button" data-consent-open hidden class={linkClass}>
+          {model.footerPrivacyPreferences && <li><button type="button" data-consent-open hidden class:list={[linkClass, 'max-w-full text-start hyphens-auto wrap-anywhere']}>
             {zh ? '隐私偏好' : 'Privacy preferences'}
           </button></li>}
         </ul>
