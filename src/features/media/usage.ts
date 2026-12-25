@@ -31,6 +31,23 @@ export function isUnused(usage: MediaUsage): boolean {
     && !usage.categories?.length && !usage.otherSiteImageKeys?.length && !usage.aliases?.length;
 }
 
+// Drive the join from translations once, never from (48 keys × every product).
+// The prefix test runs before the key loop. A legacy key on the requested
+// page disables the shortcut, preserving literal substring matching for it.
+function translatedUsage(entity: 'product' | 'page') {
+  const product = entity === 'product';
+  return `SELECT m.id, p.id, p.public_id, ${product ? "p.name, '商品文案'" : 'p.title'}
+    FROM storefront_translations t
+    CROSS JOIN media m
+    JOIN ${product ? 'products' : 'pages'} p ON p.public_id = t.public_id
+   WHERE t.entity = '${entity}'
+     AND (instr(t.body, 'media/') > 0 OR instr(t.publication_json, 'media/') > 0
+          OR EXISTS (SELECT 1 FROM media legacy WHERE legacy.id IN (%IDS%)
+                     AND substr(legacy.image_key, 1, 6) <> 'media/'))
+     AND m.id IN (%IDS%)
+     AND (instr(t.body, m.image_key) > 0 OR instr(t.publication_json, m.image_key) > 0)`;
+}
+
 /**
  * Product usage reads BOTH sources the delete guard checks: the gallery and the
  * denormalized `products.image_key`. Reading only `product_images` would report
@@ -55,12 +72,10 @@ const PRODUCT_USAGE_SQL = `
    SELECT m.id, p.id, p.public_id, p.name, '商品文案'
     FROM media m CROSS JOIN products p
    WHERE m.id IN (%IDS%) AND (
-     instr(p.description, m.image_key) > 0 OR instr(p.detail_sections, m.image_key) > 0 OR EXISTS (
-       SELECT 1 FROM storefront_translations t
-       WHERE t.entity = 'product' AND t.public_id = p.public_id
-         AND (instr(t.body, m.image_key) > 0 OR instr(t.publication_json, m.image_key) > 0)
-     )
+     instr(p.description, m.image_key) > 0 OR instr(p.detail_sections, m.image_key) > 0
    )
+   UNION
+   ${translatedUsage('product')}
    ORDER BY product_name`;
 
 const PAGE_USAGE_SQL = `
@@ -73,10 +88,7 @@ const PAGE_USAGE_SQL = `
     FROM media m CROSS JOIN pages pg
    WHERE m.id IN (%IDS%) AND instr(pg.body_markdown,m.image_key)>0
   UNION
-   SELECT m.id, p.id, p.public_id, p.title
-    FROM media m CROSS JOIN storefront_translations t JOIN pages p ON p.public_id = t.public_id
-   WHERE m.id IN (%IDS%) AND t.entity = 'page'
-     AND (instr(t.body, m.image_key) > 0 OR instr(t.publication_json, m.image_key) > 0)
+   ${translatedUsage('page')}
    ORDER BY page_title`;
 
 /**

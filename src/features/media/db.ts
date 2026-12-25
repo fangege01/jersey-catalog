@@ -45,7 +45,10 @@ function mediaFilter(category: string | null | undefined, filters: MediaFilters 
   if (filters.mime === 'unknown') conditions.push("COALESCE(mime_type,'')=''");
   else if (filters.mime) { conditions.push('mime_type=?'); values.push(filters.mime); }
   if (filters.recent) conditions.push("created_at >= datetime('now','-30 days')");
-  if (filters.usage) conditions.push(filters.usage === 'unused' ? UNREFERENCED_MEDIA : `NOT (${UNREFERENCED_MEDIA})`);
+  if (filters.usage) {
+    const unused = unreferencedMedia(true);
+    conditions.push(filters.usage === 'unused' ? unused : `NOT (${unused})`);
+  }
   return { where: conditions.length ? 'WHERE ' + conditions.join(' AND ') : '', values };
 }
 
@@ -158,27 +161,40 @@ export async function createMediaRecord(
  * Returns the deleted key, or null when the row was referenced or already gone —
  * the caller resolves which for the error message.
  */
-export const UNREFERENCED_MEDIA = `NOT EXISTS (
-            SELECT 1 FROM product_images WHERE product_images.image_key = media.image_key
-          )
-          AND NOT EXISTS (
-            SELECT 1 FROM products WHERE products.image_key = media.image_key
-          )
+export const UNREFERENCED_MEDIA = unreferencedMedia(false);
+
+// Only list/count may preselect text containing the library prefix. Materialize
+// once per statement; legacy keys and all destructive operations use full text.
+function unreferencedMedia(filter: boolean) {
+  const check = (table: string, fields: string[], predicate: string) => {
+    const full = `NOT EXISTS (SELECT 1 FROM ${table} t WHERE ${predicate})`;
+    if (!filter) return full;
+    const prefix = fields.map(field => `instr(${field}, 'media/') > 0`).join(' OR ');
+    return `CASE WHEN substr(media.image_key,1,6) = 'media/' THEN NOT EXISTS (
+      WITH candidates AS MATERIALIZED (
+        SELECT ${table === 'storefront_translations' ? 'entity, public_id, ' : ''}${fields.join(', ')}
+        FROM ${table} WHERE ${prefix}
+      )
+      SELECT 1 FROM candidates t WHERE ${predicate}
+    ) ELSE ${full} END`;
+  };
+  const unlinked = (table: 'products' | 'product_images') => filter
+    ? `media.image_key NOT IN (SELECT image_key FROM ${table} WHERE image_key IS NOT NULL)`
+    : `NOT EXISTS (SELECT 1 FROM ${table} WHERE ${table}.image_key = media.image_key)`;
+  return `${unlinked('product_images')}
+          AND ${unlinked('products')}
           AND NOT EXISTS (
             SELECT 1 FROM page_media WHERE page_media.media_id = media.id
           )
-          AND NOT EXISTS (
-            SELECT 1 FROM storefront_translations t
-            WHERE (instr(t.body, media.image_key) > 0 OR instr(t.publication_json, media.image_key) > 0)
+          AND ${check('storefront_translations', ['body','publication_json'],
+            `(instr(t.body, media.image_key) > 0 OR instr(t.publication_json, media.image_key) > 0)
               AND (
                 (t.entity = 'page' AND EXISTS (SELECT 1 FROM pages p WHERE p.public_id = t.public_id))
                 OR (t.entity = 'product' AND EXISTS (SELECT 1 FROM products p WHERE p.public_id = t.public_id))
-              )
-          )
-          AND NOT EXISTS (
-            SELECT 1 FROM products p WHERE instr(p.description, media.image_key) > 0 OR instr(p.detail_sections, media.image_key) > 0
-          )
-          AND NOT EXISTS (SELECT 1 FROM pages p WHERE instr(p.body_markdown, media.image_key) > 0)
+              )`)}
+          AND ${check('products', ['description','detail_sections'],
+            'instr(t.description, media.image_key) > 0 OR instr(t.detail_sections, media.image_key) > 0')}
+          AND ${check('pages', ['body_markdown'], 'instr(t.body_markdown, media.image_key) > 0')}
           AND NOT EXISTS (SELECT 1 FROM product_image_url_aliases a WHERE a.image_key=media.image_key)
           AND NOT EXISTS (SELECT 1 FROM storefront_showcase_items WHERE image_id = media.id)
           AND NOT EXISTS (SELECT 1 FROM factory_gallery_items WHERE image_id = media.id)
@@ -192,6 +208,7 @@ export const UNREFERENCED_MEDIA = `NOT EXISTS (
              WHERE (settings.key = 'logo_image_key' OR settings.key GLOB 'site_image:*')
                AND settings.value = media.image_key
           )`;
+}
 
 export async function deleteMediaRecord(
   db: D1Database,

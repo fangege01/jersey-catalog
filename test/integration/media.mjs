@@ -702,6 +702,35 @@ try {
     assert.equal(overlap.length, 0, 'pages overlapped');
   });
 
+  await check('translation-only usage survives prefix filtering, duplicate locales and legacy paths', async () => {
+    const json = await newMedia('media/translation-only.png');
+    const legacy = await newMedia('products/legacy-only.jpg');
+    const other = await newMedia('media/translation-other.png');
+    await db.prepare("INSERT INTO products (public_id,name) VALUES ('prod_usagecheck','Test kit')").run();
+    for (const [locale, body, publication] of [
+      ['es', null, JSON.stringify({ image: json.image_key })],
+      ['pt', json.image_key, null],
+      ['fr', legacy.image_key, null],
+    ]) {
+      await db.prepare("INSERT INTO storefront_translations(locale,entity,public_id,title,body,publication_json) VALUES (?,'product','prod_usagecheck','Kit',?,?)")
+        .bind(locale, body, publication).run();
+    }
+    const normal = await mediaUsageForIds(db, [json.id, other.id]);
+    assert.equal(normal.get(json.id).products.length, 1);
+    assert.ok(isUnused(normal.get(other.id)));
+    const mixed = await mediaUsageForIds(db, [legacy.id, json.id]);
+    const used = await listMedia(db, 10, 0, undefined, { usage: 'used' });
+    const unused = await listMedia(db, 10, 0, undefined, { usage: 'unused' });
+    assert.ok(unused.some(item => item.id === other.id));
+    assert.ok(!used.some(item => item.id === other.id));
+    for (const id of [legacy.id, json.id]) {
+      assert.ok(used.some(item => item.id === id));
+      assert.ok(!unused.some(item => item.id === id));
+      assert.deepEqual(mixed.get(id).products[0].places, ['商品文案']);
+      assert.equal(await deleteMediaRecord(db, id), null);
+    }
+  });
+
   console.log('\ncategorized media');
   const categoryMigration = await readFile(new URL('../../migrations/0055_media_categories.sql', import.meta.url), 'utf8');
   for (const statement of categoryMigration.split(';').map(value => value.trim()).filter(Boolean)) {
