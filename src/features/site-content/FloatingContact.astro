@@ -41,8 +41,10 @@ const label = 'rounded-full border border-line bg-surface px-2 py-1 text-[0.65re
   .quote-label { display: none; }
   .pulse-whatsapp { background:var(--whatsapp-green);color:var(--whatsapp-ink); }
   .group:hover .pulse-whatsapp { background:var(--whatsapp-hover); }
-  .mail-icon { background:white;color:#075e54;border:1px solid #82b9ae; }
-  .group:hover .mail-icon { background:#e9f6f3; }
+  @media (width > 48rem) {
+    .mail-icon { background: #245da8; color: white; }
+    .group:hover .mail-icon { background: #184781; }
+  }
   [data-floating-contact][data-inline-visible]:not(:focus-within) { visibility:hidden; }
   @media (max-width: 48rem) {
     :global(body:has([data-floating-contact])) {
