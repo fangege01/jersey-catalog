@@ -21,6 +21,16 @@ const [enabled, rawOptions] = settings ? [
   isCases ? getSetting(env.DB, 'showcase_cases_options') : null,
 ]);
 const items = enabled === false ? [] : await listShowcase(env.DB, section, true);
+// A single caption can cover multiple photos of the same documentation.
+const caption = (item: typeof items[number]) => JSON.stringify(zh
+  ? [item.title_zh, item.body_zh] : [item.title_en, item.body_en]);
+const groups = new Map<string, typeof items>();
+if (!isCases) for (const item of items) {
+  const key = caption(item);
+  const group = groups.get(key) ?? [];
+  group.push(item);
+  groups.set(key, group);
+}
 const imageBase = getConfig().images.baseUrl;
 ---
 {items.length > 0 && (isCases ? (
@@ -32,19 +42,22 @@ const imageBase = getConfig().images.baseUrl;
       {intro && <p>{intro}</p>}
     </header>
     <div class="factory-cards">
-      {items.map((item, index) => {
-        const alt = zh ? item.alt_zh : item.alt_en;
-        const image = buildStorefrontImage(item.imageKey, alt, {
-          baseUrl: imageBase, delivery: settings?.imageDelivery,
-          sizes: '(min-width: 74rem) 570px, (min-width: 48rem) 48vw, 94vw',
-        });
+      {Array.from(groups.values()).map((photos, index) => {
+        const item = photos[0];
         const direction = item.slot ? directions?.[item.slot] : 'auto';
         const right = direction === 'right' || (direction !== 'left' && index % 2 === 1);
         return <article class:list={['factory-card', right && 'factory-card-right']} data-factory-slot={item.slot}>
           <div class="factory-image">
-            <img src={image.src} srcset={image.srcset} sizes={image.sizes} alt={alt}
-              width={item.width ?? undefined} height={item.height ?? undefined}
-              class:list={[(!item.width || !item.height) && 'unknown-ratio']} loading="lazy" decoding="async" />
+            {photos.map(photo => {
+              const alt = zh ? photo.alt_zh : photo.alt_en;
+              const image = buildStorefrontImage(photo.imageKey, alt, {
+                baseUrl: imageBase, delivery: settings?.imageDelivery,
+                sizes: '(min-width: 74rem) 570px, (min-width: 48rem) 48vw, 94vw',
+              });
+              return <img src={image.src} srcset={image.srcset} sizes={image.sizes} alt={alt}
+                    width={photo.width ?? undefined} height={photo.height ?? undefined}
+                    class:list={[(!photo.width || !photo.height) && 'unknown-ratio']} loading="lazy" decoding="async" />;
+            })}
           </div>
           <div class="factory-copy">
             <h3>{zh ? item.title_zh : item.title_en}</h3>

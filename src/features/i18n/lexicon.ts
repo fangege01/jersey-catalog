@@ -1,3 +1,4 @@
+import { supplyLabels } from './supplyCopy.ts';
 import type { Code } from './international';
 export type Target = Exclude<Code, 'en'>;
 const terms =
@@ -122,6 +123,7 @@ export function dictionary(code: Target): Record<string, string> {
       'Selected football shirts, bringing together different teams and classic styles. Support personal consultation and bulk purchases, welcome to contact us for product details and offers.',
       footer[code],
     ],
+    ...supplyLabels(code),
     ...actions.map((k, i) => [k, values[i]]),
     ['Request a quote', values[2]],
     ['Please send a wholesale quote for this item.', buyerQuote[code]],
