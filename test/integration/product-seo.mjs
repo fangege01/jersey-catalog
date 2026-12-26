@@ -55,8 +55,12 @@ try {
     }
     const home = await (await read('/')).text();
     assert.equal(home.split('id="supply-quality"').length, 2);
-    assert.ok(home.indexOf('From production to delivery') > 0 && home.indexOf('From production to delivery') < home.indexOf('Featured jerseys'));
+    const order = home.indexOf('id="order-options"');
+    const processStart = home.indexOf('id="supply-quality"');
+    assert.ok(order > 0 && order < processStart && processStart < home.indexOf('id="team-order"'));
+    assert.ok(home.indexOf('Featured jerseys') > 0 && home.indexOf('Featured jerseys') < order);
     const preview = home.split('id="supply-quality"')[1].split('</section>')[0];
+    assert.match(preview, /From production to delivery/);
     assert.equal(preview.match(/loading="lazy"/g)?.length, 4);
     assert.match(preview, /href="\/factory"/);
     await db.prepare("DELETE FROM factory_gallery_items WHERE image_id IN (SELECT id FROM media WHERE original_name='stage.webp')").run();
