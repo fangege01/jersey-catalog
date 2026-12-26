@@ -45,7 +45,10 @@ const isCatalog = (href: string) => href === '/products' && groups.length > 0;
         </nav>
       </details> : <a href={model.search.action} class="mobile-nav language">{zh ? '搜索' : 'Search'}</a>}
       <div class="desktop-search">
-        <StoreSearch action={model.search.action} query={model.search.query} locale={model.locale} />
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/>
+        </svg>
+        <StoreSearch inputClass="w-full min-w-0 bg-transparent text-sm outline-none" action={model.search.action} query={model.search.query} locale={model.locale} />
       </div>
     </div>
   </div>
@@ -68,7 +71,12 @@ const isCatalog = (href: string) => href === '/products' && groups.length > 0;
 .actions{gap:.45rem;flex:none;font-size:.85rem;font-weight:650;}
 .contact{display:inline-flex;align-items:center;min-height:40px;padding:.55rem .8rem;border-radius:12px;white-space:nowrap;}
 .contact{background:#0f766e;color:white;}
-.desktop-search{width:9rem;}
+.desktop-search{display:flex;align-items:center;gap:.45rem;width:9rem;min-height:42px;border:1px solid #c8deda;border-radius:.65rem;padding-inline:.65rem;background:#f4f9f8;color:#20544e;}
+.desktop-search svg{flex:none;}
+.desktop-search :global(form){min-width:0;}
+.desktop-search :global(input){min-height:38px;}
+.desktop-search :global(input::placeholder){color:#466861;opacity:1;}
+.desktop-search:focus-within{border-color:var(--color-brand);box-shadow:0 0 0 2px #007b691c;background:white;}
 .mobile-nav{display:none;position:relative;}
 .mobile-nav summary{list-style:none;}
 .mobile-nav summary::-webkit-details-marker{display:none;}

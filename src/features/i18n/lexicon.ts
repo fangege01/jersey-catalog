@@ -53,14 +53,14 @@ const ui: Record<Target, string> = {
   pl: 'Poproś o wycenę przez WhatsApp|Skontaktuj się z nami przez WhatsApp|Poproś o wycenę|Zapytanie hurtowe|Omów zamówienie|Napisz na WhatsApp|Poproś o katalog koszulek przez WhatsApp|Poproś o wycenę e-mailem|Nawigacja główna|Nawigacja mobilna|Przydatne linki|Dane kontaktowe|Ustawienia prywatności|Produkty w stopce|Linki w stopce|Szukaj koszulek|Szukaj produktów|Poprzednie zdjęcie|Następne zdjęcie|Zobacz szczegóły|Ceny zależne od liczby sztuk|Wielkość zamówienia|Cena jednostkowa|Personalizacja|Wysyłka i dostawa',
 };
 const footer: Record<Target, string> = {
-  es: 'Descubre nuestra selección de camisetas de fútbol de distintos equipos y estilos clásicos. Ofrecemos atención personalizada y venta al por mayor. Contáctanos para conocer los detalles y las ofertas.',
-  pt: 'Confira nossa seleção de camisas de futebol de vários times e modelos clássicos. Oferecemos atendimento individual e vendas no atacado. Fale conosco para saber mais sobre os produtos e as ofertas.',
-  fr: 'Découvrez notre sélection de maillots de football de différentes équipes et nos modèles classiques. Profitez de conseils personnalisés et commandez en gros. Contactez-nous pour en savoir plus sur nos produits et nos offres.',
-  ar: 'اكتشف تشكيلة مختارة من قمصان كرة القدم لفرق مختلفة بتصاميم كلاسيكية. نقدّم استشارات فردية ونتيح الشراء بالجملة. تواصل معنا لمعرفة تفاصيل المنتجات والعروض.',
-  de: 'Entdecken Sie ausgewählte Fußballtrikots verschiedener Mannschaften und klassische Designs. Wir bieten persönliche Beratung und Großbestellungen an. Kontaktieren Sie uns für Produktdetails und Angebote.',
-  it: 'Scopri la nostra selezione di maglie da calcio di diverse squadre e i modelli classici. Offriamo consulenza personalizzata e vendita all’ingrosso. Contattaci per dettagli sui prodotti e sulle offerte.',
-  nl: 'Ontdek onze selectie voetbalshirts van verschillende teams en klassieke modellen. We bieden persoonlijk advies en de mogelijkheid om in bulk te bestellen. Neem contact op voor productinformatie en aanbiedingen.',
-  pl: 'Poznaj naszą ofertę koszulek piłkarskich różnych drużyn i klasycznych modeli. Doradzamy przy wyborze i przyjmujemy zamówienia hurtowe. Skontaktuj się z nami, aby poznać szczegóły produktów i ofertę.',
+  es: 'Camisetas de fútbol para particulares, equipos y tiendas. Pide una cotización por una camiseta o un pedido al por mayor.',
+  pt: 'Camisas de futebol para torcedores, times e lojistas. Peça um orçamento para uma camisa ou para compras no atacado.',
+  fr: 'Maillots de football pour particuliers, équipes et revendeurs. Demandez un devis pour un maillot ou une commande en gros.',
+  de: 'Fußballtrikots für Fans, Teams und Händler. Fragen Sie nach einem Angebot für ein einzelnes Trikot oder eine Großbestellung.',
+  it: 'Maglie da calcio per privati, squadre e rivenditori. Chiedi un preventivo per una maglia o per un ordine all’ingrosso.',
+  nl: 'Voetbalshirts voor particulieren, teams en winkels. Vraag een offerte aan voor één shirt of een grote bestelling.',
+  pl: 'Koszulki piłkarskie dla kibiców, drużyn i sklepów. Poproś o wycenę jednej koszulki lub zamówienia hurtowego.',
+  ar: 'قمصان كرة قدم للأفراد والفرق والمتاجر. اطلب عرض سعر لقميص واحد أو لطلب بالجملة.',
 };
 const shop: Record<Target, string> = {
   es: 'Volver a la tienda',
@@ -120,7 +120,7 @@ export function dictionary(code: Target): Record<string, string> {
     ...['From', 'Retail', 'Years of Manufacturing Experience', 'Annual Production', 'Orders Delivered', 'On-Time Delivery Rate']
       .map((key, index) => [key, shoppingLabels[code][index]]),
     [
-      'Selected football shirts, bringing together different teams and classic styles. Support personal consultation and bulk purchases, welcome to contact us for product details and offers.',
+      'Football jerseys for individuals, teams and retailers. Contact us for a quote on one shirt or a bulk order.',
       footer[code],
     ],
     ...supplyLabels(code),

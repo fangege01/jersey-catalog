@@ -5,7 +5,8 @@ const { model } = Astro.props;
 const zh = model.locale === 'zh-CN';
 const isProductLink = (href: string) => /^\/(products|categories)(\/|$|[?#])/.test(href);
 const productLinks = model.footerLinks.filter(link => isProductLink(link.href));
-const quickLinks = model.footerLinks.filter(link => !isProductLink(link.href));
+const separateProducts = productLinks.length > 1;
+const quickLinks = separateProducts ? model.footerLinks.filter(link => !isProductLink(link.href)) : model.footerLinks;
 const address = model.footerContact?.address.trim();
 const email = model.footerContact?.email;
 const emailHref = model.footerContact?.emailHref;
@@ -14,7 +15,7 @@ const linkClass = 'text-teal-100 underline-offset-4 hover:text-white hover:under
 ---
 <footer id="site-footer" class="bg-linear-to-b from-teal-deep to-teal-footer text-white">
   <div class="mx-auto w-full max-w-6xl px-6 pt-12 pb-6 sm:pt-14">
-    <div class="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,.8fr)_minmax(0,1fr)_minmax(0,1.25fr)]" data-footer-columns>
+    <div class:list={["footer-grid", separateProducts && "separate"]} data-footer-columns>
       <div class="col-span-2 min-w-0 space-y-4 lg:col-span-1">
         <a href="/" class="inline-flex min-h-10 items-center gap-3 text-xl font-bold">
           {model.logo
@@ -23,7 +24,7 @@ const linkClass = 'text-teal-100 underline-offset-4 hover:text-white hover:under
         </a>
         {model.footerCopy && <p class="max-w-xs text-sm leading-relaxed text-teal-100">{model.footerCopy}</p>}
       </div>
-      {productLinks.length > 0 && <nav aria-label={zh ? '页脚产品' : 'Footer products'}>
+      {separateProducts && <nav aria-label={zh ? '页脚产品' : 'Footer products'}>
         <h2 id="footer-products" class="text-base font-bold">{model.footerTitles?.products ?? (zh ? '产品' : 'Products')}</h2>
         <ul class="mt-4 space-y-3 text-sm">
           {productLinks.map(link => <li><a class={linkClass} href={link.href}>{link.text}</a></li>)}
@@ -42,13 +43,13 @@ const linkClass = 'text-teal-100 underline-offset-4 hover:text-white hover:under
         <h2 class="text-base font-bold">{model.footerTitles?.contact ?? (zh ? '联系方式' : 'Contact Information')}</h2>
         <ul class="mt-4 space-y-3 text-sm text-teal-100">
           {address && <li class="flex items-start gap-2.5">
-            <span aria-hidden="true">📍</span><span>{address}</span>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg><span>{address}</span>
           </li>}
           {emailHref && <li class="flex items-start gap-2.5">
-            <span aria-hidden="true">✉</span><a class:list={[linkClass, 'min-w-0 break-all']} href={emailHref}>{email}</a>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 7l9 6 9-6"/></svg><a class:list={[linkClass, 'min-w-0 break-all']} href={emailHref}>{email}</a>
           </li>}
           {number && <li class="flex items-start gap-2.5">
-            <span aria-hidden="true">💬</span><a class={linkClass} href={model.whatsappHref} data-whatsapp-inquiry data-whatsapp-inline
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a9 9 0 0 1-13.3 7.9L3 21l1.5-4.8A9 9 0 1 1 21 11.5ZM8 10h8M8 14h5"/></svg><a class={linkClass} href={model.whatsappHref} data-whatsapp-inquiry data-whatsapp-inline
               aria-label={'WhatsApp ' + number}>{number}</a>
           </li>}
         </ul>
@@ -57,3 +58,21 @@ const linkClass = 'text-teal-100 underline-offset-4 hover:text-white hover:under
     <p class="mt-9 border-t border-white/20 pt-5 text-xs text-teal-100">&copy; {model.storeName}</p>
   </div>
 </footer>
+<style>
+  .footer-grid{display:grid;grid-template-columns:1.25fr .85fr 1fr;gap:2rem 3rem;overflow-wrap:anywhere;}
+  .footer-grid.separate{grid-template-columns:1.3fr .85fr 1fr 1.2fr;column-gap:1.5rem;}
+  .footer-grid>*{min-width:0;}
+  .footer-grid svg{flex:none;color:#7cdbc6;margin-top:2px;}
+  .footer-grid h2{font-size:1.05rem;line-height:1.4;letter-spacing:-.01em;}
+  .footer-grid ul{font-size:.93rem;line-height:1.5;}
+  .footer-grid p{font-size:.9375rem;line-height:1.65;}
+  @media(max-width:63.99rem){
+    .footer-grid,.footer-grid.separate{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem;}
+    .footer-grid:not(.separate) nav{grid-column:1/-1;}
+    .footer-grid:not(.separate) nav ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem 1rem;}
+    .footer-grid nav li{margin:0;}
+    .footer-grid nav :is(a,button){padding-block:.4rem;}
+    .footer-grid nav a{display:block;}
+    .footer-grid p{max-width:48ch;}
+  }
+</style>

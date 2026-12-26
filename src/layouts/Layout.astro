@@ -174,7 +174,9 @@ const themedMenu = teal ? {
   headerLinks: mainLinks.map(link => ({ ...link, current: link.href === '/' ? basePath === '/' :
     basePath.replace(/\/$/, '') === link.href || (link.href === '/products' && /^\/(products|categories|collections)\//.test(basePath)) })),
   productCollections,
-  footerCopy: copy.footer,
+  footerCopy: copy.footer === 'Selected football shirts, bringing together different teams and classic styles. Support personal consultation and bulk purchases, welcome to contact us for product details and offers.'
+    ? 'Football jerseys for individuals, teams and retailers. Contact us for a quote on one shirt or a bulk order.'
+    : copy.footer,
   footerTitles: { products: footerLabels.productsTitle, quick: footerLabels.quickTitle, contact: footerLabels.contactTitle },
   footerLinks: uniqueLinks([...footerDefaults, ...shellModel.footerLinks]),
 } : {};
