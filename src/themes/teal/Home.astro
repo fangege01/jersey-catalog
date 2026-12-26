@@ -127,52 +127,6 @@ const supplyIcons: Record<string, string> = {
   </div>
 </section>
 
-{supply && (supply.process ? (
-  <section id="supply-quality" class="process" aria-labelledby="supply-quality-title">
-    <div class="frame process-inner">
-      <header>
-        <p class="process-kicker">{copy.supplyTitle}</p>
-        <h2 id="supply-quality-title">{supply.process.heading}</h2>
-        <p class="process-summary">{supply.process.summary}</p>
-      </header>
-      <ol role="list">
-        {supply.process.photos.map((photo, index) => <li>
-          <div class="process-photo"><StoreImage image={photo} lowPriority /></div>
-          <div class="process-label"><span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>{photo.alt}</div>
-        </li>)}
-      </ol>
-      <a class="process-link" href={supply.href}>
-        {supply.process.explore}
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7" /></svg>
-      </a>
-    </div>
-  </section>
-) : (
-<section id="supply-quality" class="section supply-feature" aria-labelledby="supply-quality-title">
-  <div class:list={['frame', 'supply-feature-inner', supply.photo && 'supply-with-photo']}>
-    <header class="supply-heading">
-      <p class="supply-kicker" aria-hidden="true">{t('Supply & Quality', '供应与质量')}</p>
-      <h2 id="supply-quality-title">{copy.supplyTitle}</h2>
-      <p class="supply-intro">{copy.supplyText}</p>
-    </header>
-    {supply.photo && <div class="supply-photo">
-      <StoreImage image={supply.photo} class="supply-main-photo" lowPriority />
-    </div>}
-    <div class="supply-details">
-      {supply.services.length > 0 && <ul class="supply-services" role="list">
-        {supply.services.map(service => <li>
-          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.6"
-            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d={supplyIcons[service.id]} /></svg>
-          <h3>{service.title}</h3>
-          <p>{service.text}</p>
-        </li>)}
-      </ul>}
-      <a class="supply-link" href={supply.href}>{copy.supplyLink} <span aria-hidden="true">→</span></a>
-    </div>
-  </div>
-</section>
-))}
-
 <section class="section">
   <div class="frame">
     <div class="section-head">
@@ -221,6 +175,52 @@ const supplyIcons: Record<string, string> = {
     </div>
   </div>
 </section>
+
+{supply && (supply.process ? (
+  <section id="supply-quality" class="process" aria-labelledby="supply-quality-title">
+    <div class="frame process-inner">
+      <header>
+        <p class="process-kicker">{copy.supplyTitle}</p>
+        <h2 id="supply-quality-title">{supply.process.heading}</h2>
+        <p class="process-summary">{supply.process.summary}</p>
+      </header>
+      <ol role="list">
+        {supply.process.photos.map((photo, index) => <li>
+          <div class="process-photo"><StoreImage image={photo} lowPriority /></div>
+          <div class="process-label"><span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>{photo.alt}</div>
+        </li>)}
+      </ol>
+      <a class="process-link" href={supply.href}>
+        {supply.process.explore}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7" /></svg>
+      </a>
+    </div>
+  </section>
+) : (
+<section id="supply-quality" class="section supply-feature" aria-labelledby="supply-quality-title">
+  <div class:list={['frame', 'supply-feature-inner', supply.photo && 'supply-with-photo']}>
+    <header class="supply-heading">
+      <p class="supply-kicker" aria-hidden="true">{t('Supply & Quality', '供应与质量')}</p>
+      <h2 id="supply-quality-title">{copy.supplyTitle}</h2>
+      <p class="supply-intro">{copy.supplyText}</p>
+    </header>
+    {supply.photo && <div class="supply-photo">
+      <StoreImage image={supply.photo} class="supply-main-photo" lowPriority />
+    </div>}
+    <div class="supply-details">
+      {supply.services.length > 0 && <ul class="supply-services" role="list">
+        {supply.services.map(service => <li>
+          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d={supplyIcons[service.id]} /></svg>
+          <h3>{service.title}</h3>
+          <p>{service.text}</p>
+        </li>)}
+      </ul>}
+      <a class="supply-link" href={supply.href}>{copy.supplyLink} <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</section>
+))}
 
 <section id="team-order" class="section team-section" aria-labelledby="team-order-title">
   <div class="frame team-layout">
