@@ -657,7 +657,9 @@ try {
   const defaultProduct = await db.prepare("SELECT public_id, detail_sections FROM products WHERE slug='default-copy-fixture'").first();
   assert.deepEqual(JSON.parse(defaultProduct.detail_sections).source, defaultProductDetailCopy);
   const defaultPublic = '/products/default-copy-fixture';
-  assert.match(await (await read(defaultPublic)).text(), /AAA-grade fan replica/);
+  const defaultPage = await (await read(defaultPublic)).text();
+  assert.match(defaultPage, /Breathable polyester fabric/);
+  assert.doesNotMatch(defaultPage, /AAA-grade fan replica/);
 
   const editedCopy = { quoteNote: richProductValue(''), specifications: richProductValue('Revised fabric notes.'), shippingPayment: '' };
   const defaultUpdated = await editorPost('/api/admin/products/' + defaultProduct.public_id, form({ ...defaultFields, ...editedCopy }));
