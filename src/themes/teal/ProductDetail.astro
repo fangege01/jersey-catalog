@@ -140,7 +140,7 @@ const zh = model.locale === 'zh-CN';
     <ProductPurchaseForm model={purchase} compactInquiry />
 
     {model.detailSections?.map((section) => (
-      <section class="mt-4 border-t border-line pt-3">
+      <section class="spec-panel mt-4 border-t border-line pt-3">
         <h2 class="text-sm font-semibold text-ink">{section.title}</h2>
         <div class="markdown-content product-detail-copy product-detail-section-copy mt-1.5 text-sm text-ink" set:html={section.html} />
       </section>
@@ -197,6 +197,14 @@ const zh = model.locale === 'zh-CN';
 }
 
 <style>
+  .spec-panel{padding:1rem 1.1rem;background:#f3f9f7;border:1px solid #dcece7;border-radius:1rem;}
+  .spec-panel h2{font-size:1rem;font-weight:750;letter-spacing:-.015em;}
+  .spec-panel :global(li){line-height:1.55;}
+  @media(max-width:47rem){
+    :global([data-gallery-thumbs]){display:flex!important;overflow-x:auto;gap:.4rem;scrollbar-width:thin;}
+    :global([data-gallery-thumbs] a){flex:0 0 3.35rem;}
+    .product-summary{margin-top:-1rem;}
+  }
   [data-wholesale-pricing] { border-inline: none; border-radius: 0; }
   [data-wholesale-pricing] thead { color: var(--color-muted); background: white; font-size: .8rem; }
   [data-wholesale-pricing] tbody { background: white; border-top: 1px solid var(--color-line); }

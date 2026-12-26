@@ -134,7 +134,12 @@ const collection = config.features.catalogOnly && Astro.props.schemaCanonical
   .collection-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;}
   @media(max-width:65rem){.collection-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
   @media(max-width:48rem){
-    .collection-intro{font-size:.875rem;}
+    .collection-heading{padding-block:.75rem;}
+    h1{font-size:1.75rem;}
+    .collection-intro{font-size:.8125rem;line-height:1.4;margin-top:.45rem;}
+    .collection-results{padding-top:.75rem;}
+    .collection-links{margin-bottom:.5rem;}
+    .collection-layout{row-gap:.65rem;}
     .collection-frame{width:calc(100% - 1.5rem);}
     .collection-layout{grid-template-columns:minmax(0,1fr);}
     .heading-body{align-items:stretch;flex-direction:column;gap:1rem;}

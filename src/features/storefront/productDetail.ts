@@ -241,7 +241,11 @@ export async function loadProductDetail(
   const quoteNoteHtml = renderProductDetailText(quoteNote, markdownOptions)
     .replace(/^(<p><strong>[^<]*[:：]<\/strong>)(?=[^\s<])/u, '$1 ');
   const detailSections = [
-    { en: 'Product specifications', zh: '产品规格', copy: detailCopy.specifications },
+    { en: 'Product specifications', zh: '产品规格', copy: options.catalogOnly && !zh
+      // Legacy import defaults assigned a fan cut to every SKU. Keep only the material
+      // in that exact stock line. The product's own version stays in its attributes.
+      ? detailCopy.specifications.replace(/^( *(?:- \[x\]|✅) +)AAA-grade fan replica · Breathable polyester fabric(?= *\r?$)/gm, '$1Breathable polyester fabric')
+      : detailCopy.specifications },
     { en: 'Shipping and payment', zh: '运输及付款', copy: detailCopy.shippingPayment },
   ].map(section => ({
     title: zh ? section.zh : section.en,

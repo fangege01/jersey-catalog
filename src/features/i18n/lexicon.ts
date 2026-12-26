@@ -124,6 +124,12 @@ export function dictionary(code: Target): Record<string, string> {
       footer[code],
     ],
     ...supplyLabels(code),
+    ['Breathable polyester fabric', {
+      es: 'Tejido de poliéster transpirable', pt: 'Tecido de poliéster respirável',
+      fr: 'Tissu respirant en polyester', de: 'Atmungsaktives Polyestergewebe',
+      it: 'Tessuto traspirante in poliestere', nl: 'Ademend polyester',
+      pl: 'Oddychająca tkanina poliestrowa', ar: 'قماش بوليستر يسمح بمرور الهواء',
+    }[code]],
     ...actions.map((k, i) => [k, values[i]]),
     ['Request a quote', values[2]],
     ['Please send a wholesale quote for this item.', buyerQuote[code]],
