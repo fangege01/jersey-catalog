@@ -680,11 +680,16 @@ try {
   const premier = await create({ name_zh:'英超联赛', name:'Premier League', slug:'premier-league', parent_id: leagues.public_id });
   const united = await create({ name_zh:'曼联', name:'Manchester United', slug:'manchester-united', parent_id: premier.public_id });
   assert.equal(united.parent_id, premier.id);
+  const arsenal = await create({ name_zh:'阿森纳', name:'Arsenal', slug:'arsenal', parent_id: premier.public_id });
+  const clubEditor = '/admin/products/prod_cccccccccc/edit';
+  const clubForm = await html(clubEditor);
+  assert.ok(clubForm.includes(`data-parent="${premier.id}" value="${arsenal.public_id}"`));
   assert.equal(await resultLocation('/api/admin/products/prod_cccccccccc', {
     name: 'Youth fixture', price:'10', active:'on', primary_category:leagues.public_id,
     subcategory:premier.public_id, third_category:united.public_id,
   }), '/admin/products');
   assert.match(await html('/admin/products?linkedCategory=' + united.public_id), /Youth fixture/);
+  assert.ok((await html(clubEditor)).includes(`data-parent="${premier.id}" value="${united.public_id}" selected`));
   assert.match(await html('/collections/premier-league/'), /Youth fixture/);
   assert.match(await html('/collections/manchester-united/'), /BreadcrumbList/);
   assert.match(await edit(united, {_action:'delete'}), /error=/);
@@ -701,6 +706,42 @@ try {
   const translatedSlug = await until(() => collection('international-training-kits'), Boolean);
   assert.equal(translatedSlug.name, 'International Training Kits');
   assert.equal(translatedSlug.parent_id, national.id);
+  if (process.env.FXF_BROWSER_DRIVER_MODULE) {
+    const { chromium } = await import(process.env.FXF_BROWSER_DRIVER_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.FXF_CHROMIUM_EXECUTABLE || undefined });
+    try {
+      const page = await browser.newPage({ serviceWorkers: 'block' });
+      await page.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== site || route.request().method() !== 'GET') return route.abort();
+        const response = await read(url.pathname + url.search);
+        await route.fulfill({ status: response.status, contentType: response.headers.get('content-type') || 'text/plain',
+          body: Buffer.from(await response.arrayBuffer()) });
+      });
+      const primary = page.locator('select[name=primary_category]');
+      const second = page.locator('select[name=subcategory]');
+      const third = page.locator('select[name=third_category]');
+      await page.goto(site + '/admin/products/new');
+      assert.ok(await third.isHidden());
+      await primary.selectOption(leagues.public_id);
+      await second.selectOption(premier.public_id);
+      assert.ok(await third.isVisible());
+      await third.selectOption(arsenal.public_id);
+      assert.equal(await third.inputValue(), arsenal.public_id);
+      await primary.selectOption(national.public_id);
+      await second.selectOption(translatedSlug.public_id);
+      assert.ok(await third.isHidden() && await third.isDisabled());
+      assert.equal(await third.inputValue(), '');
+      await primary.selectOption(leagues.public_id);
+      await second.selectOption(premier.public_id);
+      assert.ok(await third.isVisible() && await third.isEnabled());
+      await page.goto(site + clubEditor);
+      assert.ok(await third.isVisible());
+      assert.equal(await third.inputValue(), united.public_id);
+    } finally {
+      await browser.close();
+    }
+  }
   const argentina = await collection('argentina');
   const argentinaCopy = { name_zh: '阿根廷', parent_id: national.public_id, description_zh: '查看阿根廷球衣。', seo_title_zh: '阿根廷足球球衣', meta_description_zh: '浏览阿根廷足球球衣系列。' };
   await db.prepare("INSERT INTO category_translation_jobs(category_id,revision,status) VALUES (?,'auto-fixture','done')").bind(argentina.id).run();

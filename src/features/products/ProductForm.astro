@@ -403,7 +403,8 @@ const inputClass =
       const id = child.selectedOptions[0]?.dataset.id;
       for (const opt of third.options) opt.hidden = opt.disabled = !!opt.value && opt.dataset.parent !== id;
       if (third.selectedOptions[0]?.disabled) third.value = '';
-      third.disabled = !third.querySelector('option[data-parent]:enabled');
+      // A disabled select makes even matching options fail :enabled in Chrome.
+      third.disabled = !third.querySelector('option[data-parent]:not([disabled])');
       third.closest('label')!.hidden = third.disabled;
     };
     child.addEventListener('change', updateThird);
