@@ -41,5 +41,33 @@
       "768": "dbbf7fc84c609101ac35-768-67c19fab.webp",
       "1024": "dbbf7fc84c609101ac35-1024-436eaa3d.webp"
     }
+  },
+  "media/31039b865f825599ac62.webp": {
+    "sourceWidth": 1536,
+    "variants": {
+      "360": "31039b865f825599ac62-360-c55d289e.webp",
+      "640": "31039b865f825599ac62-640-bf72e384.webp"
+    }
+  },
+  "media/95758325dca0c67927d4.webp": {
+    "sourceWidth": 1915,
+    "variants": {
+      "360": "95758325dca0c67927d4-360-90423fe2.webp",
+      "640": "95758325dca0c67927d4-640-f98cfc32.webp"
+    }
+  },
+  "media/a1f1f83bc8b1d065f0f8.webp": {
+    "sourceWidth": 768,
+    "variants": {
+      "360": "a1f1f83bc8b1d065f0f8-360-4b43781c.webp",
+      "640": "a1f1f83bc8b1d065f0f8-640-58cbc243.webp"
+    }
+  },
+  "media/f8c4ee34a1535fe72723.webp": {
+    "sourceWidth": 1672,
+    "variants": {
+      "360": "f8c4ee34a1535fe72723-360-db95a9da.webp",
+      "640": "f8c4ee34a1535fe72723-640-5866530d.webp"
+    }
   }
 }

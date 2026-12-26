@@ -13,6 +13,8 @@ import { whatsappInquiryUrl } from '../features/storefront/catalogMode';
 import { getConfig } from '../config';
 import { homeHeroSources } from '../features/site-content/homeImage';
 import { withDisplayImageSizes } from '../features/site-content/displayImage';
+import { listFactoryGallery, readFactoryGallery } from '../features/site-content/factoryGallery';
+import { intro, single, wholesale, printing, shipping, heading, summary, explore, sewing, inspection, stock, dispatch } from '../features/i18n/supplyCopy';
 import { readSupplyLayout, supplyServices } from '../features/site-content/supply';
 import { hasLegacyCatalogQuery } from '../features/http/legacy-paths';
 import type { StorefrontImage } from '../features/storefront/models';
@@ -34,6 +36,10 @@ if (landing && hasLegacyCatalogQuery(searchParams)) {
 }
 const settings = Astro.locals.settings;
 const copy = readSiteCopy(settings?.siteContent, 'home', locale);
+const standardIntro = 'Buy a single football jersey or order 10 or more at wholesale prices. Choose your teams and sizes, then send us your selection and delivery country on WhatsApp for a quote.';
+const labels = [copy.retailTitle, copy.teamTitle, copy.wholesaleTitle, copy.customTitle];
+const advantages = labels.join('|') === 'Individual Orders|Team & Club Orders|Wholesale Orders|Custom Jersey Orders'
+  ? [single, wholesale, printing, shipping] : labels;
 const text: Record<string, string> = copy;
 const faqs = faqIds(text).map(id => ({ question: text['question' + id], answer: text['answer' + id] }))
   .filter(row => row.question?.trim() && row.answer?.trim());
@@ -72,7 +78,24 @@ if (landing && factoryImage !== '') {
   else if (aboutImage) supplyMainPhoto = supplyPhoto(aboutImage, aboutCopy.imageAlt, supplySizes);
   else supplyMainPhoto = { src: '/teal/jersey-customization.webp', alt: supplyCopy.imageAlt, priority: false };
 }
+// Respect gallery visibility and order. Keep the original supply panel for other galleries.
+const captions = new Map([
+  ['Jersey Sewing & Customization', sewing], ['Jersey Quality Inspection', inspection],
+  ['Organized Jersey Stock', stock], ['Packing & Dispatch', dispatch],
+]);
+const gallery = landing && locale === 'en' && readFactoryGallery(settings?.factoryGallery).enabled
+  ? await listFactoryGallery(env.DB, true) : [];
+const processImages = gallery.flatMap(item => {
+  const caption = captions.get(item.title);
+  if (!caption || !item.imageKey) return [];
+  return [supplyPhoto(item.imageKey, caption, '(min-width: 90rem) 308px, (min-width: 55rem) 22vw, 46vw')];
+});
 const supply = {
+  process: processImages.length === 4 && new Set(processImages.map(item => item.alt)).size === 4 ? {
+    photos: processImages, heading,
+    summary: copy.supplyText === 'From product selection and customization to order checks and international delivery, we help coordinate each stage of your order.' ? summary : copy.supplyText,
+    explore: copy.supplyLink === 'Explore Our Supply & Quality' ? explore : copy.supplyLink,
+  } : undefined,
   photo: supplyMainPhoto,
   services: supplyLayout.services.filter(item => item.enabled).map(item => {
     const service = supplyServices.find(entry => entry.id === item.id)!;
@@ -84,7 +107,7 @@ const supply = {
 
 <Layout title={landing ? copy.seoTitle : undefined} exactTitle={landing} description={landing ? copy.seoDescription : undefined}
   image={landing ? image.src : undefined} imageAlt={landing ? image.alt : undefined} hasInlineCases={landing}>
-  <ProductList landing={landing ? { copy, faqs, image, slides, supply, bulkGuideHref, whatsappHref: whatsappInquiryUrl(settings?.whatsappNumber) } : undefined}>
+  <ProductList landing={landing ? { copy: copy.heroIntro === standardIntro ? { ...copy, heroIntro: intro } : copy, advantages, faqs, image, slides, supply, bulkGuideHref, whatsappHref: whatsappInquiryUrl(settings?.whatsappNumber) } : undefined}>
     <Fragment slot="homepage-cases">
       {landing && <>
         <Showcase section="cases" />

@@ -1,4 +1,5 @@
 ---
+import { popupTitle, popupText, popupButton } from '../i18n/supplyCopy';
 import { readPopup } from './settings';
 import { display, originalStorefrontPath, type StoreLocale } from '../i18n/locale';
 import { isTrafficPath } from '../analytics/events';
@@ -11,6 +12,10 @@ interface Props {
 }
 const { path, settings, href, locale } = Astro.props;
 const popup = readPopup(settings);
+// Only replace the original English wording. Keep independently edited fields.
+if (popup.title === 'Adding Businesses WhatsApp to Get T-Shirt Directory') popup.title = popupTitle;
+if (popup.body === 'Click the button below to get the latest clothes catalogue and offers via WhatsApp.') popup.body = popupText;
+if (popup.button === 'Instantly WhatsApp') popup.button = popupButton;
 ---
 {popup.enabled && href && isTrafficPath(originalStorefrontPath(path)) && (
   <dialog data-contact-popup data-delays={popup.delays.join(',')} aria-labelledby="popup-title"

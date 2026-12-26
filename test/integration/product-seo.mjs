@@ -46,7 +46,21 @@ try {
     await db.batch(fixtures.map((team, i) => db.prepare(
       "INSERT INTO products(public_id,slug,name,team,price_cents,wholesale_prices,active,created_at) VALUES(?,?,?,?,1700,'[1500,1300,1200]',?,(SELECT MAX(created_at) FROM products))",
     ).bind('prod_test' + String(i).padStart(6, '0'), 'featured-' + i, team + ' Jersey ' + i, team, Number(team !== 'Hidden'))));
+    const stages = ['Jersey Sewing & Customization', 'Jersey Quality Inspection', 'Organized Jersey Stock', 'Packing & Dispatch'];
+    for (const [index, title] of stages.entries()) {
+      const media = await db.prepare("INSERT INTO media(image_key,original_name,public_id) VALUES(?, 'stage.webp', ?) RETURNING id")
+        .bind('media/stage-' + index + '.webp', 'med_aaaaaaaaa' + index).first();
+      await db.prepare('INSERT INTO factory_gallery_items(image_id,title_en,body_en,alt_en,position,visible) VALUES(?,?,?,?,?,1)')
+        .bind(media.id, title, '', title, index).run();
+    }
     const home = await (await read('/')).text();
+    assert.equal(home.split('id="supply-quality"').length, 2);
+    assert.ok(home.indexOf('From production to delivery') > 0 && home.indexOf('From production to delivery') < home.indexOf('Featured jerseys'));
+    const preview = home.split('id="supply-quality"')[1].split('</section>')[0];
+    assert.equal(preview.match(/loading="lazy"/g)?.length, 4);
+    assert.match(preview, /href="\/factory"/);
+    await db.prepare("DELETE FROM factory_gallery_items WHERE image_id IN (SELECT id FROM media WHERE original_name='stage.webp')").run();
+    await db.prepare("DELETE FROM media WHERE original_name='stage.webp'").run();
     const links = [...home.matchAll(/href="\/products\/featured-(\d+)"/g)].map(m => Number(m[1]));
     assert.equal(new Set(links).size, 8);
     assert.equal(new Set(links.slice(0, 5).map(i => fixtures[i])).size, 5);

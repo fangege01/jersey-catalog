@@ -142,7 +142,9 @@ export interface CatalogPageModel {
     copy: import('../site-content/copy').SiteCopy<'home'>;
     image: StorefrontImage;
     slides?: StorefrontImage[];
+    advantages?: string[];
     supply?: {
+      process?: { photos: StorefrontImage[]; heading: string; summary: string; explore: string };
       photo: StorefrontImage | null;
       services: { id: string; title: string; text: string }[];
       href: string;
