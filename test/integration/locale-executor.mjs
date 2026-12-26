@@ -436,9 +436,10 @@ assert.ok(
     'inquiry',
   ),
 );
-const footerSource =
+const legacyFooter =
   'Selected football shirts, bringing together different teams and classic styles. Support personal consultation and bulk purchases, welcome to contact us for product details and offers.';
-for (const lang of langs) {
+const conciseFooter = 'Football jerseys for individuals, teams and retailers. Contact us for a quote on one shirt or a bulk order.';
+for (const lang of langs) for (const footerSource of [legacyFooter, conciseFooter]) {
   const res = await reuse(db, { ...(await read('/')), segments: [footerSource] }, lang, model);
   assert.ok(!res.todo.includes(footerSource));
   assert.ok(res.labels[footerSource]?.length > 60);
