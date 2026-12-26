@@ -60,7 +60,7 @@ const button = 'inline-flex min-h-11 items-center justify-center rounded-lg px-4
     gap: .45rem;
     min-height: 3.25rem;
     padding: .55rem .75rem;
-    border-radius: 999px;
+    border-radius: .85rem;
     text-align: center;
     font-size: .875rem;
     font-weight: 750;
@@ -70,11 +70,11 @@ const button = 'inline-flex min-h-11 items-center justify-center rounded-lg px-4
   .product-quote-link.quote-whatsapp, .product-quote-link.quote-whatsapp:visited {
     background: var(--whatsapp-green);
     color: var(--whatsapp-ink);
-    box-shadow: 0 .3rem .85rem rgb(var(--whatsapp-rgb) / .24);
+    box-shadow: 0 .2rem .6rem rgb(var(--whatsapp-rgb) / .16);
   }
   .product-quote-link.quote-whatsapp:hover { background: var(--whatsapp-hover); }
-  .quote-email { background: #1c2e58; color: #fff; }
-  .quote-email:hover { background: #293f70; }
+  .quote-email, .quote-email:visited { background: white; color: #075e54; border: 1px solid #659c94; }
+  .quote-email:hover { background: #e9f6f3; border-color: #075e54; }
   .product-quote-link:focus-visible {
     outline: 2px solid var(--color-brand);
     outline-offset: 3px;

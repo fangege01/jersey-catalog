@@ -62,6 +62,17 @@ const footer: Record<Target, string> = {
   nl: 'Ontdek onze selectie voetbalshirts van verschillende teams en klassieke modellen. We bieden persoonlijk advies en de mogelijkheid om in bulk te bestellen. Neem contact op voor productinformatie en aanbiedingen.',
   pl: 'Poznaj naszą ofertę koszulek piłkarskich różnych drużyn i klasycznych modeli. Doradzamy przy wyborze i przyjmujemy zamówienia hurtowe. Skontaktuj się z nami, aby poznać szczegóły produktów i ofertę.',
 };
+
+const shortFooter: Record<Target, string> = {
+  es: 'Camisetas de fútbol para particulares, equipos y tiendas. Pide una cotización por una camiseta o un pedido al por mayor.',
+  pt: 'Camisas de futebol para torcedores, times e lojistas. Peça um orçamento para uma camisa ou para compras no atacado.',
+  fr: 'Maillots de football pour particuliers, équipes et revendeurs. Demandez un devis pour un maillot ou une commande en gros.',
+  de: 'Fußballtrikots für Fans, Teams und Händler. Fragen Sie nach einem Angebot für ein einzelnes Trikot oder eine Großbestellung.',
+  it: 'Maglie da calcio per privati, squadre e rivenditori. Chiedi un preventivo per una maglia o per un ordine all’ingrosso.',
+  nl: 'Voetbalshirts voor particulieren, teams en winkels. Vraag een offerte aan voor één shirt of een grote bestelling.',
+  pl: 'Koszulki piłkarskie dla kibiców, drużyn i sklepów. Poproś o wycenę jednej koszulki lub zamówienia hurtowego.',
+  ar: 'قمصان كرة قدم للأفراد والفرق والمتاجر. اطلب عرض سعر لقميص واحد أو لطلب بالجملة.',
+};
 const shop: Record<Target, string> = {
   es: 'Volver a la tienda',
   pt: 'Voltar à loja',
@@ -123,6 +134,7 @@ export function dictionary(code: Target): Record<string, string> {
       'Selected football shirts, bringing together different teams and classic styles. Support personal consultation and bulk purchases, welcome to contact us for product details and offers.',
       footer[code],
     ],
+    ['Football jerseys for individuals, teams and retailers. Contact us for a quote on one shirt or a bulk order.', shortFooter[code]],
     ...supplyLabels(code),
     ['Breathable polyester fabric', {
       es: 'Tejido de poliéster transpirable', pt: 'Tecido de poliéster respirável',
