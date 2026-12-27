@@ -214,6 +214,32 @@ describe('Search Intelligence evidence and safety', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(result)).not.toContain('192.0.2.17');
   });
+  it('separates a shared provider network from bot-specific prefixes', async () => {
+    const anthropic = 'https://claude.com/crawling/bots.json';
+    const search = 'https://www.perplexity.ai/perplexitybot.json';
+    const user = 'https://www.perplexity.ai/perplexity-user.json';
+    const prefixes: Record<string, string> = {
+      [anthropic]: '192.0.2.0/24', [search]: '198.51.100.0/24', [user]: '203.0.113.0/24',
+    };
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async url =>
+      response({prefixes:[{ipv4Prefix:prefixes[String(url)]}]}));
+    const lines = [
+      'timestamp,url,status,user-agent,client-ip',
+      ...['Claude-SearchBot,192.0.2.17', 'ClaudeBot,192.0.2.21', 'PerplexityBot,198.51.100.20',
+        'PerplexityBot,203.0.113.14', 'Perplexity-User,203.0.113.14'].map(
+        identity => '2026-12-01T00:00:00Z,' + page + ',200,' + identity),
+    ];
+    const result = await importCrawlerCsv(lines.join('\n'),fetcher);
+    expect(result.result).toMatchObject({verified:null,prefixMatches:2,providerPrefixMatches:2,rows:[
+      {verification:'official_provider_prefix_match_imported'},
+      {verification:'official_provider_prefix_match_imported'},
+      {verification:'official_prefix_match_imported'},
+      {verification:'official_prefix_no_match'},
+      {verification:'official_prefix_match_imported'},
+    ]});
+    expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual([anthropic, search, user]);
+    expect(JSON.stringify(result)).not.toContain('192.0.2.17');
+  });
   it('restricts live audit targets and detects real SSR and noindex conditions', async () => {
     const fetcher = vi.fn<typeof fetch>();
     await expect(technicalAudit({url:'https://www.fxfsource.com/admin'},fetcher)).rejects.toThrow('audit_scope_restricted');

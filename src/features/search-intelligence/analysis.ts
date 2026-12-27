@@ -134,6 +134,8 @@ export async function importCrawlerCsv(text: string, fetcher: Fetch = fetch): Pr
   return { request: { source: 'cloudflare_export_import' }, status: 200, raw: null,
     start: times[0].slice(0,10), end: times.at(-1)!.slice(0,10),
     result: { rows, verified: null, prefixMatches: verifier.evidence.length ? rows.filter(row => row.verification === 'official_prefix_match_imported').length : null,
+      providerPrefixMatches: verifier.evidence.some(item => item.scope === 'provider')
+        ? rows.filter(row => row.verification === 'official_provider_prefix_match_imported').length : null,
       prefixSources: verifier.evidence, errors: rows.filter(r => r.status >= 400).length } };
 }
 

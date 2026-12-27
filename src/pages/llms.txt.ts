@@ -9,6 +9,7 @@ import { collectionPath, listPublicCategories } from '../features/categories/db'
 import { listPublishedPages } from '../features/pages/db';
 import { informationPages, readSiteCopy, siteSections } from '../features/site-content/copy';
 import { publicOrigin } from '../features/http/origin';
+import { catalogPath } from '../features/settings/home';
 
 export const prerender = false;
 
@@ -34,6 +35,13 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const products = total > 0 ? await listProducts(env.DB, total, 0) : [];
   const categories = (await listPublicCategories(env.DB)).filter((category) => category.robots_index !== 0);
   const pages = await listPublishedPages(env.DB);
+  const home = locals.settings?.homePage;
+  const separateCatalog = import.meta.env.MINSHOP_THEME === 'teal';
+  const catalog = separateCatalog ? '/products' : catalogPath(home);
+  const procurementLines = [
+    ...(separateCatalog && !home ? [`- [${linkText(storeName)} overview](${origin}/): Browse football jersey supply, wholesale and team order options.`] : []),
+    `- [Football jersey catalog](${origin}${catalog}): Compare styles and prepare a bulk quote with product links, quantities and sizes.`,
+  ];
 
   const productLines = products.map((p) => {
     const desc = oneLine(p.description ? displayBrand(productMarkdownExcerpt(p.description, 300)) : null);
@@ -70,18 +78,18 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const body = `# ${storeName}
 
 > ${features.catalogOnly ? `${storeName} supplies football jerseys for wholesale and offers teamwear customization. Visit the product page to request a quote on WhatsApp.` : `${storeName} is an online store you can browse and purchase from programmatically. All prices are in ${currency.toUpperCase()}. This file follows the llms.txt convention (https://llmstxt.org). Catalog and category links are live; an agent can complete a purchase via the JSON checkout endpoint under "For agents".`}
-
+${features.catalogOnly ? `\n## Start here\n${procurementLines.join('\n')}\n` : '\n'}
 ## Products
 ${productLines.length > 0 ? productLines.join('\n') : '- (no products listed)'}
 
 ## Categories
 ${categoryLines.length > 0 ? categoryLines.join('\n') : '- (no categories)'}
 ${pageLines.length > 0 ? `\n## Pages\n${pageLines.join('\n')}\n` : ''}
-## For agents
-${features.catalogOnly ? '' : `- [List payment methods](${origin}/api/checkout): \`GET\` → \`{ available_methods, default }\`.
-`}- [Browse the catalog as JSON](${origin}/api/products): \`GET\` (\`?q=\`, \`?limit=\`, \`?offset=\`) → products with prefixed public IDs (\`id: "prod_…"\`; the detail route \`/api/products/<slug>\` adds variants \`var_…\` and extras \`xtra_…\`).
-${features.catalogOnly ? '' : `- [Create a checkout](${origin}/api/checkout): \`POST\` with \`Content-Type: application/json\`, body \`{ "items": [{ "product_id": "prod_…", "quantity": number, "variant_id"?: "var_…", "extra_ids"?: ["xtra_…"] }], "method"?: string }\` → \`{ "checkout_url": string, "order_status_url": string }\`. IDs are the catalog's prefixed public IDs; \`slug\` is accepted in place of \`product_id\` as a convenience. Numeric IDs are rejected with 400. Pricing and stock are resolved server-side; CORS is open for browser-based callers. Poll \`order_status_url\` for \`confirming | expired | paid | refunded\`; a paid item may include a token-protected \`download_url\`. After submitting payment, keep polling through \`expired\` until \`paid\` or HTTP 410 because verified settlement can arrive late.
-`}- [Search the catalog](${origin}/search?q=): append a query, e.g. \`/search?q=leather\`. Keyword + semantic matching.
+${features.catalogOnly ? '## Discovery links' : `## For agents
+- [List payment methods](${origin}/api/checkout): \`GET\` → \`{ available_methods, default }\`.
+- [Browse the catalog as JSON](${origin}/api/products): \`GET\` (\`?q=\`, \`?limit=\`, \`?offset=\`) → products with prefixed public IDs (\`id: "prod_…"\`; the detail route \`/api/products/<slug>\` adds variants \`var_…\` and extras \`xtra_…\`).
+- [Create a checkout](${origin}/api/checkout): \`POST\` with \`Content-Type: application/json\`, body \`{ "items": [{ "product_id": "prod_…", "quantity": number, "variant_id"?: "var_…", "extra_ids"?: ["xtra_…"] }], "method"?: string }\` → \`{ "checkout_url": string, "order_status_url": string }\`. IDs are the catalog's prefixed public IDs; \`slug\` is accepted in place of \`product_id\` as a convenience. Numeric IDs are rejected with 400. Pricing and stock are resolved server-side; CORS is open for browser-based callers. Poll \`order_status_url\` for \`confirming | expired | paid | refunded\`; a paid item may include a token-protected \`download_url\`. After submitting payment, keep polling through \`expired\` until \`paid\` or HTTP 410 because verified settlement can arrive late.
+- [Search the catalog](${origin}/search?q=): append a query, e.g. \`/search?q=leather\`. Keyword + semantic matching.`}
 - [Sitemap](${origin}/sitemap.xml): every product, category, and page URL.${mcpLine}
 `;
 
