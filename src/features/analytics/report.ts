@@ -45,6 +45,7 @@ interface TrafficGroup extends TrafficCounts {
 }
 interface TrafficPoint extends TrafficCounts { bucket: number }
 interface ChannelPoint { bucket: number; organic: number; ai: number }
+interface RecentClick { seen: number; country: string; channel: string; source: string; path: string }
 interface RecentVisit { seen: number; country: string; device: string; os: string; browser: string; channel: string; source: string; landing: string }
 interface TrafficFunnel { viewed: number; clickedAfterView: number }
 
@@ -151,12 +152,15 @@ export async function trafficReport(db: D1Database, params: URLSearchParams, tim
       UNION ALL
       SELECT channel AS label, platform AS detail, ${totals}
         FROM scoped WHERE platform IS NOT NULL GROUP BY channel, platform`).bind(...bind),
+    db.prepare('SELECT MAX(occurred_at) AS seen FROM traffic_events'),
+    db.prepare(`SELECT occurred_at AS seen, country, channel, source, path FROM traffic_events
+      WHERE ${where} AND kind = 'whatsapp_click' ORDER BY occurred_at DESC LIMIT 20`).bind(...bind),
     // Options come from the whole date range so an active filter never hides other choices.
     ...recordedFilterKeys.map(key => db.prepare(`SELECT ${key} AS value FROM traffic_events
       WHERE occurred_at >= ? AND occurred_at < ? AND ${key} <> ''
       GROUP BY ${key} ORDER BY COUNT(*) DESC, ${key} LIMIT 100`).bind(period.start, period.end)),
   ];
-  const [current, previous, trend, countries, sources, campaigns, devices, pages, landings, products, channelTrend, recent, funnel, channelCounts, ...filterResults] =
+  const [current, previous, trend, countries, sources, campaigns, devices, pages, landings, products, channelTrend, recent, funnel, channelCounts, lastEvent, clicks, ...filterResults] =
     await db.batch(statements);
   const filterOptions = {} as Record<RecordedFilterKey, string[]>;
   for (const [index, key] of recordedFilterKeys.entries()) {
@@ -176,6 +180,8 @@ export async function trafficReport(db: D1Database, params: URLSearchParams, tim
     searchEngines: ['Google', 'Bing'].map(countsFor),
     period, selected, filterOptions, series,
     channelSeries: series.map(({ bucket }) => channelsByBucket.get(bucket) ?? { bucket, organic: 0, ai: 0 }),
+    lastEvent: (lastEvent.results[0] as { seen: number | null } | undefined)?.seen ?? null,
+    clicks: clicks.results as unknown as RecentClick[],
     recent: recent.results as unknown as RecentVisit[],
     current: (current.results[0] as unknown as TrafficCounts | undefined) ?? empty,
     previous: (previous.results[0] as unknown as TrafficCounts | undefined) ?? empty,
