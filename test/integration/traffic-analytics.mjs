@@ -149,6 +149,13 @@ try {
     { kind: 'whatsapp_click', path: guide, landing_path: guide });
   assert.equal((await post(event({ path: guide, landing: guide, consent: false }))).status, 400);
   assert.equal((await post(event({ path: '/guides/not-published' }))).status, 400);
+  const inquiry = event({ ...chatgpt, path: product.path, event: 'whatsapp' });
+  for (let i = 0; i < 2; i++) assert.equal((await post(inquiry)).status, 204);
+  const clickReport = await dashboard('days=7&channel=ai&source=chatgpt.com');
+  assert.ok(clickReport.includes('全站最近入库'));
+  const detail = clickReport.split('最近 WhatsApp 点击')[1].split('</section>')[0];
+  assert.ok(detail.includes(product.path) && detail.includes('chatgpt.com') && !detail.includes(guide));
+  assert.equal((await rows()).filter(row => row.id === inquiry.id).length, 1);
   console.log('Guide traffic: saved a consented WhatsApp click and rejected unconsented and unknown guide events.');
 } finally {
   await mf.dispose();

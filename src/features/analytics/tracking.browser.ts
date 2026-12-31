@@ -9,16 +9,17 @@ const VISIT_KEY = 'minshop:visit';
 const MONTHS = 90 * 86400000;
 const SESSION_AGE = 30 * 60000;
 
-function get(store: Storage, key: string) {
-  try { return store.getItem(key); } catch { return null; }
+type StorageKey = 'localStorage' | 'sessionStorage';
+function get(store: StorageKey, key: string) {
+  try { return window[store].getItem(key); } catch { return null; }
 }
-function put(store: Storage, key: string, data: string) {
-  try { store.setItem(key, data); } catch { /* Storage can be unavailable. */ }
+function put(store: StorageKey, key: string, data: string) {
+  try { window[store].setItem(key, data); } catch { /* Storage can be unavailable. */ }
 }
-function erase(store: Storage, key: string) {
-  try { store.removeItem(key); } catch { /* Storage can be unavailable. */ }
+function erase(store: StorageKey, key: string) {
+  try { window[store].removeItem(key); } catch { /* Storage can be unavailable. */ }
 }
-function read<T>(store: Storage, key: string): T | null {
+function read<T>(store: StorageKey, key: string): T | null {
   try { return JSON.parse(get(store, key) ?? 'null') as T | null; } catch { return null; }
 }
 
@@ -42,19 +43,25 @@ function landingData(path: string) {
 
 function tracker(path: string, hasConsent: () => boolean) {
   const now = Date.now();
-  const visitor = read<{ id: string; started: number }>(localStorage, VISITOR_KEY);
+  const visitor = read<{ id: string; started: number }>('localStorage', VISITOR_KEY);
   const known = visitor && now - visitor.started < MONTHS ? visitor : { id: crypto.randomUUID(), started: now };
-  put(localStorage, VISITOR_KEY, JSON.stringify(known));
+  put('localStorage', VISITOR_KEY, JSON.stringify(known));
   type Visit = ReturnType<typeof landingData> & { id: string; last: number; visitor: string };
-  let visit = read<Visit>(sessionStorage, VISIT_KEY);
+  let visit = read<Visit>('sessionStorage', VISIT_KEY);
+
+  // Only reconsider the entry source once per page. Internal navigation keeps the original session.
+  const entry = landingData(path);
+  if (visit && ((entry.source && entry.source !== visit.source) ||
+      (!entry.source && entry.referrer && entry.referrer !== visit.referrer) ||
+      (entry.adClick && !visit.adClick))) visit = null;
 
   return (event: 'view' | 'whatsapp') => {
     const time = Date.now();
     if (!visit || visit.visitor !== known.id || time - visit.last >= SESSION_AGE) {
-      visit = { ...landingData(path), id: crypto.randomUUID(), last: time, visitor: known.id };
+      visit = { ...entry, id: crypto.randomUUID(), last: time, visitor: known.id };
     }
     visit.last = time;
-    put(sessionStorage, VISIT_KEY, JSON.stringify(visit));
+    put('sessionStorage', VISIT_KEY, JSON.stringify(visit));
     const { id, last: _last, visitor: _visitor, ...attribution } = visit;
     const body = new Blob([JSON.stringify({
       ...attribution, path, id: crypto.randomUUID(), visitor: known.id, visit: id, event, consent: true,
@@ -64,9 +71,15 @@ function tracker(path: string, hasConsent: () => boolean) {
     const retry = () => {
       if (hasConsent()) void send().catch(() => {});
     };
+    // On mobile, switching to WhatsApp can suspend a pending fetch.
+    // Replay only an outstanding click on pagehide. The server deduplicates by event ID.
+    const onHide = () => {
+      if (hasConsent()) navigator.sendBeacon?.(TRACKING_PATH, body);
+    };
+    if (event === 'whatsapp') window.addEventListener('pagehide', onHide, { once: true });
     void send().then(response => {
       if (response.status === 503) retry();
-    }, retry);
+    }, retry).finally(() => window.removeEventListener('pagehide', onHide));
   };
 }
 
@@ -78,14 +91,14 @@ const privateSignal = navigator.doNotTrack === '1' ||
   (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
 
 if (controls && panel && preferences && path && !privateSignal && typeof crypto.randomUUID === 'function') {
-  let saved = read<{ value: Consent; time: number }>(localStorage, CONSENT_KEY);
+  let saved = read<{ value: Consent; time: number }>('localStorage', CONSENT_KEY);
   if (saved && (Date.now() - saved.time > MONTHS || !['reject', 'analytics', 'all'].includes(saved.value))) saved = null;
   let active: Consent | null = null;
   function activate(choice: Consent) {
     active = choice;
     if (choice === 'reject') return;
     const hasConsent = () => {
-      const preference = read<{ value: Consent }>(localStorage, CONSENT_KEY)?.value;
+      const preference = read<{ value: Consent }>('localStorage', CONSENT_KEY)?.value;
       return active !== 'reject' && preference !== 'reject';
     };
     const send = tracker(path!, hasConsent);
@@ -110,10 +123,10 @@ if (controls && panel && preferences && path && !privateSignal && typeof crypto.
   for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-consent]')) {
     button.addEventListener('click', () => {
       const value = button.dataset.consent as Consent;
-      put(localStorage, CONSENT_KEY, JSON.stringify({ value, time: Date.now() }));
+      put('localStorage', CONSENT_KEY, JSON.stringify({ value, time: Date.now() }));
       if (value === 'reject') {
-        erase(localStorage, VISITOR_KEY);
-        erase(sessionStorage, VISIT_KEY);
+        erase('localStorage', VISITOR_KEY);
+        erase('sessionStorage', VISIT_KEY);
       }
       panel.hidden = true;
       if (active !== null && active !== value) {
